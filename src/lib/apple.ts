@@ -165,7 +165,7 @@ export async function readAppleNotification(signedPayload: string, keys: JWTVeri
   const audience = [NATIVE_IOS_APP_ID, env().APPLE_SERVICES_ID].filter((a): a is string => Boolean(a));
   let payload: { events?: unknown };
   try {
-    ({ payload } = await jwtVerify(signedPayload, keys, { issuer: ISSUER, audience, algorithms: ["RS256"] }));
+    ({ payload } = await jwtVerify<{ events?: unknown }>(signedPayload, keys, { issuer: ISSUER, audience, algorithms: ["RS256"] }));
   } catch (err) {
     console.error("[apple] notification rejected", err);
     throw new OAuthError("invalid_claims");
