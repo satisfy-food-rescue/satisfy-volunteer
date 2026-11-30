@@ -113,7 +113,7 @@ export type AbsenceReason = "HOLIDAY" | "SICK" | "OTHER";
 export const ABSENCE_REASON_LABEL: Record<AbsenceReason, string> = {
   HOLIDAY: "Holiday",
   SICK: "Sick",
-  OTHER: "More from Satisfy",
+  OTHER: "Other",
 };
 
 export type Delivery = "IN_PERSON" | "ONLINE_CONFIRM";
