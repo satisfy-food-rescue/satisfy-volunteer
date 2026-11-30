@@ -7,8 +7,8 @@ import { z } from "zod";
 import type { Document, Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
 import { addMonths, daysBetween, isoToDate, todayISO, dateToISO } from "./dates";
-import { ABSENCE_REASON_LABEL, HARVEST_ROLE, TRAINING_ROLE, fullName, harvestOnly, type VolunteerRole } from "./domain";
-import { eligibilityFor, moduleStatuses, sessionUnwantedReason } from "./training";
+import { ABSENCE_REASON_LABEL, HARVEST_ROLE, TRAINING_ROLE, fullName, type VolunteerRole } from "./domain";
+import { eligibilityFor, sessionUnwantedReason } from "./training";
 import { changeRoles } from "./roles";
 import { trainingLock } from "./induction";
 import { joinPoolIfCoordinator } from "./admin-access";
@@ -16,7 +16,7 @@ import { shiftById } from "./roster";
 import { afterShiftReleased } from "./cover";
 import { trainingContext } from "./volunteer-data";
 import { inductionFor } from "./induction-data";
-import { queueEmail } from "./emails";
+import { queueCoordinatorEmail, queueEmail } from "./emails";
 import { isDemo } from "./env";
 import * as T from "./email-templates";
 
@@ -234,24 +234,6 @@ export async function setHarvestPool(me: Volunteer, inPool: boolean): Promise<Ac
   return { ok: true, message: inPool ? "You're in the harvest pool." : "You've left the harvest pool." };
 }
 
-/** A harvest volunteer who would like to become a regular volunteer starts
- *  training themselves: the induction and the in-person stages apply, and a
- *  coordinator gives them a role once those are done. Harvests stay open. */
-export async function startTraining(me: Volunteer): Promise<ActionResult> {
-  if (me.roles.includes(TRAINING_ROLE)) return { ok: true, message: "You're already in training." };
-  if (!harvestOnly(me)) return { ok: false, error: "You already have a regular role. Ask the coordinator if you'd like to change it." };
-  const { next } = await changeRoles(me.id, me.roles, [...me.roles, TRAINING_ROLE]);
-  const modules = await db.trainingModule.findMany({ where: { inDevelopment: false } });
-  const records = await db.trainingRecord.findMany({ where: { volunteerId: me.id } });
-  const trainingNeeded = moduleStatuses({ roles: next }, modules, records, todayISO())
-    .filter((s) => s.module.requiredRoles.includes(TRAINING_ROLE) && (s.status === "NOT_STARTED" || s.status === "OVERDUE"))
-    .map((s) => s.module.name);
-  await db.contactLog.create({ data: { volunteerId: me.id, authorId: me.id, kind: "ROLES_CHANGED", summary: "Started training for a regular role." } });
-  await queueEmail(null, T.trainingStarted({ volunteerName: fullName(me), firstName: me.firstName, volunteerId: me.id, trainingNeeded }));
-  revalidateAll();
-  return { ok: true, message: "You're in training. Your induction and training are on the Training page." };
-}
-
 export const profileSchema = z.object({
   phone: z.string().trim().max(30),
   suburb: z.string().trim().max(60),
@@ -273,14 +255,32 @@ export async function updateProfile(me: Volunteer, input: z.infer<typeof profile
   return { ok: true, message: "Profile saved." };
 }
 
+export const consentSchema = z.object({ photo: z.boolean(), video: z.boolean() });
+
+/** Photo and video consent, from the induction or the profile. A change of
+ *  mind is fine at any time; the coordinators see it in Reports. */
+export async function setConsent(me: Volunteer, input: z.infer<typeof consentSchema>): Promise<ActionResult> {
+  const parsed = consentSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Answer both questions first." };
+  const { photo, video } = parsed.data;
+  if (me.photoConsent === photo && me.videoConsent === video) return { ok: true, message: "Saved. Thank you." };
+  await db.volunteer.update({ where: { id: me.id }, data: { photoConsent: photo, videoConsent: video, consentAt: new Date() } });
+  await db.contactLog.create({ data: { volunteerId: me.id, authorId: me.id, kind: "PROFILE_UPDATED", summary: `Photos: ${photo ? "yes" : "no"}. Video: ${video ? "yes" : "no"}.` } });
+  revalidateAll();
+  return { ok: true, message: "Saved. Thank you." };
+}
+
 export const roleRequestSchema = z.object({ message: z.string() });
 
+/** A volunteer asks for a different role, or a harvest-only volunteer asks to
+ *  help regularly. It is only a request: the coordinators are emailed and a
+ *  coordinator changes the roles from the profile if they agree. */
 export async function requestRoleChange(me: Volunteer, message: string): Promise<ActionResult> {
   const text = message.trim();
   if (text.length < 3) return { ok: false, error: "Tell the coordinator what you would like to change." };
   if (text.length > 500) return { ok: false, error: "Please keep it under 500 characters." };
   await db.contactLog.create({ data: { volunteerId: me.id, authorId: me.id, kind: "ROLE_REQUEST", summary: text } });
-  await queueEmail(null, T.roleChangeRequest({ volunteerName: fullName(me), volunteerId: me.id, message: text }));
+  await queueCoordinatorEmail({ roles: [...me.roles, TRAINING_ROLE] }, T.roleChangeRequest({ volunteerName: fullName(me), volunteerId: me.id, message: text }));
   revalidateAll();
   return { ok: true, message: "Sent to the coordinator. They will be in touch." };
 }
@@ -355,7 +355,7 @@ export async function deleteMyAccount(me: Volunteer): Promise<ActionResult> {
     return { shiftIds: [...new Set(upcoming.map((a) => a.shiftId))], shifts: upcoming.length, slots };
   });
   for (const shiftId of released.shiftIds) await afterShiftReleased(shiftId, null, now);
-  await queueEmail(null, T.accountDeleted({ volunteerName: fullName(me), releasedShifts: released.shifts, releasedSlots: released.slots }));
+  await queueCoordinatorEmail({ roles: me.roles }, T.accountDeleted({ volunteerName: fullName(me), releasedShifts: released.shifts, releasedSlots: released.slots }));
   revalidateAll();
   return { ok: true, message: "Your account has been deleted. Thank you for volunteering with Satisfy." };
 }

@@ -8,6 +8,7 @@ import type { Me, MobileSession, ProfileInput, SecurityOverview } from "@satisfy
 import { formatDate } from "@satisfy/core/dates";
 import { DOCUMENTS_TITLE, fullName, harvestOnly, inTraining, ROLE_LABEL } from "@satisfy/core/domain";
 import { AppleMark } from "@/components/brand/apple-mark";
+import { ConsentForm } from "@/components/consent";
 import { LegalLinks } from "@/components/legal-links";
 import { QueryScreen } from "@/components/screen";
 import { Avatar } from "@/components/ui/avatar";
@@ -46,10 +47,14 @@ function Profile({ session }: { session: MobileSession }) {
         </View>
       </View>
       <Roles me={me} />
-      <Links badges={session.badges} />
+      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} />
       <NotificationsRow />
       {!session.demo && <SignInSecurity />}
       <ProfileForm me={me} />
+      <Card style={{ gap: 12 }}>
+        <Text variant="title">Photos and video</Text>
+        <ConsentForm key={`${me.photoConsent}-${me.videoConsent}`} photo={me.photoConsent} video={me.videoConsent} inProfile />
+      </Card>
       <SignOut demo={session.demo} />
       <LegalLinks />
       {!session.demo && <DeleteAccountLink />}
@@ -76,31 +81,28 @@ function Roles({ me }: { me: Me }) {
           Once your induction and training are done, the coordinator gives you a role and its shifts open.
         </Text>
       )}
-      {harvestOnly(me) ? <StartTraining /> : <Button label="Ask to change my roles" variant="outline" size="md" onPress={() => router.push("/role-request")} />}
+      {harvestOnly(me) ? <HelpRegularly /> : <Button label="Ask to change my roles" variant="outline" size="md" onPress={() => router.push("/role-request")} />}
     </Card>
   );
 }
 
-/** For a harvest-only volunteer who would like to help regularly: puts them
- *  in training straight away. Harvests stay open to them. */
-function StartTraining() {
+/** For a harvest-only volunteer who would like to help regularly: a request
+ *  to the coordinator, who starts their training if they agree. */
+function HelpRegularly() {
   const t = useTheme();
-  const start = useAction(actions.startTraining);
-  const onPress = () =>
-    Alert.alert("Start training for a regular role?", "Your induction and training stages open on the Training tab, and the coordinator is told. Once they are done, the coordinator gives you a role.", [
-      { text: "Not now", style: "cancel" },
-      { text: "Start training", onPress: () => start.mutate() },
-    ]);
   return (
     <View style={{ gap: 10, padding: 12, borderRadius: radius.md, borderCurve: "continuous", borderWidth: 1, borderColor: t.tealTint, backgroundColor: t.tealTintSoft }}>
       <Text variant="small">
         <Text variant="smallSemibold">Like to help regularly too?</Text>{" "}
-        Warehouse sorting and driver help start with an induction and in-person training. You can keep picking at harvests while you train.
+        Warehouse sorting and driver help start with an induction and in-person training. Ask the coordinator and they will be in touch. You can keep picking at harvests either way.
       </Text>
-      <Button label="Start training" icon="training" variant="outline" size="md" loading={start.isPending} onPress={onPress} />
+      <Button label="Ask to help regularly" variant="outline" size="md" onPress={() => router.push({ pathname: "/role-request", params: { regular: "1" } })} />
     </View>
   );
 }
+
+/** Harvest-only volunteers have Harvest as a tab and no regular slot. */
+const NOT_FOR_HARVEST_ONLY = new Set<Href>(["/slot", "/harvest"]);
 
 const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: MobileSession["badges"]) => number }[] = [
   { href: "/slot", label: "My regular slot and absences", icon: "calendarCheck" },
@@ -109,11 +111,12 @@ const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: Mobil
   { href: "/policies", label: DOCUMENTS_TITLE, icon: "document", count: (b) => b.policies },
 ];
 
-function Links({ badges }: { badges: MobileSession["badges"] }) {
+function Links({ badges, onlyHarvest }: { badges: MobileSession["badges"]; onlyHarvest: boolean }) {
   const t = useTheme();
+  const links = onlyHarvest ? LINKS.filter((l) => !NOT_FOR_HARVEST_ONLY.has(l.href)) : LINKS;
   return (
     <Card padded={false}>
-      {LINKS.map((l, i) => {
+      {links.map((l, i) => {
         const count = l.count?.(badges) ?? 0;
         return (
           <Pressable

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import * as mailer from "@/lib/mailer";
 import { addDays, dateToISO, isoToDate, todayISO } from "@/lib/dates";
 import { changeRoles, openRolePeriods } from "@/lib/roles";
-import { setHarvestPool, startTraining } from "@/lib/volunteer-actions";
+import { requestRoleChange, setHarvestPool } from "@/lib/volunteer-actions";
 import { volunteerReport } from "@/lib/volunteer-report";
 import { makeVolunteer, resetDb } from "./helpers";
 
@@ -39,19 +39,16 @@ describe("role history", () => {
     expect(harvest[0]!.endedOn).not.toBeNull();
   });
 
-  it("lets a harvest-only volunteer start training themselves, and tells the coordinator", async () => {
-    const t1 = await db.trainingModule.create({ data: { code: "T1", name: "T1 in-person training", description: "", requiredRoles: ["TRAINING", "WAREHOUSE"], delivery: "IN_PERSON" } });
+  it("asks the coordinators when a harvest-only volunteer would like to help regularly, without changing roles", async () => {
     const emma = await makeVolunteer({ firstName: "Emma", roles: ["HARVEST"] });
 
-    expect(await startTraining(emma)).toMatchObject({ ok: true });
-    expect((await db.volunteer.findUniqueOrThrow({ where: { id: emma.id } })).roles).toEqual(["TRAINING", "HARVEST"]);
-    expect(await db.rolePeriod.count({ where: { volunteerId: emma.id, role: "TRAINING", endedOn: null } })).toBe(1);
-    const email = await db.email.findFirstOrThrow({ where: { volunteerId: null, kind: "ROLES_CHANGED" } });
-    expect(email.subject).toBe("Emma Test would like to become a regular volunteer");
-    expect(email.body).toContain(t1.name);
-
-    const regular = await makeVolunteer({ roles: ["WAREHOUSE", "HARVEST"] });
-    expect(await startTraining(regular)).toMatchObject({ ok: false });
+    expect(await requestRoleChange(emma, "Warehouse sorting on Tuesdays")).toMatchObject({ ok: true });
+    expect((await db.volunteer.findUniqueOrThrow({ where: { id: emma.id } })).roles).toEqual(["HARVEST"]);
+    expect(await db.rolePeriod.count({ where: { volunteerId: emma.id, role: "TRAINING" } })).toBe(0);
+    expect(await db.contactLog.findFirstOrThrow({ where: { volunteerId: emma.id } })).toMatchObject({ kind: "ROLE_REQUEST", summary: "Warehouse sorting on Tuesdays" });
+    const email = await db.email.findFirstOrThrow({ where: { volunteerId: null, kind: "ROLE_CHANGE_REQUEST" } });
+    expect(email.subject).toBe("Emma Test would like to change roles");
+    expect(email.body).toContain("Warehouse sorting on Tuesdays");
   });
 
   it("reports role start dates, MOJ checks and stages marked not applicable", async () => {

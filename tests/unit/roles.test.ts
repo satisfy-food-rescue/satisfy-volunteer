@@ -5,7 +5,7 @@ import { SHIFT_KINDS, harvestOnly, inTraining, toggleRole } from "@/lib/domain";
 import { startingRoles } from "@/lib/applications";
 import { inductionBlockers, inductionStatus, inductionToDo } from "@/lib/induction";
 import { eligibilityFor, lockFix, moduleStatuses, trainingSummary } from "@/lib/training";
-import { csvCell, toCsv } from "@/lib/volunteer-report";
+import { csvCell, toCsv } from "@/lib/csv";
 
 const TODAY = "2026-11-26";
 

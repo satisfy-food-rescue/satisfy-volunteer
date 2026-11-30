@@ -59,7 +59,7 @@ As **Phillipa**:
 - **Policies**: each document with how many have read or signed the latest version and who has not. **Publish a new version** asks for a note and can email and notify volunteers.
 - **Emails and import**: open any automatic message, change the wording with placeholders, and watch the preview. **Use the standard wording** puts it back.
 
-Switch to **Jess** at phone width: Home says **Start with your induction**. The induction page explains the Ministry of Justice check (with help for anyone without a computer), then the two agreements, signed together. Training stays locked until the induction is done. **Me > Policies** has the Health and Safety Policy to read and confirm,. Anyone in the harvest pool sees Ladders and Sun Safety under Training as coming soon.
+Switch to **Jess** at phone width: Home says **Start with your induction**. The induction page explains the Ministry of Justice check (with help for anyone without a computer), then the two agreements, signed together. Training stays locked until the induction is done. The induction also asks, separately, whether she is happy to appear in photos and in videos; either answer is fine and it blocks nothing. **Me > Policies** has the Health and Safety Policy to read and confirm. Back as Phillipa, **Reports > Photo and video consent** counts the answers, and each number opens the list of who.
 
 ## 7. Harvests and announcements - 3 min
 
@@ -71,7 +71,11 @@ As **Phillipa**:
 - **Add** someone to a shift and they get an email and a push notification saying who added them (Outbox, **Added to a shift**).
 - **Training > Modules > Edit module**: content and video links are edited here, and **Add a module** creates new ones (ladders, sun safety) as the SOPs arrive.
 
-Switch to **Margaret** at phone width: **Me > Harvest**, **Count me in for harvests**. Her Manual Handling and Slips, Trips and Falls are current, so the harvests open straight away: tap one and **Sign me up**. Jess or Emma would see the two modules to finish first.
+- **Set-up > Coordinators**: each coordinator is a Global, Harvest or Volunteer coordinator. All see the whole admin; the type decides which emails and alerts they get. A harvest short of pickers alerts the harvest coordinators when someone drops out, and again a day before if it is still short.
+
+Switch to **Margaret** at phone width: **Me > Harvest**, **Count me in for harvests**. Her Manual Handling and Slips, Trips and Falls are current, but Ladders and Sun Safety is harvest-only training, so the harvests stay locked until she does it under Training. Then tap one and **Sign me up**.
+
+Switch to **Emma**, who is in the harvest pool only: the app has just Home, Harvest, Training and Me, with no Book a shift or Mark me away. Her lemon picking says "You and 2 other pickers": names stay private on harvests. **Me > Ask to help regularly** emails the coordinators a request; her roles do not change until a coordinator changes them.
 
 ## 8. Rebrand-ready and Infoodle - 1 min
 

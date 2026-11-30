@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/session";
 import { shiftName } from "@/lib/roster";
 import { db } from "@/lib/db";
 import { addDays, dateToISO, formatDate, isWeekday, formatDay, formatDayRange, formatInstant, formatInstantRange, formatTenure, formatTimeRange, todayISO, WEEKDAY_LONG } from "@/lib/dates";
-import { DELIVERY_LABEL, INITIAL_VISIT_CODE, ROLE_LABEL, ROLE_SHORT, fullName, inHarvestPool, inTraining } from "@/lib/domain";
+import { DELIVERY_LABEL, INITIAL_VISIT_CODE, ROLE_LABEL, ROLE_SHORT, fullName, inHarvestPool, inTraining, consentLabel } from "@/lib/domain";
 import { roleTenures } from "@/lib/roles";
 import { inductionFor } from "@/lib/induction-data";
 import { getSettings } from "@/lib/settings";
@@ -16,7 +16,7 @@ import { RecordMojCheckButton, RemoveMojCheckButton } from "@/components/admin/i
 import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip, TrainingChip } from "@/components/shared/status-chip";
-import { AccountControls, BookInitialVisitButton, ContactLogForm, NotApplicableButton, NotesEditor, ProfileEditor, RecordCompletionButton, RoleStartButton, RolesEditor, TrainingCommentButton, UndoNotApplicableButton } from "@/components/admin/volunteer-admin-controls";
+import { AccountControls, BookInitialVisitButton, ContactLogForm, NotApplicableButton, NotesEditor, ProfileEditor, RecordCompletionButton, RegularSlotsEditor, RoleStartButton, RolesEditor, TrainingCommentButton, UndoNotApplicableButton } from "@/components/admin/volunteer-admin-controls";
 import { ContactTimeline } from "@/components/admin/contact-timeline";
 import { Disclosure } from "@/components/admin/disclosure";
 import { RecordAbsenceForm } from "@/components/admin/record-absence-form";
@@ -37,7 +37,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
   const { history: historyParam } = await searchParams;
   const today = todayISO();
   const now = new Date();
-  const [v, modules, visitSlots] = await Promise.all([
+  const [v, modules, visitSlots, weeklyTypes] = await Promise.all([
     db.volunteer.findUnique({
       where: { id },
       include: {
@@ -56,6 +56,8 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
     }),
     db.trainingModule.findMany({ orderBy: { order: "asc" } }),
     db.trainingSession.findMany({ where: { startsAt: { gte: now }, module: { code: INITIAL_VISIT_CODE } }, include: { rsvps: { where: { status: "GOING" } } }, orderBy: { startsAt: "asc" } }),
+    // Weekly shift types, for a regular slot (harvests have no weekdays).
+    db.shiftTemplate.findMany({ where: { active: true, kind: { not: "HARVEST" } }, orderBy: { order: "asc" } }),
   ]);
   if (!v) notFound();
   const [induction, settings] = await Promise.all([inductionFor(v, today), getSettings()]);
@@ -256,7 +258,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
             <p className="mb-3 mt-1 text-xs text-muted-foreground">Edit while you are on the phone.</p>
             <ProfileEditor
               volunteerId={v.id}
-              initial={{ phone: v.phone ?? "", suburb: v.suburb ?? "", emergencyName: v.emergencyName ?? "", emergencyPhone: v.emergencyPhone ?? "", availabilityNote: v.availabilityNote ?? "", lastMinuteOk: v.lastMinuteOk }}
+              initial={{ phone: v.phone ?? "", suburb: v.suburb ?? "", emergencyName: v.emergencyName ?? "", emergencyPhone: v.emergencyPhone ?? "", availabilityNote: v.availabilityNote ?? "", lastMinuteOk: v.lastMinuteOk, photoConsent: v.photoConsent, videoConsent: v.videoConsent }}
             >
               <dl className="grid grid-cols-[7.5rem_1fr] gap-x-3 gap-y-2 text-sm">
                 <dt className="font-semibold text-muted-foreground">Mobile</dt><dd className="text-ink tabular">{v.phone ?? <span className="text-muted-foreground">Not provided</span>}</dd>
@@ -265,6 +267,8 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
                 <dd className="text-ink">{v.emergencyName ?? <span className="text-status-warn">Not provided</span>}{v.emergencyPhone && <span className="block text-ink-soft tabular">{v.emergencyPhone}</span>}</dd>
                 <dt className="font-semibold text-muted-foreground">Availability</dt><dd className="text-ink-soft">{v.availabilityNote ?? <span className="text-muted-foreground">Not provided</span>}</dd>
                 <dt className="font-semibold text-muted-foreground">Last-minute</dt><dd className="text-ink">{v.lastMinuteOk ? "Yes, send notifications" : "No"}</dd>
+                <dt className="font-semibold text-muted-foreground">Photos</dt><dd className={v.photoConsent === false ? "font-semibold text-status-warn" : v.photoConsent === null ? "text-muted-foreground" : "text-ink"}>{consentLabel(v.photoConsent)}</dd>
+                <dt className="font-semibold text-muted-foreground">Videos</dt><dd className={v.videoConsent === false ? "font-semibold text-status-warn" : v.videoConsent === null ? "text-muted-foreground" : "text-ink"}>{consentLabel(v.videoConsent)}</dd>
               </dl>
             </ProfileEditor>
           </section>
@@ -296,11 +300,12 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
 
           <section className="rounded-2xl border border-border bg-card p-4" aria-labelledby="slot-h">
             <h2 id="slot-h" className="text-xl text-ink">Regular slot</h2>
-            {v.regularSlots.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">No regular slot. Books one-off shifts.</p> : (
-              <ul className="mt-2 flex flex-col gap-1.5">
-                {v.regularSlots.map((s) => <li key={s.id} className="rounded-xl bg-teal-tint-soft px-3 py-2 text-sm"><span className="font-bold text-ink">{WEEKDAY_LONG[s.weekday]}s</span> · {s.template.name} · <span className="tabular">{formatTimeRange(s.template.startTime, s.template.endTime)}</span></li>)}
-              </ul>
-            )}
+            <RegularSlotsEditor
+              volunteerId={v.id}
+              firstName={v.firstName}
+              slots={v.regularSlots.map((s) => ({ id: s.id, weekday: s.weekday, label: `${WEEKDAY_LONG[s.weekday]}s · ${s.template.name} · ${formatTimeRange(s.template.startTime, s.template.endTime)}` }))}
+              types={weeklyTypes.map((t) => ({ id: t.id, name: t.name, weekdays: t.weekdays, roleLabel: ROLE_LABEL[t.kind], allowed: v.status === "ACTIVE" && v.roles.includes(t.kind) }))}
+            />
             {upcoming.length > 0 && (
               <>
                 <p className="font-display mt-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Next up</p>

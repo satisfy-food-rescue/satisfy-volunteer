@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CheckCircle2, ChevronRight, Sprout } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { todayISO } from "@/lib/dates";
+import { harvestOnly } from "@/lib/domain";
 import { loadHarvest } from "@/lib/harvest";
 import { eligibilityFor, lockFix } from "@/lib/training";
 import { HarvestPoolToggle } from "@/components/app/harvest-controls";
@@ -24,7 +25,8 @@ export default async function HarvestPage() {
 
   return (
     <AppPage className="pt-3">
-      <AppPageHeader back={{ href: "/app/profile", label: "Me", tabBarOnly: true }} eyebrow="Seasonal" title="Harvest" />
+      {/* A tab of its own for harvest-only volunteers, so no way back to Me. */}
+      <AppPageHeader back={harvestOnly(me) ? undefined : { href: "/app/profile", label: "Me", tabBarOnly: true }} eyebrow="Seasonal" title="Harvest" />
 
       <section className={cn("overflow-hidden rounded-2xl @3xl/app:grid @3xl/app:grid-cols-2 @3xl/app:rounded-3xl", inPool ? "bg-green-tint-soft ring-1 ring-green/40" : "bg-card ring-1 ring-border")}>
         <Photo photo="harvest" sizes="(min-width: 64rem) 40vw, (min-width: 48rem) 45vw, calc(100vw - 2.5rem)" preload className="aspect-[16/9] @3xl/app:aspect-auto @3xl/app:min-h-80" />

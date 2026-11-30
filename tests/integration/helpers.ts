@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import type { VolunteerRole } from "@/lib/domain";
+import type { CoordinatorType, VolunteerRole } from "@/lib/domain";
 
 /** Empties every table, keeping the schema. */
 export async function resetDb() {
@@ -8,9 +8,9 @@ export async function resetDb() {
 }
 
 let n = 0;
-export async function makeVolunteer(over: Partial<{ firstName: string; email: string; roles: VolunteerRole[]; role: "ADMIN" | "VOLUNTEER"; phone: string }> = {}) {
+export async function makeVolunteer(over: Partial<{ firstName: string; email: string; roles: VolunteerRole[]; role: "ADMIN" | "VOLUNTEER"; coordinatorType: CoordinatorType; phone: string }> = {}) {
   n++;
   return db.volunteer.create({
-    data: { firstName: over.firstName ?? `Vol${n}`, lastName: "Test", email: over.email ?? `vol${n}@example.org`, roles: over.roles ?? ["WAREHOUSE"], role: over.role ?? "VOLUNTEER", phone: over.phone ?? null },
+    data: { firstName: over.firstName ?? `Vol${n}`, lastName: "Test", email: over.email ?? `vol${n}@example.org`, roles: over.roles ?? ["WAREHOUSE"], role: over.role ?? "VOLUNTEER", coordinatorType: over.coordinatorType ?? "GLOBAL", phone: over.phone ?? null },
   });
 }

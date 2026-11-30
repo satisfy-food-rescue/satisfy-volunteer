@@ -8,6 +8,8 @@ export const TAB = {
   cover: "/(tabs)/(cover)/cover",
   training: "/(tabs)/(training)/training",
   me: "/(tabs)/(me)/me",
+  /** Only a tab for harvest-only volunteers; otherwise open "/harvest". */
+  harvest: "/(tabs)/(harvest)/harvest",
 } as const satisfies Record<string, Href>;
 
 /** Maps a web app path (what emails and push notifications link to, e.g.

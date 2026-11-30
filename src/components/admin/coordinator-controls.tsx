@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Send, ShieldOff, UserPlus } from "lucide-react";
-import { addAdmin, removeAdmin, sendVolunteerInvite, setAdminVolunteering } from "@/app/admin/actions";
+import { addAdmin, removeAdmin, sendVolunteerInvite, setAdminType, setAdminVolunteering } from "@/app/admin/actions";
 import type { GrantAdminResult, NewAdminInput, ReleasePreview } from "@/lib/admin-access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldError } from "@/components/admin/field-error";
+import { OptionSelect } from "@/components/shared/option-select";
+import { COORDINATOR_TYPES, COORDINATOR_TYPE_LABEL, type CoordinatorType } from "@/lib/domain";
 import { useAction } from "@/components/admin/volunteer-admin-controls";
 
 const Spinner = () => <Loader2 className="size-4 animate-spin" aria-hidden />;
@@ -184,6 +186,34 @@ export function CoordinatorActions({ coordinator, isSelf, canInvite }: { coordin
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+const TYPE_OPTIONS = COORDINATOR_TYPES.map((t) => ({ value: t, label: COORDINATOR_TYPE_LABEL[t] }));
+
+/** Which coordinator emails and alerts this coordinator gets. */
+export function CoordinatorTypeSelect({ coordinator, type }: { coordinator: { id: string; name: string }; type: CoordinatorType }) {
+  const [value, setValue] = useState(type);
+  const [pending, run] = useAction();
+  return (
+    <div className="flex items-center gap-2">
+      <OptionSelect
+        aria-label={`Coordinator type for ${coordinator.name}`}
+        className="w-56"
+        value={value}
+        options={TYPE_OPTIONS}
+        onValueChange={(next) => {
+          const before = value;
+          setValue(next);
+          run(async () => {
+            const r = await setAdminType(coordinator.id, next);
+            if (!r.ok) setValue(before);
+            return r;
+          });
+        }}
+      />
+      {pending && <Spinner />}
     </div>
   );
 }

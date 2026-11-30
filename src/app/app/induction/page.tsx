@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { CheckCircle2, ChevronRight, ExternalLink, FileSignature, GraduationCap, HeartHandshake, Mail, UserCheck } from "lucide-react";
+import { Camera, CheckCircle2, ChevronRight, ExternalLink, FileSignature, GraduationCap, HeartHandshake, Mail, UserCheck } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { formatDate, todayISO } from "@/lib/dates";
-import { DOCUMENTS_TITLE, MOJ_CHECK_URL, MOJ_RENEWAL_DAYS } from "@/lib/domain";
+import { DOCUMENTS_TITLE, MOJ_CHECK_URL, MOJ_RENEWAL_DAYS, consentAnswered } from "@/lib/domain";
 import { ORG } from "@/lib/brand";
 import { inductionFor } from "@/lib/induction-data";
 import { inductionToDo, type AgreementState, type Moj } from "@/lib/induction";
@@ -10,6 +10,7 @@ import { AppPage, AppPageHeader } from "@/components/app/app-page-header";
 import { Chip } from "@/components/shared/status-chip";
 import { DocumentFrame } from "@/components/shared/document-frame";
 import { AgreementSigning } from "@/components/app/agreement-signing";
+import { ConsentForm } from "@/components/app/consent-form";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +32,7 @@ export default async function InductionPage() {
   const docsTitle = agreements.length === 1 ? agreements[0]!.document.title : allSign ? "Volunteer agreements" : allRead ? "Read and understood" : "Read and sign";
   const doneLabel = allSign ? "Signed" : allRead ? "Read" : "Done";
   const toDoLabel = toSign.every((a) => a.document.acceptance === "READ") ? "To read" : "To sign";
+  const consentDone = consentAnswered(me);
   let step = 0;
 
   return (
@@ -41,7 +43,9 @@ export default async function InductionPage() {
         title="Your induction"
         description={
           induction.complete
-            ? "All done. Thank you: your training is open to you."
+            ? consentDone
+              ? "All done. Thank you: your training is open to you."
+              : "Your training is open to you. One quick question about photos and video is left below."
             : `Before your first training session or shift, we need ${inductionToDo(induction)}. It keeps everyone safe, including you.`
         }
       />
@@ -72,6 +76,11 @@ export default async function InductionPage() {
             )}
           </Step>
         )}
+
+        <Step n={++step} done={consentDone} icon={Camera} title="Photos and video" chip={consentDone ? <Chip tone="good" size="sm" icon={CheckCircle2}>Answered</Chip> : <Chip tone="info" size="sm">To answer</Chip>}>
+          <p className="text-ink-soft">We love sharing what volunteers do. Either answer is fine, and it makes no difference to your volunteering.</p>
+          <ConsentForm photo={me.photoConsent} video={me.videoConsent} />
+        </Step>
 
         <Step n={++step} done={false} icon={GraduationCap} title="Training" last>
           <p className="text-ink-soft">

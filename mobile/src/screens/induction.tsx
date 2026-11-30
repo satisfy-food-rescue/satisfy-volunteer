@@ -6,6 +6,7 @@ import { Linking, Pressable, View } from "react-native";
 import type { DocumentItem, InductionOverview } from "@satisfy/core/api";
 import { formatDate } from "@satisfy/core/dates";
 import { MOJ_RENEWAL_DAYS, DOCUMENTS_TITLE } from "@satisfy/core/domain";
+import { ConsentForm } from "@/components/consent";
 import { agreementState, ChangeNote, DocumentBody } from "@/components/document";
 import { QueryScreen } from "@/components/screen";
 import { useToast } from "@/components/toast";
@@ -38,6 +39,7 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
   const docsTitle = agreements.length === 1 ? agreements[0]!.title : allSign ? "Volunteer agreements" : allRead ? "Read and understood" : "Read and sign";
   const doneLabel = allSign ? "Signed" : allRead ? "Read" : "Done";
   const toDoLabel = toSign.every((a) => a.acceptance === "READ") ? "To read" : "To sign";
+  const consentDone = induction.consent.photo !== null && induction.consent.video !== null;
   let step = 0;
   return (
     <>
@@ -47,7 +49,9 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
         </Text>
         <Text variant="body" tone="inkSoft">
           {induction.complete
-            ? "All done. Thank you: your training is open to you."
+            ? consentDone
+              ? "All done. Thank you: your training is open to you."
+              : "Your training is open to you. One quick question about photos and video is left below."
             : `Before your first training session or shift, we need ${induction.toDo}. It keeps everyone safe, including you.`}
         </Text>
       </View>
@@ -82,6 +86,19 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
             {toSign.length > 0 && <AgreementSigning agreements={toSign} firstName={firstName} />}
           </Step>
         )}
+
+        <Step
+          n={++step}
+          done={consentDone}
+          icon="camera"
+          title="Photos and video"
+          chip={consentDone ? <Chip tone="good" icon="checkCircle" label="Answered" small /> : <Chip tone="info" label="To answer" small />}
+        >
+          <Text variant="body" tone="inkSoft">
+            We love sharing what volunteers do. Either answer is fine, and it makes no difference to your volunteering.
+          </Text>
+          <ConsentForm key={`${induction.consent.photo}-${induction.consent.video}`} photo={induction.consent.photo} video={induction.consent.video} />
+        </Step>
 
         <Step n={++step} done={false} icon="training" title="Training" last>
           <Text variant="body" tone="inkSoft">

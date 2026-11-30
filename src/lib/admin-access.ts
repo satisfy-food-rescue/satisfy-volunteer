@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Prisma, type Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
 import { isoToDate, todayISO } from "./dates";
-import { fullName, normaliseEmail } from "./domain";
+import { COORDINATOR_TYPES, COORDINATOR_TYPE_LABEL, fullName, normaliseEmail, type CoordinatorType } from "./domain";
 import { openRolePeriods } from "./roles";
 import { sendSignInLink } from "./auth";
 import { afterShiftReleased } from "./cover";
@@ -201,4 +201,22 @@ export async function revokeAdminAccess(actor: Actor, volunteerId: string): Prom
   const { target } = result;
   if (target.status === "ACTIVE") await queueEmail(target, adminAccessRemoved({ firstName: target.firstName, removedBy: actor.firstName }));
   return { ok: true, message: `${fullName(target)} is no longer a coordinator and is listed under Volunteers.${target.status === "ACTIVE" ? ` ${target.firstName} has been emailed.` : ""}` };
+}
+
+/** Which coordinator emails and alerts someone gets. Access is the same for
+ *  every type. */
+export async function setCoordinatorType(actor: Actor, volunteerId: string, type: CoordinatorType): Promise<ActionResult> {
+  if (!(COORDINATOR_TYPES as readonly string[]).includes(type)) return { ok: false, error: "Pick a coordinator type." };
+  const target = await db.volunteer.findUnique({ where: { id: volunteerId } });
+  if (!target || target.role !== "ADMIN") return { ok: false, error: "That person is not a coordinator." };
+  if (target.coordinatorType === type) return { ok: true, message: "No change." };
+  const label = COORDINATOR_TYPE_LABEL[type].toLowerCase();
+  await db.$transaction([
+    db.volunteer.update({ where: { id: volunteerId }, data: { coordinatorType: type } }),
+    // Not ADMIN_ACCESS: the Coordinators page reads that as who added them.
+    db.contactLog.create({ data: { volunteerId, authorId: actor.id, kind: "PROFILE_UPDATED", summary: `Made a ${label} by ${actor.firstName}.` } }),
+  ]);
+  const who = target.id === actor.id ? "You are" : `${target.firstName} is`;
+  const gets = type === "GLOBAL" ? "every coordinator email and alert" : type === "HARVEST" ? "the harvest emails and alerts" : "the emails and alerts about regular shifts and training";
+  return { ok: true, message: `${who} now a ${label}, so ${target.id === actor.id ? "you get" : "they get"} ${gets}.` };
 }

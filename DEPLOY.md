@@ -12,7 +12,7 @@ New resource > Database > PostgreSQL 17. Keep it on the internal network (no pub
 
 1. In Resend, add the sending domain (`satisfyfoodrescue.org.nz`) and add the DNS records it gives you (SPF, DKIM, and the return-path MX). Wait until it shows Verified.
 2. Create an API key with "Sending access" for that domain only.
-3. Decide the sender (`EMAIL_FROM`) and the coordinator inbox (`COORDINATOR_EMAIL`). Replies to any volunteer email go to the coordinator inbox.
+3. Decide the sender (`EMAIL_FROM`) and the coordinator inbox (`COORDINATOR_EMAIL`). Replies to any volunteer email go to the coordinator inbox. Coordinator alerts go to each coordinator's own address by their type (Admin > Coordinators), and to the coordinator inbox only when no active coordinator's type covers them.
 
 ## 3. Google sign-in (optional)
 

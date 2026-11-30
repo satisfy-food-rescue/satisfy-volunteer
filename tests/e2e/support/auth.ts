@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 
-// Demo-data accounts. The seed gives the four personas DEMO_PASSWORD
+// Demo-data accounts. The seed gives the personas DEMO_PASSWORD
 // (src/lib/personas.ts); these are fixtures, never real accounts.
 export const PASSWORD = "kai-rescue-demo";
 export const PEOPLE = {
@@ -8,6 +8,7 @@ export const PEOPLE = {
   margaret: "margaret.fairweather@example.nz",
   tony: "tony.ratana@example.nz",
   jess: "jess.moorhouse@example.nz",
+  emma: "emma.whitcombe@example.nz",
 } as const;
 
 export async function signIn(page: Page, email: string, password = PASSWORD) {

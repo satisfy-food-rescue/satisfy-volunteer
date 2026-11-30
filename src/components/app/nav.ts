@@ -16,24 +16,43 @@ export type NavItem = {
   badgeNoun?: [string, string];
 };
 
+const HOME: NavItem = { href: "/app", label: "Home", icon: Home, exact: true };
+const TRAINING: NavItem = { href: "/app/training", label: "Training", icon: GraduationCap, badgeNoun: ["module needs doing", "modules need doing"] };
+const HARVEST: NavItem = { href: "/app/harvest", label: "Harvest", icon: Sprout };
+
 export const PRIMARY_NAV: NavItem[] = [
-  { href: "/app", label: "Home", icon: Home, exact: true },
+  HOME,
   { href: "/app/shifts", label: "Shifts", icon: CalendarDays },
   { href: "/app/gaps", label: "Cover", icon: HandHelping, badgeNoun: ["shift you can cover", "shifts you can cover"] },
-  { href: "/app/training", label: "Training", icon: GraduationCap, badgeNoun: ["module needs doing", "modules need doing"] },
+  TRAINING,
 ];
 
-/** The phone's fifth tab, which leads to the pages in YOU_NAV. */
+/** The phone's last tab, which leads to the pages in YOU_NAV. */
 export const ME_TAB: NavItem = { href: "/app/profile", label: "Me", icon: UserRound, badgeNoun: ["thing to do", "things to do"], also: ["/app/slot", "/app/harvest", "/app/security", "/app/induction", "/app/policies"] };
 
 export const YOU_NAV: NavItem[] = [
   { href: "/app/slot", label: "Regular slot and away", icon: CalendarCheck },
-  { href: "/app/harvest", label: "Harvest", icon: Sprout },
+  HARVEST,
   { href: "/app/induction", label: "Induction", icon: ClipboardCheck, badgeNoun: ["induction step to do", "induction steps to do"] },
   { href: "/app/policies", label: DOCUMENTS_TITLE, icon: FileText, badgeNoun: ["policy to read", "policies to read"] },
   { href: "/app/profile", label: "My profile", icon: UserRound },
   { href: "/app/security", label: "Sign-in and security", icon: KeyRound },
 ];
+
+export type Nav = { primary: NavItem[]; me: NavItem; you: NavItem[] };
+
+/** What a volunteer's navigation holds. Harvest-only volunteers never book
+ *  warehouse or driver shifts, cover or hold a regular slot, so they get
+ *  Home, Harvest, Training and Me, with Harvest as a tab of its own. */
+export function navFor(harvestOnly: boolean): Nav {
+  if (!harvestOnly) return { primary: PRIMARY_NAV, me: ME_TAB, you: YOU_NAV };
+  return {
+    // A harvest's own page is under /app/shifts.
+    primary: [HOME, { ...HARVEST, also: ["/app/shifts"] }, TRAINING],
+    me: { ...ME_TAB, also: ME_TAB.also!.filter((p) => p !== "/app/slot" && p !== "/app/harvest") },
+    you: YOU_NAV.filter((i) => i.href !== "/app/slot" && i.href !== "/app/harvest"),
+  };
+}
 
 export function isActive(item: NavItem, pathname: string) {
   return item.exact ? pathname === item.href : [item.href, ...(item.also ?? [])].some((p) => pathname.startsWith(p));

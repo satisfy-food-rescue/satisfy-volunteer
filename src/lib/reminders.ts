@@ -1,11 +1,11 @@
 import { db } from "./db";
 import { addDays, dateToISO, daysBetween, isoToDate, nzInstant, todayISO } from "./dates";
 import { DUE_SOON_DAYS, MOJ_CHECK_URL, MOJ_RENEWAL_DAYS, fullName } from "./domain";
-import { mojExpired, mojRenewalCoordinator, mojRenewalDue, shiftReminder, trainingDueSoon, trainingOverdue, trainingOverdueCoordinator } from "./email-templates";
-import { mojRenewsISO } from "./induction";
+import { mojExpired, mojRenewalCoordinator, mojRenewalDue, shiftReminder, shiftReminderPush, trainingDueSoon, trainingOverdue, trainingOverdueCoordinator } from "./email-templates";
+import { moduleRoles, mojRenewsISO } from "./induction";
 import { ACTIVE_POOL } from "./pool";
 import { getSettings } from "./settings";
-import { queueEmail } from "./emails";
+import { queueCoordinatorEmail, queueEmail, queueEmailAndPush } from "./emails";
 import { shiftLocation, shiftName } from "./roster";
 
 /** NZ wall-clock time the day-before shift reminder goes out. */
@@ -52,14 +52,14 @@ export const REMINDER_RULES = [
   {
     id: "shift-eve",
     when: "4pm the day before a shift",
-    audience: "Everyone rostered on",
+    audience: "Everyone rostered on, harvests included",
     template: "Shift reminder",
-    detail: "Includes a one-tap 'mark me away' link so late cancellations become gaps early.",
+    detail: "By email, and a push notification for anyone using the app. Links to the shift so late cancellations become gaps early.",
   },
   {
     id: "gap-alert",
     when: "As soon as a volunteer's absence or cancellation opens a gap",
-    audience: "Coordinator",
+    audience: "Volunteer and global coordinators",
     template: "Coverage gap alert",
     detail: "Also lists the shift under Open gaps for eligible volunteers.",
   },
@@ -71,9 +71,16 @@ export const REMINDER_RULES = [
     detail: "Sent the moment the gap opens, or when an older gap drifts into the window. Each volunteer hears about a shift once.",
   },
   {
+    id: "harvest-short",
+    when: "A harvest drops below its pickers needed, and again at the harvest type's alert threshold (24 hours by default) if still short",
+    audience: "Harvest and global coordinators",
+    template: "Harvest short of pickers",
+    detail: "Harvests are never offered to other volunteers as cover, so this is the only alert. Message the harvest pool from Announcements.",
+  },
+  {
     id: "escalate",
     when: "Still uncovered at the shift type's alert threshold (24 hours by default)",
-    audience: "Coordinator",
+    audience: "Volunteer and global coordinators",
     template: "Uncovered shift alert",
     detail: "Time to pick up the phone. Route shifts can be set to alert earlier than warehouse shifts in Set-up > Shift types.",
   },
@@ -122,7 +129,7 @@ export async function runReminders(today: string) {
       if (-days >= COORDINATOR_OVERDUE_DAYS) {
         const coordRef = `training-overdue-coordinator:${r.id}`;
         if (!(await db.email.findFirst({ where: { ref: coordRef }, select: { id: true } }))) {
-          await queueEmail(null, trainingOverdueCoordinator({ volunteerName: fullName(r.volunteer), volunteerId: r.volunteer.id, moduleName: r.module.name, expiredISO: expISO, phone: r.volunteer.phone }), coordRef);
+          await queueCoordinatorEmail({ roles: moduleRoles(r.module, r.volunteer.roles) }, trainingOverdueCoordinator({ volunteerName: fullName(r.volunteer), volunteerId: r.volunteer.id, moduleName: r.module.name, expiredISO: expISO, phone: r.volunteer.phone }), coordRef);
           coordinator++;
         }
       }
@@ -153,15 +160,16 @@ export async function runMojReminders(today: string) {
     const ref = `${gone ? "moj-expired" : "moj-due"}:${check.id}`;
     if (await db.email.findFirst({ where: { ref }, select: { id: true } })) continue;
     await queueEmail(v, gone ? mojExpired({ firstName: v.firstName, renewsISO, checkUrl: MOJ_CHECK_URL }) : mojRenewalDue({ firstName: v.firstName, renewsISO, checkUrl: MOJ_CHECK_URL }), ref);
-    await queueEmail(null, mojRenewalCoordinator({ volunteerName: fullName(v), volunteerId: v.id, renewsISO, expired: gone, phone: v.phone }), `${ref}:coordinator`);
+    await queueCoordinatorEmail({ roles: v.roles.filter((r) => mojCheckRoles.includes(r)) }, mojRenewalCoordinator({ volunteerName: fullName(v), volunteerId: v.id, renewsISO, expired: gone, phone: v.phone }), `${ref}:coordinator`);
     if (gone) expired++;
     else due++;
   }
   return { due, expired, checked: volunteers.length };
 }
 
-/** From 4pm NZ, reminds everyone rostered on tomorrow. People who booked after
- *  4pm today just saw the shift, so they are skipped. */
+/** From 4pm NZ, reminds everyone rostered on tomorrow, harvests included: by
+ *  email, plus a push for anyone using the app. People who booked after 4pm
+ *  today just saw the shift, so they are skipped. */
 export async function runShiftReminders(now = new Date()) {
   const today = todayISO(now);
   const sendFrom = nzInstant(today, SHIFT_REMINDER_TIME);
@@ -182,11 +190,8 @@ export async function runShiftReminders(now = new Date()) {
     const ref = `shift-reminder:${a.id}`;
     if (already.has(ref)) continue;
     const { shift } = a;
-    await queueEmail(
-      a.volunteer,
-      shiftReminder({ firstName: a.volunteer.firstName, shiftName: shiftName(shift), dateISO: dateToISO(shift.date), start: shift.startTime, end: shift.endTime, shiftId: shift.id, where: shiftLocation(shift) }),
-      ref,
-    );
+    const p = { firstName: a.volunteer.firstName, shiftName: shiftName(shift), dateISO: dateToISO(shift.date), start: shift.startTime, end: shift.endTime, shiftId: shift.id, where: shiftLocation(shift) };
+    await queueEmailAndPush(a.volunteer, shiftReminder(p), shiftReminderPush(p), ref);
     sent++;
   }
   return { sent };

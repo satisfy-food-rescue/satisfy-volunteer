@@ -15,6 +15,7 @@ const ICONS = {
   clock: ["clock.fill", "schedule"],
   pin: ["mappin.and.ellipse", "location_on"],
   store: ["storefront.fill", "storefront"],
+  camera: ["camera.fill", "photo_camera"],
   check: ["checkmark", "check"],
   checkCircle: ["checkmark.circle.fill", "check_circle"],
   circle: ["circle", "radio_button_unchecked"],

@@ -1,5 +1,7 @@
 import { NativeTabs } from "expo-router/native-tabs";
 
+import { harvestOnly } from "@satisfy/core/domain";
+
 import { useSession } from "@/lib/queries";
 import { useTheme } from "@/theme";
 
@@ -12,6 +14,9 @@ export default function TabsLayout() {
   const { data } = useSession();
   // Me leads to the induction and policies, so it carries what is to do there.
   const toDo = (data?.badges.induction ?? 0) + (data?.badges.policies ?? 0);
+  // Harvest-only volunteers never book warehouse or driver shifts or cover,
+  // so Harvest takes the place of Shifts and Cover (as on the website).
+  const onlyHarvest = data ? harvestOnly(data.me) : false;
   return (
     <NativeTabs
       tintColor={t.tealText}
@@ -27,11 +32,15 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} md="home" />
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(shifts)">
+      <NativeTabs.Trigger name="(harvest)" hidden={!onlyHarvest}>
+        <NativeTabs.Trigger.Icon sf={{ default: "leaf", selected: "leaf.fill" }} md="eco" />
+        <NativeTabs.Trigger.Label>Harvest</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(shifts)" hidden={onlyHarvest}>
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
         <NativeTabs.Trigger.Label>Shifts</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(cover)">
+      <NativeTabs.Trigger name="(cover)" hidden={onlyHarvest}>
         <NativeTabs.Trigger.Icon sf={{ default: "hand.raised", selected: "hand.raised.fill" }} md="volunteer_activism" />
         <NativeTabs.Trigger.Label>Cover</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Badge hidden={!data?.badges.cover}>{badge(data?.badges.cover)}</NativeTabs.Trigger.Badge>

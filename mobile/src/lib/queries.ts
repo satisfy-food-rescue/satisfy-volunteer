@@ -7,6 +7,7 @@ import type {
   AcknowledgeInput,
   AuthConfig,
   AwayInput,
+  ConsentInput,
   CoverList,
   DocumentItem,
   HarvestOverview,
@@ -125,9 +126,9 @@ export const actions = {
   acknowledgePolicy: ({ id, version }: { id: string } & AcknowledgeInput) =>
     api<MutationOk>(`/policies/${encodeURIComponent(id)}/acknowledge`, { method: "POST", body: { version } satisfies AcknowledgeInput }),
   setHarvestPool: (inPool: boolean) => api<MutationOk>("/harvest/pool", { method: "PUT", body: { inPool } }),
+  setConsent: (input: ConsentInput) => api<MutationOk>("/profile/consent", { method: "PUT", body: input }),
   updateProfile: (input: ProfileInput) => api<MutationOk>("/profile", { method: "PATCH", body: input }),
   requestRoleChange: (message: string) => api<MutationOk>("/profile/role-request", { method: "POST", body: { message } }),
-  startTraining: () => api<MutationOk>("/profile/start-training", { method: "POST" }),
   disconnectApple: () => api<MutationOk>("/apple", { method: "DELETE" }),
   deleteAccount: () => api<MutationOk>("/account", { method: "DELETE" }),
   removePasskey: (id: string) => api<MutationOk>(`/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),

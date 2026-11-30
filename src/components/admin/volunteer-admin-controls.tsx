@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CalendarPlus, Check, CircleSlash, ClipboardCheck, Loader2, MessageSquareText, Pencil, PhoneCall, Power, Save, Send, Undo2, UserPlus, X } from "lucide-react";
-import { bookInitialVisit, createVolunteer, type CreateVolunteerResult, logContact, markNotApplicable, recordCoordinatorCompletion, saveTrainingComment, saveVolunteerNotes, sendVolunteerInvite, setRoleStartDate, setVolunteerRoles, setVolunteerStatus, undoNotApplicable, updateVolunteerProfile } from "@/app/admin/actions";
+import { addRegularSlot, bookInitialVisit, createVolunteer, removeRegularSlot, type CreateVolunteerResult, logContact, markNotApplicable, recordCoordinatorCompletion, saveTrainingComment, saveVolunteerNotes, sendVolunteerInvite, setRoleStartDate, setVolunteerRoles, setVolunteerStatus, undoNotApplicable, updateVolunteerProfile } from "@/app/admin/actions";
 import type { ActionResult } from "@/lib/volunteer-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -228,7 +228,12 @@ export function TrainingCommentButton({ recordId, comment, moduleName, firstName
   );
 }
 
-export type ProfileValues = { phone: string; suburb: string; emergencyName: string; emergencyPhone: string; availabilityNote: string; lastMinuteOk: boolean };
+export type ProfileValues = { phone: string; suburb: string; emergencyName: string; emergencyPhone: string; availabilityNote: string; lastMinuteOk: boolean; photoConsent: boolean | null; videoConsent: boolean | null };
+
+type ConsentChoice = "yes" | "no" | "unanswered";
+const CONSENT_OPTIONS: Option<ConsentChoice>[] = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }, { value: "unanswered", label: "Not answered" }];
+const toChoice = (v: boolean | null): ConsentChoice => (v === null ? "unanswered" : v ? "yes" : "no");
+const fromChoice = (c: ConsentChoice): boolean | null => (c === "unanswered" ? null : c === "yes");
 
 export function ProfileEditor({ volunteerId, initial, children }: { volunteerId: string; initial: ProfileValues; children: React.ReactNode }) {
   const [editing, setEditing] = useState(false);
@@ -276,6 +281,18 @@ export function ProfileEditor({ volunteerId, initial, children }: { volunteerId:
         <Textarea id="pe-availabilityNote" rows={3} value={v.availabilityNote} onChange={set("availabilityNote")} className="bg-card text-base" placeholder="e.g. Most weekday mornings, not Fridays" />
       </div>
       {toggle("lastMinuteOk", "Last-minute cover", "Gets a push notification when a shift they can do needs cover at short notice.")}
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-semibold text-ink">Happy to appear in</legend>
+        <p className="-mt-1 text-xs text-muted-foreground">Volunteers answer this in their induction. Change it here if they tell you on paper or by phone.</p>
+        <div className="grid gap-3 @md:grid-cols-2">
+          {([["photoConsent", "Photos"], ["videoConsent", "Videos"]] as const).map(([k, label]) => (
+            <div key={k} className="flex flex-col gap-1.5">
+              <Label htmlFor={`pe-${k}`}>{label}</Label>
+              <OptionSelect id={`pe-${k}`} value={toChoice(v[k])} options={CONSENT_OPTIONS} onValueChange={(c) => setV({ ...v, [k]: fromChoice(c) })} />
+            </div>
+          ))}
+        </div>
+      </fieldset>
       <div className="flex gap-2">
         <Button type="submit" size="sm" className="h-10 px-4" disabled={pending}>{pending ? <Spinner /> : <Check className="size-4" />} Save details</Button>
         <Button type="button" variant="ghost" size="sm" className="h-10 px-4" onClick={() => setEditing(false)}><X className="size-4" /> Cancel</Button>
@@ -548,5 +565,96 @@ export function AddVolunteerButton() {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+export type SlotRow = { id: string; weekday: number; label: string };
+export type WeeklyType = { id: string; name: string; weekdays: number[]; roleLabel: string; allowed: boolean };
+
+const WEEKDAY_NAME = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** A volunteer's regular slots: add one (they go on that type's upcoming
+ *  shifts that weekday) or end one (they come off them). Only shift types
+ *  whose role they hold can be picked. */
+export function RegularSlotsEditor({ volunteerId, firstName, slots, types }: { volunteerId: string; firstName: string; slots: SlotRow[]; types: WeeklyType[] }) {
+  const allowed = types.filter((t) => t.allowed);
+  const [adding, setAdding] = useState(false);
+  const [templateId, setTemplateId] = useState(allowed[0]?.id ?? "");
+  const type = allowed.find((t) => t.id === templateId);
+  const [weekday, setWeekday] = useState(String(type?.weekdays[0] ?? ""));
+  const [ending, setEnding] = useState<SlotRow | null>(null);
+  const [pending, run] = useAction();
+  const pickType = (id: string) => {
+    setTemplateId(id);
+    const t = allowed.find((x) => x.id === id);
+    if (t && !t.weekdays.includes(Number(weekday))) setWeekday(String(t.weekdays[0] ?? ""));
+  };
+  const missing = [...new Set(types.filter((t) => !t.allowed).map((t) => t.roleLabel.toLowerCase()))];
+  return (
+    <div className="mt-2 flex flex-col gap-3">
+      {slots.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No regular slot. Books one-off shifts.</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {slots.map((s) => (
+            <li key={s.id} className="flex items-center gap-2 rounded-xl bg-teal-tint-soft py-1 pl-3 pr-1 text-sm">
+              <span className="min-w-0 flex-1">{s.label}</span>
+              <Button variant="ghost" size="sm" className="h-9 shrink-0 px-2.5 text-muted-foreground hover:text-status-bad" onClick={() => setEnding(s)} aria-label={`End ${s.label}`}>
+                <X className="size-4" aria-hidden /> End
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <form
+          className="@container flex flex-col gap-3 rounded-xl border border-border p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => addRegularSlot({ volunteerId, templateId, weekday: Number(weekday) }), () => setAdding(false));
+          }}
+        >
+          <div className="grid gap-3 @md:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="slot-type">Shift type</Label>
+              <OptionSelect id="slot-type" value={templateId} onValueChange={pickType} options={allowed.map((t) => ({ value: t.id, label: t.name }))} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="slot-day">Every</Label>
+              <OptionSelect id="slot-day" value={weekday} onValueChange={setWeekday} options={(type?.weekdays ?? []).map((d) => ({ value: String(d), label: WEEKDAY_NAME[d]! }))} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">{firstName} goes on the upcoming shifts for this slot that are already on the roster, unless they are away, on another shift that day, or it is full.</p>
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" className="h-10 px-4" disabled={pending || !templateId || !weekday}>{pending ? <Spinner /> : <Check className="size-4" />} Add slot</Button>
+            <Button type="button" variant="ghost" size="sm" className="h-10 px-4" onClick={() => setAdding(false)}><X className="size-4" /> Cancel</Button>
+          </div>
+        </form>
+      ) : allowed.length > 0 ? (
+        <Button variant="outline" size="sm" className="h-10 self-start" onClick={() => setAdding(true)}>
+          <CalendarPlus className="size-4" aria-hidden /> Add a regular slot
+        </Button>
+      ) : (
+        <p className="text-xs text-muted-foreground">Give {firstName} a role first: a regular slot is on a {missing.length > 0 ? missing.join(", ") : "weekly"} shift.</p>
+      )}
+      <Dialog open={ending !== null} onOpenChange={(o) => !o && setEnding(null)}>
+        <DialogContent className="sm:max-w-md">
+          {ending && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-xl text-ink">End {firstName}&apos;s {WEEKDAY_NAME[ending.weekday]} slot?</DialogTitle>
+                <DialogDescription>{firstName} comes off the upcoming shifts from this slot, and any left short will need cover. Past shifts stay in their history.</DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button variant="outline" className="h-11" disabled={pending} onClick={() => setEnding(null)}>Keep it</Button>
+                <Button variant="destructive" className="h-11" disabled={pending} onClick={() => run(() => removeRegularSlot(ending.id), () => setEnding(null))}>
+                  {pending ? <Spinner /> : null} End the slot
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

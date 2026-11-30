@@ -12,7 +12,7 @@ import { HARVEST_ROLE, INITIAL_VISIT_CODE, ROLE_LABEL, SHIFT_KINDS, TRAINING_ROL
 import { changeRoles, openRolePeriods } from "./roles";
 import { sendSignInLink } from "./auth";
 import type { ActionResult } from "./volunteer-actions";
-import { queueEmail } from "./emails";
+import { queueCoordinatorEmail, queueEmail } from "./emails";
 import * as T from "./email-templates";
 import { LIMITS, take } from "./rate-limit";
 import { ORG } from "./brand";
@@ -110,8 +110,8 @@ export async function submitSignUp(raw: unknown, source: ApplicationSource, ip: 
 
   const application = await db.application.create({ data: { ...details, email, source } });
   await queueEmail({ applicationId: application.id, firstName: d.firstName, lastName: d.lastName, email }, T.applicationReceived({ firstName: d.firstName }), `application-received:${application.id}`);
-  await queueEmail(
-    null,
+  await queueCoordinatorEmail(
+    { roles: details.interests },
     T.applicationNew({
       applicationId: application.id,
       name: `${d.firstName} ${d.lastName}`,

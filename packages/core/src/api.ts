@@ -151,6 +151,9 @@ export type Me = {
   inHarvestPool: boolean;
   roles: VolunteerRole[];
   joinedISO: string;
+  /** Happy to appear in Satisfy's photos and videos; null until answered. */
+  photoConsent: boolean | null;
+  videoConsent: boolean | null;
 };
 
 /** GET /api/mobile/session. Who is signed in, plus the tab badges. */
@@ -165,8 +168,8 @@ export type MobileSession = {
     cover: number;
     /** Required modules overdue or not started. */
     training: number;
-    /** Induction steps to do: the Ministry of Justice check, plus each
-     *  agreement to sign (again). */
+    /** Induction steps to do: the Ministry of Justice check, each agreement
+     *  to sign (again), and the photo and video question if unanswered. */
     induction: number;
     /** Policies with a version they have not confirmed reading. */
     policies: number;
@@ -218,7 +221,11 @@ export type ShiftSummary = {
   /** Why the gap exists, e.g. "Brian Tweedie away". Empty unless isGap. Never
    *  says why someone is away. */
   causes: string[];
+  /** Everyone on the shift, or on a harvest only the volunteer themselves:
+   *  harvest crews are private (crewPrivate), and confirmedCount says how
+   *  many are going. */
   crew: CrewMember[];
+  crewPrivate: boolean;
   action: ShiftAction;
 };
 
@@ -278,8 +285,9 @@ export type HomeAlert = { tone: "bad" | "warn" | "info"; title: string; text: st
 export type Home = {
   today: string;
   next: ShiftSummary | null;
-  /** Shown instead of the next shift when nothing is booked. */
-  empty: { text: string; cta: string; target: "training" | "shifts" | "induction" };
+  /** Shown instead of the next shift when nothing is booked. "harvest" is
+   *  for harvest-only volunteers, who have no Shifts tab. */
+  empty: { text: string; cta: string; target: "training" | "shifts" | "induction" | "harvest" };
   alert: HomeAlert | null;
   /** The gaps counted by the Cover badge, and the soonest of them. */
   cover: { count: number; next: { iso: string; name: string } | null };
@@ -443,7 +451,13 @@ export type InductionOverview = {
   };
   /** The agreements their roles need, signed or not. */
   agreements: DocumentItem[];
+  /** Happy to appear in photos and videos; null until answered. Asked in the
+   *  induction, never blocks anything, and can be changed at any time. */
+  consent: { photo: boolean | null; video: boolean | null };
 };
+
+/** PUT /api/mobile/profile/consent with ConsentInput returns MutationOk. */
+export type ConsentInput = { photo: boolean; video: boolean };
 
 /** POST /api/mobile/induction/agreements returns MutationOk. Each agreement
  *  at the version the volunteer read; a newer version is refused. */
@@ -519,11 +533,14 @@ export type ProfileInput = {
   lastMinuteOk: boolean;
 };
 
-/** POST /api/mobile/profile/role-request returns MutationOk. */
+/** POST /api/mobile/profile/role-request returns MutationOk. A request to
+ *  change roles, or from a harvest-only volunteer to help regularly: the
+ *  coordinators are emailed and nothing changes until one of them acts. */
 export type RoleRequestInput = { message: string };
 
-/** POST /api/mobile/profile/start-training, no body, returns MutationOk. A
- *  harvest-only volunteer starts training for a regular role. */
+/** POST /api/mobile/profile/start-training is kept for app builds up to
+ *  1.0.1 only: it sends a role request saying they would like to help
+ *  regularly. */
 
 // Sign-in and security -----------------------------------------------------
 

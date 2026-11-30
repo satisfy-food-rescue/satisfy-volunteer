@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Megaphone, Save, Send } from "lucide-react";
+import { Loader2, Megaphone, Save, Send, Repeat } from "lucide-react";
 import { saveShift, type ShiftFormInput } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -162,6 +162,12 @@ export function ShiftForm({
         <Textarea id="sf-notes" rows={4} maxLength={1000} value={v.notes} onChange={(e) => update({ notes: e.target.value })} aria-describedby="sf-notes-hint" className="text-base" placeholder={harvest ? "Parking, what to bring, who to meet, what's being picked and where it goes" : "Anything volunteers should know"} />
         <p id="sf-notes-hint" className="text-xs text-muted-foreground">Shown on the shift and included in the callout email.</p>
       </div>
+      {!published && !harvest && (
+        <p className="flex items-start gap-2 text-sm text-muted-foreground @xl/admin:col-span-2">
+          <Repeat className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden />
+          Volunteers whose regular slot is this shift type on that weekday are put on it when it is published, unless they are away or already on a shift that day.
+        </p>
+      )}
       {!published && (
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-teal-tint-soft p-4 @xl/admin:col-span-2">
           <Checkbox className="mt-0.5 size-5" checked={v.callout} onCheckedChange={(c) => update({ callout: c })} />

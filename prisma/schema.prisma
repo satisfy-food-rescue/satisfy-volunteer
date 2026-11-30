@@ -28,6 +28,16 @@ enum AccountRole {
   VOLUNTEER
 }
 
+// Which coordinator emails an admin gets. Every coordinator sees the whole
+// admin; this only picks the alerts: harvest coordinators hear about
+// harvests and harvest volunteers, volunteer coordinators about the regular
+// roles and training, and global coordinators about everything.
+enum CoordinatorType {
+  GLOBAL
+  HARVEST
+  VOLUNTEER
+}
+
 // DELETED: the volunteer deleted their own account. Personal details are
 // gone from the row (see deleteMyAccount in src/lib/volunteer-actions.ts) and
 // it cannot be reactivated; it stays so the roster and training history add
@@ -236,6 +246,8 @@ model Volunteer {
   suburb           String?
   birthYear        Int?
   role             AccountRole     @default(VOLUNTEER)
+  // Admins only: which coordinator alerts they get (see CoordinatorType).
+  coordinatorType  CoordinatorType @default(GLOBAL)
   status           VolunteerStatus @default(ACTIVE)
   roles            VolunteerRole[] @default([TRAINING])
   isRegular        Boolean         @default(false)
@@ -246,6 +258,11 @@ model Volunteer {
   emergencyPhone   String?
   availabilityNote String?
   notes            String?
+  // Happy to appear in Satisfy's photos and videos: asked in the induction,
+  // changed any time from the profile. Null until answered.
+  photoConsent     Boolean?
+  videoConsent     Boolean?
+  consentAt        DateTime?
   joinedAt         DateTime        @default(now()) @db.Date
   // Coordinators only: also volunteers, so they are in the volunteer pool
   // (lists, roster, training figures, announcements) like role VOLUNTEER.

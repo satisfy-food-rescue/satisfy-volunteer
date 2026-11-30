@@ -4,7 +4,7 @@ import { after } from "next/server";
 import type { Email } from "@/generated/prisma/client";
 import { db } from "./db";
 import { renderText, type EmailDraft } from "./email-templates";
-import { fullName } from "./domain";
+import { fullName, HARVEST_ROLE, type CoordinatorType, type VolunteerRole } from "./domain";
 import { env, isDemo } from "./env";
 import { sendEmail } from "./mailer";
 import { pushToVolunteer } from "./push";
@@ -58,14 +58,56 @@ export async function withCustomWording(draft: EmailDraft): Promise<EmailDraft> 
   return { ...draft, subject: text.subject, preview: text.preview, body: text.body, ...(draft.ctaLabel && text.ctaLabel ? { ctaLabel: text.ctaLabel } : {}) };
 }
 
-/** Records a message for a volunteer, an applicant, or the coordinator when
- *  `to` is null, and schedules delivery. `ref` de-duplicates automated
- *  messages. A push draft goes to the volunteer's phones, or by email when
- *  they have not signed in to the app on one. */
-export async function queueEmail(to: Recipient | ApplicantRecipient | null, template: EmailDraft, ref?: string) {
-  const e = env();
+/** Who a coordinator message is about: the roles involved pick which
+ *  coordinators get it (see coordinatorTypesFor). */
+export type CoordinatorTopic = { roles: readonly VolunteerRole[] };
+
+/** The coordinator types a message about these roles goes to. Harvests go to
+ *  harvest coordinators, the other roles (training included) to volunteer
+ *  coordinators, and global coordinators get everything. No roles at all
+ *  means it is about nobody in particular: every coordinator hears. */
+export function coordinatorTypesFor(roles: readonly VolunteerRole[]): CoordinatorType[] {
+  if (roles.length === 0) return ["GLOBAL", "HARVEST", "VOLUNTEER"];
+  const types: CoordinatorType[] = ["GLOBAL"];
+  if (roles.includes(HARVEST_ROLE)) types.push("HARVEST");
+  if (roles.some((r) => r !== HARVEST_ROLE)) types.push("VOLUNTEER");
+  return types;
+}
+
+type Target =
+  | { kind: "volunteer"; to: Recipient }
+  | { kind: "applicant"; to: ApplicantRecipient }
+  | { kind: "coordinator"; name: string; email: string };
+
+/** Records a message for a volunteer or an applicant and schedules delivery.
+ *  `ref` de-duplicates automated messages. A push draft goes to the
+ *  volunteer's phones, or by email when they have not signed in to the app
+ *  on one. Coordinators are written to with queueCoordinatorEmail. */
+export async function queueEmail(to: Recipient | ApplicantRecipient, template: EmailDraft, ref?: string) {
   const draft = await withCustomWording(template);
-  const volunteer = to && "id" in to ? to : null;
+  return record("id" in to ? { kind: "volunteer", to } : { kind: "applicant", to }, draft, ref);
+}
+
+/** Emails the coordinators whose type covers the topic, each at their own
+ *  address. With none of those (no active coordinator of the type), it goes
+ *  to the shared coordinator inbox instead, so nothing is missed. */
+export async function queueCoordinatorEmail(topic: CoordinatorTopic, template: EmailDraft, ref?: string) {
+  const draft = await withCustomWording(template);
+  const coordinators = await db.volunteer.findMany({
+    where: { role: "ADMIN", status: "ACTIVE", coordinatorType: { in: coordinatorTypesFor(topic.roles) } },
+    select: { firstName: true, lastName: true, email: true },
+    orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+  });
+  const targets: Target[] = coordinators.length > 0
+    ? coordinators.map((c) => ({ kind: "coordinator", name: fullName(c), email: c.email }))
+    : [{ kind: "coordinator", name: "Volunteer coordinator", email: env().COORDINATOR_EMAIL }];
+  const rows = [];
+  for (const t of targets) rows.push(await record(t, draft, ref));
+  return rows;
+}
+
+async function record(target: Target, draft: EmailDraft, ref: string | undefined) {
+  const volunteer = target.kind === "volunteer" ? target.to : null;
   let channel = draft.channel ?? "EMAIL";
   let body = draft.body;
   let capture = seeding() || isDemo();
@@ -84,10 +126,10 @@ export async function queueEmail(to: Recipient | ApplicantRecipient | null, temp
   const row = await db.email.create({
     data: {
       volunteerId: volunteer?.id ?? null,
-      applicationId: to && "applicationId" in to ? to.applicationId : null,
+      applicationId: target.kind === "applicant" ? target.to.applicationId : null,
       channel,
-      toName: to ? fullName(to) : "Volunteer coordinator",
-      toEmail: to?.email ?? e.COORDINATOR_EMAIL,
+      toName: target.kind === "coordinator" ? target.name : fullName(target.to),
+      toEmail: target.kind === "coordinator" ? target.email : target.to.email,
       kind: draft.kind,
       subject: draft.subject,
       preview: draft.preview,

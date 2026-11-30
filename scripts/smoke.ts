@@ -1,9 +1,10 @@
 // Renders every page against a running demo server (DEMO_MODE=1) as every
-// persona and fails on anything but a 200. Pages are discovered from src/app,
-// so a new page is covered without touching this file; a new dynamic segment
-// needs a resolver below. Every page is also checked for things that must
-// never reach a browser, such as a password hash or the coordinator's notes
-// about the volunteer viewing it. Then signs in to the native app API as every
+// persona and fails on anything but a 200 (or the redirects harvest-only
+// volunteers get away from Shifts, Cover and the regular slot). Pages are
+// discovered from src/app, so a new page is covered without touching this
+// file; a new dynamic segment needs a resolver below. Every page is also
+// checked for things that must never reach a browser, such as a password hash
+// or the coordinator's notes about the volunteer viewing it. Then signs in to the native app API as every
 // volunteer persona and reads every endpoint. Run against the same database
 // the server uses, after `pnpm build` and starting it with DEMO_MODE=1:
 //   BASE_URL=http://localhost:3000 pnpm test:smoke
@@ -17,6 +18,7 @@ import type * as Api from "@satisfy/core/api";
 import { addDays, isoToDate, todayISO } from "../src/lib/dates";
 import { SESSION_COOKIE } from "../src/lib/auth-shared";
 import { PERSONAS } from "../src/lib/personas";
+import { harvestOnly } from "@satisfy/core/domain";
 import { TEMPLATES } from "../src/lib/email-templates";
 
 const base = process.env.BASE_URL ?? "http://localhost:3000";
@@ -78,6 +80,8 @@ function routes() {
     .sort();
 }
 
+const HARVEST_ONLY_REDIRECTS: Record<string, string> = { "/app/shifts": "/app/harvest", "/app/gaps": "/app/harvest", "/app/slot": "/app/profile" };
+
 async function main() {
   const values = await resolvers();
   const personas = await db.volunteer.findMany({ where: { email: { in: PERSONAS.map((p) => p.email) } } });
@@ -108,7 +112,9 @@ async function main() {
     }
     for (const p of area) {
       const secrets = area === volunteers && p.notes ? [p.notes] : [];
-      for (const path of paths) checks.push({ path, persona: keyOf(p), cookie: cookies.get(p.id), expect: 200, secrets });
+      // Harvest-only volunteers have no Shifts, Cover or regular slot pages.
+      const away = area === volunteers && harvestOnly(p) ? HARVEST_ONLY_REDIRECTS[route] : undefined;
+      for (const path of paths) checks.push({ path, persona: keyOf(p), cookie: cookies.get(p.id), expect: away ? 307 : 200, location: away, secrets });
     }
   }
 

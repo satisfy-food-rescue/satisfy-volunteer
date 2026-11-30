@@ -10,8 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 /** Roles change which shifts and training apply, so volunteers ask and a
- *  coordinator makes the change. */
-export function RoleChangeRequest() {
+ *  coordinator makes the change. A harvest-only volunteer asks to help
+ *  regularly the same way: training starts only once a coordinator agrees. */
+export function RoleChangeRequest({ harvestOnly = false }: { harvestOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, run] = useTransition();
@@ -34,10 +35,19 @@ export function RoleChangeRequest() {
   };
 
   if (!open) {
-    return (
-      <Button ref={triggerRef} variant="outline" className="h-11 self-start text-base" onClick={() => setOpen(true)}>
-        Ask to change my roles
+    const button = (
+      <Button ref={triggerRef} variant="outline" className={harvestOnly ? "h-11 self-start bg-card text-base" : "h-11 self-start text-base"} onClick={() => setOpen(true)}>
+        {harvestOnly ? "Ask to help regularly" : "Ask to change my roles"}
       </Button>
+    );
+    if (!harvestOnly) return button;
+    return (
+      <div className="flex flex-col gap-2 rounded-xl bg-teal-tint-soft p-3 ring-1 ring-teal/25">
+        <p className="text-sm text-ink">
+          <span className="font-semibold">Like to help regularly too?</span> Warehouse sorting and driver help start with an induction and in-person training. Ask the coordinator and they will be in touch. You can keep picking at harvests either way.
+        </p>
+        {button}
+      </div>
     );
   }
   return (
@@ -54,9 +64,9 @@ export function RoleChangeRequest() {
         if (e.key === "Escape" && !pending) close();
       }}
     >
-      <Label htmlFor="role-request" className="text-base">What would you like to change?</Label>
+      <Label htmlFor="role-request" className="text-base">{harvestOnly ? "What would you like to help with?" : "What would you like to change?"}</Label>
       {/* Opened by an explicit tap, so moving focus into the field is expected. */}
-      <Textarea id="role-request" autoFocus rows={3} value={message} onChange={(e) => setMessage(e.target.value)} className="text-base" placeholder="e.g. I'd like to try driver help on Fridays" />
+      <Textarea id="role-request" autoFocus rows={3} value={message} onChange={(e) => setMessage(e.target.value)} className="text-base" placeholder={harvestOnly ? "e.g. Warehouse sorting on Tuesday mornings" : "e.g. I'd like to try driver help on Fridays"} />
       <div className="flex gap-2">
         <Button type="submit" className="h-11 flex-1 text-base" disabled={pending || message.trim().length < 3}>
           {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Send className="size-5" aria-hidden />} Send request

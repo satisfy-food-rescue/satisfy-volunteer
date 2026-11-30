@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Mail } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
-import { PRIMARY_NAV, YOU_NAV, badgeLabel, isActive, type NavBadges, type NavItem } from "./nav";
+import { badgeLabel, isActive, navFor, type NavBadges, type NavItem } from "./nav";
 import { cn } from "@/lib/utils";
 
 function NavLink({ item, pathname, badge }: { item: NavItem; pathname: string; badge?: number }) {
@@ -41,6 +41,7 @@ export function AppSidebar({
   person,
   since,
   badges = {},
+  harvestOnly = false,
   coordinatorEmail,
   className,
 }: {
@@ -48,10 +49,13 @@ export function AppSidebar({
   /** "Volunteer since ..." under the name. */
   since: string;
   badges?: NavBadges;
+  /** Harvest-only volunteers get a shorter menu (see navFor). */
+  harvestOnly?: boolean;
   coordinatorEmail: string;
   className?: string;
 }) {
   const pathname = usePathname();
+  const nav = navFor(harvestOnly);
   return (
     <aside className={cn("sticky top-0 h-dvh w-64 shrink-0 flex-col border-r border-border bg-card", className)}>
       <div className="px-6 pb-4 pt-6">
@@ -62,12 +66,12 @@ export function AppSidebar({
 
       <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 py-2">
         <ul className="flex flex-col gap-1">
-          {PRIMARY_NAV.map((item) => <NavLink key={item.href} item={item} pathname={pathname} badge={badges[item.href]} />)}
+          {nav.primary.map((item) => <NavLink key={item.href} item={item} pathname={pathname} badge={badges[item.href]} />)}
         </ul>
         <div>
           <h2 id="you-nav" className="px-3 pb-2 font-display text-sm font-bold text-muted-foreground">You</h2>
           <ul aria-labelledby="you-nav" className="flex flex-col gap-1">
-            {YOU_NAV.map((item) => <NavLink key={item.href} item={item} pathname={pathname} badge={badges[item.href]} />)}
+            {nav.you.map((item) => <NavLink key={item.href} item={item} pathname={pathname} badge={badges[item.href]} />)}
           </ul>
         </div>
       </nav>

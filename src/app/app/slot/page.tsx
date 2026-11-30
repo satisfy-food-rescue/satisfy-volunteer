@@ -1,8 +1,9 @@
 import { CalendarCheck, CalendarOff } from "lucide-react";
+import { redirect } from "next/navigation";
 import { requireVolunteer } from "@/lib/session";
 import { formatDay, formatTimeRange, todayISO, dateToISO, WEEKDAY_LONG } from "@/lib/dates";
 import { myAbsences, myRegularSlots, myUpcomingShifts } from "@/lib/volunteer-data";
-import { ABSENCE_REASON_LABEL } from "@/lib/domain";
+import { ABSENCE_REASON_LABEL, harvestOnly } from "@/lib/domain";
 import { MarkAwayForm } from "@/components/app/mark-away-form";
 import { RemoveAbsenceButton } from "@/components/app/remove-absence-button";
 import { AppPage, AppPageHeader } from "@/components/app/app-page-header";
@@ -15,6 +16,8 @@ export const metadata = { title: "My regular slot" };
 
 export default async function SlotPage() {
   const me = await requireVolunteer();
+  // Harvest-only volunteers hold no regular slot (see navFor).
+  if (harvestOnly(me)) redirect("/app/profile");
   const today = todayISO();
   const [slots, absences, upcoming] = await Promise.all([
     myRegularSlots(me.id),

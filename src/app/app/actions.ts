@@ -44,12 +44,12 @@ export async function setHarvestPool(inPool: boolean): Promise<ActionResult> {
   return A.setHarvestPool(await requireVolunteer(), inPool);
 }
 
-export async function startTraining(): Promise<ActionResult> {
-  return A.startTraining(await requireVolunteer());
-}
-
 export async function updateProfile(input: z.infer<typeof A.profileSchema>): Promise<ActionResult> {
   return A.updateProfile(await requireVolunteer(), input);
+}
+
+export async function setConsent(input: z.infer<typeof A.consentSchema>): Promise<ActionResult> {
+  return A.setConsent(await requireVolunteer(), input);
 }
 
 export async function requestRoleChange(message: string): Promise<ActionResult> {

@@ -1,5 +1,7 @@
 import { HandHelping, Lock, Sparkles } from "lucide-react";
+import { redirect } from "next/navigation";
 import { requireVolunteer } from "@/lib/session";
+import { harvestOnly } from "@/lib/domain";
 import { formatDay, formatTimeRange, relativeDay, todayISO } from "@/lib/dates";
 import { coverGaps, trainingContext } from "@/lib/volunteer-data";
 import { eligibilityFor, lockFix } from "@/lib/training";
@@ -16,6 +18,8 @@ export const metadata = { title: "Shifts that need cover" };
 
 export default async function GapsPage() {
   const me = await requireVolunteer();
+  // Harvest-only volunteers never cover warehouse or driver shifts (see navFor).
+  if (harvestOnly(me)) redirect("/app/harvest");
   const today = todayISO();
   const [gaps, training] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today)]);
   const rows = gaps.map((view) => ({ view, elig: eligibilityFor(me, view.kind, training.statuses, training.induction), mine: view.confirmed.find((a) => a.volunteerId === me.id) ?? null }));

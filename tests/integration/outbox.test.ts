@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import * as mailer from "@/lib/mailer";
-import { deliverEmail, queueEmail, sweepOutbox, withCapturedEmails } from "@/lib/emails";
+import { deliverEmail, queueCoordinatorEmail, queueEmail, sweepOutbox, withCapturedEmails } from "@/lib/emails";
 import * as T from "@/lib/email-templates";
 import { makeVolunteer, resetDb } from "./helpers";
 
@@ -26,10 +26,30 @@ describe("the outbox", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("sends coordinator alerts to the coordinator address", async () => {
+  const gap = (shiftName: string) => T.gapAlert({ shiftName, dateISO: "2026-10-07", start: "09:00", end: "12:00", cause: "Brian away", shiftId: "s1" });
+
+  it("sends coordinator alerts to the shared address while no coordinator covers them", async () => {
     vi.spyOn(mailer, "sendEmail").mockResolvedValue("re_1");
-    const row = await queueEmail(null, T.gapAlert({ shiftName: "Warehouse", dateISO: "2026-10-07", start: "09:00", end: "12:00", cause: "Brian away", shiftId: "s1" }));
-    expect(row).toMatchObject({ toEmail: "coordinator@example.org", toName: "Volunteer coordinator", volunteerId: null });
+    await makeVolunteer({ role: "ADMIN", coordinatorType: "HARVEST" });
+    const rows = await queueCoordinatorEmail({ roles: ["WAREHOUSE"] }, gap("Warehouse"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ toEmail: "coordinator@example.org", toName: "Volunteer coordinator", volunteerId: null });
+  });
+
+  it("sends each coordinator the alerts for their type, and global coordinators everything", async () => {
+    vi.spyOn(mailer, "sendEmail").mockResolvedValue("re_1");
+    const global = await makeVolunteer({ firstName: "Phillipa", role: "ADMIN", coordinatorType: "GLOBAL" });
+    const harvest = await makeVolunteer({ firstName: "Hana", role: "ADMIN", coordinatorType: "HARVEST" });
+    const volunteer = await makeVolunteer({ firstName: "Kylie", role: "ADMIN", coordinatorType: "VOLUNTEER" });
+    await db.volunteer.create({ data: { firstName: "Gone", email: "gone@example.org", role: "ADMIN", coordinatorType: "GLOBAL", status: "INACTIVE" } });
+    const to = async (roles: Parameters<typeof queueCoordinatorEmail>[0]["roles"]) => (await queueCoordinatorEmail({ roles }, gap("Shift"))).map((r) => r.toEmail).sort();
+
+    expect(await to(["HARVEST"])).toEqual([global.email, harvest.email].sort());
+    expect(await to(["WAREHOUSE"])).toEqual([global.email, volunteer.email].sort());
+    expect(await to(["TRAINING", "HARVEST"])).toEqual([global.email, harvest.email, volunteer.email].sort());
+    expect(await to([])).toEqual([global.email, harvest.email, volunteer.email].sort());
+    const row = await db.email.findFirstOrThrow({ where: { toEmail: harvest.email } });
+    expect(row).toMatchObject({ toName: "Hana Test", volunteerId: null, applicationId: null });
   });
 
   it("marks failures and retries them on the sweep", async () => {

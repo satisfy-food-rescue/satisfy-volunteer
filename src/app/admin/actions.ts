@@ -5,11 +5,11 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { moduleParagraphs } from "@satisfy/core/training";
 import { requireAdmin } from "@/lib/session";
-import { addDays, addMonths, dateToISO, isoToDate, isWeekday, nzInstant, todayISO, weekdayOf, formatDay, formatInstant, formatTimeRange } from "@/lib/dates";
-import { ABSENCE_REASON_LABEL, INITIAL_VISIT_CODE, ROLE_LABEL, SHIFT_KINDS, VOLUNTEER_ROLES, fullName, isAdHocKind, normaliseEmail, sortRoles } from "@/lib/domain";
+import { addDays, addMonths, dateToISO, isoToDate, isWeekday, nzInstant, todayISO, weekdayOf, formatDay, formatInstant, formatTimeRange, WEEKDAY_LONG } from "@/lib/dates";
+import { ABSENCE_REASON_LABEL, INITIAL_VISIT_CODE, ROLE_LABEL, SHIFT_KINDS, VOLUNTEER_ROLES, fullName, isAdHocKind, normaliseEmail, sortRoles, type CoordinatorType } from "@/lib/domain";
 import { changeRoles, openRolePeriods } from "@/lib/roles";
 import { sendSignInLink } from "@/lib/auth";
-import { grantAdminAccess, revokeAdminAccess, setCoordinatorVolunteering, type GrantAdminResult, type NewAdminInput, type VolunteeringResult } from "@/lib/admin-access";
+import { grantAdminAccess, revokeAdminAccess, setCoordinatorType, setCoordinatorVolunteering, type GrantAdminResult, type NewAdminInput, type VolunteeringResult } from "@/lib/admin-access";
 import { approveSignUp } from "@/lib/applications";
 import { shiftById } from "@/lib/roster";
 import { sendShiftCallout } from "@/lib/callouts";
@@ -17,7 +17,8 @@ import { announcementSchema, audienceSchema, resolveAudience, sendAnnouncement, 
 import { moduleStatuses } from "@/lib/training";
 import { runMojReminders, runReminders, runShiftReminders } from "@/lib/reminders";
 import { afterShiftReleased, runCoverChecks } from "@/lib/cover";
-import { queueEmail, queueEmailAndPush } from "@/lib/emails";
+import { joinUpcomingShifts, notStarted, rosterRegulars, skippedShifts } from "@/lib/regulars";
+import { queueCoordinatorEmail, queueEmail, queueEmailAndPush } from "@/lib/emails";
 import * as T from "@/lib/email-templates";
 import type { ActionResult } from "@/lib/volunteer-actions";
 
@@ -74,16 +75,11 @@ export async function bulkSchedule(input: z.infer<typeof bulkSchema>): Promise<B
   let createdAssignments = 0;
   for (const r of toCreate) {
     const t = templates.find((x) => x.id === r.templateId)!;
-    const shift = await db.shift.create({ data: { templateId: t.id, date: isoToDate(r.iso), startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, publishedAt: new Date() } });
+    createdAssignments += await db.$transaction(async (tx) => {
+      const shift = await tx.shift.create({ data: { templateId: t.id, date: isoToDate(r.iso), startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, publishedAt: new Date() } });
+      return assignRegulars ? (await rosterRegulars(tx, shift.id)).added : 0;
+    });
     created++;
-    if (assignRegulars) {
-      const wd = weekdayOf(r.iso);
-      const slots = t.regularSlots.filter((s) => s.weekday === wd);
-      if (slots.length) {
-        await db.assignment.createMany({ data: slots.map((s) => ({ shiftId: shift.id, volunteerId: s.volunteerId, source: "REGULAR", status: "CONFIRMED" })) });
-        createdAssignments += slots.length;
-      }
-    }
   }
   revalidateAll();
   return { ok: true, committed: true, created, assignments: createdAssignments };
@@ -177,6 +173,9 @@ export async function saveShift(input: ShiftFormInput): Promise<ShiftFormResult>
     ...(publishing ? { publishedAt: new Date() } : {}),
   };
   const shift = before ? await db.shift.update({ where: { id: before.shift.id }, data }) : await db.shift.create({ data });
+  // A weekly shift added by hand gets its regulars, as the bulk scheduler
+  // gives them, once it is published.
+  const regulars = publishing ? (await db.$transaction((tx) => rosterRegulars(tx, shift.id))).added : 0;
   let told = 0;
   if (publishing && d.callout) {
     const view = await shiftById(shift.id);
@@ -186,11 +185,16 @@ export async function saveShift(input: ShiftFormInput): Promise<ShiftFormResult>
   const message = !d.publish
     ? "Saved as a draft. Only coordinators can see it."
     : publishing
-      ? `Published.${d.callout ? ` ${told} ${told === 1 ? "volunteer has" : "volunteers have"} been emailed, with a push notification for anyone using the app.` : " Volunteers can now see and book it."}`
+      ? `Published.${regularsNote(regulars)}${d.callout ? ` ${told} ${told === 1 ? "volunteer has" : "volunteers have"} been emailed, with a push notification for anyone using the app.` : " Volunteers can now see and book it."}`
       : before && before.confirmedCount > 0
         ? "Saved. Use Message crew to tell the people booked on it what changed."
         : "Saved.";
   return { ok: true, message, id: shift.id };
+}
+
+/** " 2 regulars are on it.", after a weekly shift is published. */
+function regularsNote(n: number): string {
+  return n === 0 ? "" : ` ${n} ${n === 1 ? "regular is" : "regulars are"} on it from their weekly slot.`;
 }
 
 /** Publishes a draft as it stands, from the shift page. */
@@ -202,13 +206,14 @@ export async function publishShift(shiftId: string, callout: boolean): Promise<A
   if (view.iso < todayISO()) return { ok: false, error: "That date has passed. Edit the draft to move it first." };
   const { count } = await db.shift.updateMany({ where: { id: shiftId, status: "DRAFT" }, data: { status: "SCHEDULED", publishedAt: new Date() } });
   if (count === 0) return { ok: false, error: "That shift is already published." };
+  const regulars = (await db.$transaction((tx) => rosterRegulars(tx, shiftId))).added;
   let told = 0;
   if (callout) {
     const published = await shiftById(shiftId);
     if (published) told = await sendShiftCallout(published);
   }
   revalidateAll();
-  return { ok: true, message: callout ? `Published. ${told} ${told === 1 ? "volunteer has" : "volunteers have"} been emailed, with a push notification for anyone using the app.` : "Published. Volunteers can now see and book it." };
+  return { ok: true, message: callout ? `Published.${regularsNote(regulars)} ${told} ${told === 1 ? "volunteer has" : "volunteers have"} been emailed, with a push notification for anyone using the app.` : `Published.${regularsNote(regulars)} Volunteers can now see and book it.` };
 }
 
 export async function deleteDraftShift(shiftId: string): Promise<ActionResult> {
@@ -631,6 +636,8 @@ const profileSchema = z.object({
   emergencyPhone: z.string().trim().max(30),
   availabilityNote: z.string().trim().max(300),
   lastMinuteOk: z.boolean(),
+  photoConsent: z.boolean().nullable(),
+  videoConsent: z.boolean().nullable(),
 });
 
 const PROFILE_FIELD_LABEL = {
@@ -640,6 +647,8 @@ const PROFILE_FIELD_LABEL = {
   emergencyPhone: "emergency contact phone",
   availabilityNote: "availability",
   lastMinuteOk: "last-minute cover",
+  photoConsent: "photo consent",
+  videoConsent: "video consent",
 } as const;
 
 export async function updateVolunteerProfile(input: z.infer<typeof profileSchema>): Promise<ActionResult> {
@@ -656,10 +665,13 @@ export async function updateVolunteerProfile(input: z.infer<typeof profileSchema
     emergencyPhone: d.emergencyPhone || null,
     availabilityNote: d.availabilityNote || null,
     lastMinuteOk: d.lastMinuteOk,
+    photoConsent: d.photoConsent,
+    videoConsent: d.videoConsent,
   };
   const changed = (Object.keys(data) as (keyof typeof data)[]).filter((k) => before[k] !== data[k]);
   if (changed.length === 0) return { ok: true, message: "Nothing changed." };
-  await db.volunteer.update({ where: { id: volunteerId }, data });
+  const consentChanged = changed.includes("photoConsent") || changed.includes("videoConsent");
+  await db.volunteer.update({ where: { id: volunteerId }, data: { ...data, ...(consentChanged ? { consentAt: new Date() } : {}) } });
   // emergencyName and emergencyPhone read as one change.
   const labels = [...new Set(changed.map((k) => PROFILE_FIELD_LABEL[k].replace(" phone", "")))];
   await db.contactLog.create({ data: { volunteerId, authorId: admin.id, kind: "PROFILE_UPDATED", summary: `Updated ${labels.join(", ")}.` } });
@@ -686,9 +698,9 @@ export async function setVolunteerRoles(volunteerId: string, roles: string[]): P
   const name = fullName(volunteer);
   const summary = [added.length && `Added ${added.map((r) => ROLE_LABEL[r]).join(", ")}`, removed.length && `Removed ${removed.map((r) => ROLE_LABEL[r]).join(", ")}`].filter(Boolean).join(". ");
   await db.contactLog.create({ data: { volunteerId, authorId: admin.id, kind: "ROLES_CHANGED", summary: `${summary}.${trainingNeeded.length ? ` Training needed: ${trainingNeeded.join(", ")}.` : ""}` } });
-  await queueEmail(null, T.rolesChanged({ volunteerName: name, volunteerId, changedBy: fullName(admin), added: added.map((r) => ROLE_LABEL[r]), removed: removed.map((r) => ROLE_LABEL[r]), trainingNeeded }));
+  await queueCoordinatorEmail({ roles: [...added, ...removed] }, T.rolesChanged({ volunteerName: name, volunteerId, changedBy: fullName(admin), added: added.map((r) => ROLE_LABEL[r]), removed: removed.map((r) => ROLE_LABEL[r]), trainingNeeded }));
   revalidateAll();
-  return { ok: true, message: `Roles updated. The volunteer coordinator has been emailed${trainingNeeded.length ? `; ${trainingNeeded.length} training ${trainingNeeded.length === 1 ? "module is" : "modules are"} now needed` : ""}.` };
+  return { ok: true, message: `Roles updated. The coordinators have been emailed${trainingNeeded.length ? `; ${trainingNeeded.length} training ${trainingNeeded.length === 1 ? "module is" : "modules are"} now needed` : ""}.` };
 }
 
 const contactSchema = z.object({
@@ -782,7 +794,10 @@ export async function updateShiftType(input: z.infer<typeof shiftTypeSchema>): P
   const { id, workingWith, ...d } = parsed.data;
   if (d.endTime <= d.startTime) return { ok: false, error: "End time must be after the start time." };
   if (d.needed > d.capacity) return { ok: false, error: "Minimum crew cannot be more than the maximum." };
-  if (d.lastMinuteHours > 0 && d.escalateHours > d.lastMinuteHours) return { ok: false, error: "The coordinator alert should come after the last-minute notification: use fewer hours before the start." };
+  const template = await db.shiftTemplate.findUnique({ where: { id }, select: { kind: true } });
+  if (!template) return { ok: false, error: "That shift type no longer exists." };
+  // Harvests have no last-minute notification to come after.
+  if (!isAdHocKind(template.kind) && d.lastMinuteHours > 0 && d.escalateHours > d.lastMinuteHours) return { ok: false, error: "The coordinator alert should come after the last-minute notification: use fewer hours before the start." };
   await db.shiftTemplate.update({ where: { id }, data: { ...d, workingWith: workingWith || null } });
   revalidateAll();
   return { ok: true, message: "Shift type saved." };
@@ -805,8 +820,8 @@ export async function createShiftType(input: NewShiftTypeInput): Promise<ActionR
   const { workingWith, routeId, weekdays, ...d } = parsed.data;
   if (d.endTime <= d.startTime) return { ok: false, error: "End time must be after the start time." };
   if (d.needed > d.capacity) return { ok: false, error: "Minimum crew cannot be more than the maximum." };
-  if (d.lastMinuteHours > 0 && d.escalateHours > d.lastMinuteHours) return { ok: false, error: "The coordinator alert should come after the last-minute notification: use fewer hours before the start." };
   const adHoc = isAdHocKind(d.kind);
+  if (!adHoc && d.lastMinuteHours > 0 && d.escalateHours > d.lastMinuteHours) return { ok: false, error: "The coordinator alert should come after the last-minute notification: use fewer hours before the start." };
   if (!adHoc && weekdays.length === 0) return { ok: false, error: "Pick the days it runs on." };
   if (routeId && !(await db.route.findUnique({ where: { id: routeId }, select: { id: true } }))) return { ok: false, error: "That route no longer exists." };
   if (await db.shiftTemplate.findFirst({ where: { name: { equals: d.name, mode: "insensitive" }, active: true }, select: { id: true } })) return { ok: false, error: "There is already a shift type with that name." };
@@ -949,4 +964,69 @@ export async function removeAdmin(volunteerId: string): Promise<ActionResult> {
   const r = await revokeAdminAccess(admin, volunteerId);
   if (r.ok) revalidateAll();
   return r;
+}
+
+export async function setAdminType(volunteerId: string, type: CoordinatorType): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const result = await setCoordinatorType(admin, z.string().parse(volunteerId), type);
+  revalidateAll();
+  return result;
+}
+
+// --- Regular slots ---
+const slotSchema = z.object({ volunteerId: z.string().min(1), templateId: z.string().min(1), weekday: z.number().int().min(1).max(7) });
+
+/** Gives a volunteer a standing weekly place, and puts them on that shift
+ *  type's upcoming shifts on that weekday where they can be. */
+export async function addRegularSlot(input: z.infer<typeof slotSchema>): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const parsed = slotSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Pick a shift type and a day." };
+  const { volunteerId, templateId, weekday } = parsed.data;
+  const [volunteer, template] = await Promise.all([db.volunteer.findUnique({ where: { id: volunteerId } }), db.shiftTemplate.findUnique({ where: { id: templateId } })]);
+  if (!volunteer || volunteer.status !== "ACTIVE") return { ok: false, error: "Only active volunteers can hold a regular slot." };
+  if (!template || !template.active || isAdHocKind(template.kind)) return { ok: false, error: "That shift type has no weekly shifts." };
+  if (!template.weekdays.includes(weekday)) return { ok: false, error: `${template.name} does not run on ${WEEKDAY_LONG[weekday]}s.` };
+  if (!volunteer.roles.includes(template.kind)) return { ok: false, error: `Give ${volunteer.firstName} the ${ROLE_LABEL[template.kind].toLowerCase()} role first.` };
+  const existing = await db.regularSlot.findUnique({ where: { volunteerId_templateId_weekday: { volunteerId, templateId, weekday } } });
+  if (existing) return { ok: false, error: `${volunteer.firstName} already has that slot.` };
+  await db.$transaction([
+    db.regularSlot.create({ data: { volunteerId, templateId, weekday } }),
+    db.volunteer.update({ where: { id: volunteerId }, data: { isRegular: true } }),
+  ]);
+  const { added, skipped } = await joinUpcomingShifts(volunteerId, templateId, weekday);
+  const slot = `${WEEKDAY_LONG[weekday]}s, ${template.name}`;
+  await db.contactLog.create({ data: { volunteerId, authorId: admin.id, kind: "PROFILE_UPDATED", summary: `Regular slot added: ${slot}.` } });
+  revalidateAll();
+  const day = WEEKDAY_LONG[weekday];
+  const on = added === 0 ? "" : ` ${volunteer.firstName} is on the ${added === 1 ? `${day} shift` : `${added} ${day} shifts`} already on the roster.`;
+  const left = skipped.length === 0 ? "" : ` Of the others, ${skippedShifts(skipped)}.`;
+  return { ok: true, message: `Slot added.${on}${left} New ${day} shifts include ${volunteer.firstName} from now on.` };
+}
+
+/** Ends a regular slot. Their upcoming shifts from it are released, so the
+ *  usual last-minute cover applies. */
+export async function removeRegularSlot(slotId: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const slot = await db.regularSlot.findUnique({ where: { id: z.string().parse(slotId) }, include: { template: true, volunteer: true } });
+  if (!slot) return { ok: false, error: "That slot has already gone." };
+  const upcoming = (
+    await db.assignment.findMany({
+      where: { volunteerId: slot.volunteerId, source: "REGULAR", status: "CONFIRMED", shift: { templateId: slot.templateId, status: "SCHEDULED", date: { gte: isoToDate(todayISO()) } } },
+      include: { shift: { select: { id: true, date: true, startTime: true } } },
+    })
+  ).filter((a) => weekdayOf(dateToISO(a.shift.date)) === slot.weekday && notStarted(a.shift));
+  const remaining = await db.$transaction(async (tx) => {
+    await tx.regularSlot.delete({ where: { id: slot.id } });
+    await tx.assignment.updateMany({ where: { id: { in: upcoming.map((a) => a.id) } }, data: { status: "CANCELLED" } });
+    const left = await tx.regularSlot.count({ where: { volunteerId: slot.volunteerId } });
+    await tx.volunteer.update({ where: { id: slot.volunteerId }, data: { isRegular: left > 0 } });
+    await tx.contactLog.create({ data: { volunteerId: slot.volunteerId, authorId: admin.id, kind: "PROFILE_UPDATED", summary: `Regular slot ended: ${WEEKDAY_LONG[slot.weekday]}s, ${slot.template.name}.` } });
+    return left;
+  });
+  let gaps = 0;
+  for (const a of upcoming) if (await afterShiftReleased(a.shift.id, null)) gaps++;
+  revalidateAll();
+  const off = upcoming.length === 0 ? "" : ` ${slot.volunteer.firstName} is off ${upcoming.length} upcoming ${upcoming.length === 1 ? "shift" : "shifts"} from it${gaps > 0 ? `, and ${gaps} now ${gaps === 1 ? "needs" : "need"} cover` : ""}.`;
+  return { ok: true, message: `Slot ended.${off}${remaining === 0 ? ` ${slot.volunteer.firstName} has no regular slot now.` : ""}` };
 }

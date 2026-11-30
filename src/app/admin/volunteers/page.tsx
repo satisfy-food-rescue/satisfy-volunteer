@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ShieldCheck, Sprout, Zap } from "lucide-react";
+import { Camera, ShieldCheck, Sprout, Zap } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
 import { IN_POOL } from "@/lib/pool";
@@ -15,6 +15,24 @@ import { AddVolunteerButton } from "@/components/admin/volunteer-admin-controls"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export const metadata = { title: "Volunteers" };
+
+/** ?photo= and ?video= (yes, no or unanswered), linked from Reports. */
+const CONSENT_FILTER = { yes: true, no: false, unanswered: null } as const;
+type ConsentFilter = keyof typeof CONSENT_FILTER;
+const isConsentFilter = (s: string | undefined): s is ConsentFilter => s !== undefined && s in CONSENT_FILTER;
+
+function consentMatches(value: boolean | null, want: string | undefined): boolean {
+  return !isConsentFilter(want) || value === CONSENT_FILTER[want];
+}
+
+function consentFilterLabel(sp: Record<string, string | undefined>): string | null {
+  const words = { yes: "happy to appear in", no: "not happy to appear in", unanswered: "not yet asked about" } as const;
+  const parts = ([["photo", "photos"], ["video", "videos"]] as const).flatMap(([k, noun]) => {
+    const want = sp[k];
+    return isConsentFilter(want) ? [`${words[want]} ${noun}`] : [];
+  });
+  return parts.length > 0 ? `Showing volunteers ${parts.join(" and ")}.` : null;
+}
 
 export default async function VolunteersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireAdmin();
@@ -35,6 +53,7 @@ export default async function VolunteersPage({ searchParams }: { searchParams: P
       if (sp.type === "harvest" && !inHarvestPool(v)) return false;
       if (sp.type === "casual" && (v.isRegular || inHarvestPool(v))) return false;
       if (sp.role && (!isVolunteerRole(sp.role) || !v.roles.includes(sp.role))) return false;
+      if (!consentMatches(v.photoConsent, sp.photo) || !consentMatches(v.videoConsent, sp.video)) return false;
       if (sp.training === "COMPLETE" && !summary.compliant) return false;
       if (sp.training && sp.training !== "COMPLETE" && summary.worst !== sp.training && !(sp.training === "DUE_SOON" && summary.dueSoon > 0 && summary.compliant)) return false;
       return true;
@@ -44,6 +63,13 @@ export default async function VolunteersPage({ searchParams }: { searchParams: P
     <div className="mx-auto flex max-w-7xl flex-col gap-8">
       <PageHeader eyebrow="People" title="Volunteers" description={`${volunteers.filter((x) => x.status === "ACTIVE").length} active volunteers. ${volunteers.filter((x) => x.isRegular).length} hold a regular slot, ${volunteers.filter((x) => inHarvestPool(x)).length} are in the harvest pool.`} actions={<AddVolunteerButton />} />
       <Suspense><VolunteerFilters /></Suspense>
+      {consentFilterLabel(sp) && (
+        <p className="-mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-teal-tint-soft px-4 py-2.5 text-sm text-ink">
+          <Camera className="size-4 text-teal" aria-hidden />
+          {consentFilterLabel(sp)}
+          <Link href="/admin/volunteers" className="font-semibold text-teal hover:underline">Show everyone</Link>
+        </p>
+      )}
       <div className="flex flex-col gap-2">
         <div className="overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full text-sm">
