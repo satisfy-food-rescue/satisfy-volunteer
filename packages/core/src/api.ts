@@ -539,7 +539,7 @@ export type ProfileInput = {
 export type RoleRequestInput = { message: string };
 
 /** POST /api/mobile/profile/start-training is kept for app builds up to
- *  1.0.1 only: it sends a role request saying they would like to help
+ *  1.0.2 only: it sends a role request saying they would like to help
  *  regularly. */
 
 // Sign-in and security -----------------------------------------------------
