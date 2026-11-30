@@ -145,7 +145,7 @@ const VOLUNTEERS: VolSpec[] = [
   { first: "Pat", last: "Whyte", born: 1951, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_HU, weekday: 2 }], joinedYearsAgo: 5 },
   { first: "Mere", last: "Tainui", born: 1960, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_HU, weekday: 4 }], joinedYearsAgo: 3 },
   // Harvest pool only
-  { first: "Emma", last: "Whitcombe", born: 1992, roles: ["HARVEST"], joinedYearsAgo: 1, availability: "Weekends and school holidays for harvests." },
+  { key: "emma", first: "Emma", last: "Whitcombe", born: 1992, roles: ["HARVEST"], joinedYearsAgo: 1, availability: "Weekends and school holidays for harvests." },
   { first: "Josh", last: "Tairoa", born: 1988, roles: ["HARVEST"], joinedYearsAgo: 2, availability: "Saturdays." },
   { first: "Fiona", last: "Grant", lastMinute: true, born: 1971, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 4 },
   { first: "Ravi", last: "Naidoo", lastMinute: true, born: 1979, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 1 },
@@ -207,8 +207,9 @@ export async function seedDemo() {
   const ref = await createReferenceData(db);
   // Demo only, until Phillipa sends the module names: the four in-person
   // stages every regular role does, once and in order after the initial
-  // visit (harvest volunteers skip them), and a harvest module still being
-  // written.
+  // visit (harvest volunteers skip them), and a harvest-only module, which
+  // anyone joining the harvest pool does even when the rest of their
+  // training is current.
   await db.trainingModule.updateMany({ where: { order: { gte: 2 } }, data: { order: { increment: TRAINING_STAGES } } });
   let before = ref.moduleIds.get(INITIAL_VISIT_CODE)!;
   for (let n = 1; n <= TRAINING_STAGES; n++) {
@@ -219,8 +220,17 @@ export async function seedDemo() {
     before = row.id;
   }
   const ladders = await db.trainingModule.create({
-    data: { code: "LADDERS_SUN_SAFETY", name: "Ladders and Sun Safety", description: "Working safely up a ladder and out in the sun at a harvest. Our own video, filmed at an orchard, is on its way.", validityMonths: 12, requiredRoles: ["HARVEST"], mandatoryBeforeFirstShift: false, delivery: "ONLINE_CONFIRM", order: 100, inDevelopment: true },
+    data: {
+      code: "LADDERS_SUN_SAFETY", name: "Ladders and Sun Safety", description: "Working safely up a ladder and out in the sun at a harvest. Refreshed every 12 months.", validityMonths: 12, requiredRoles: ["HARVEST"], mandatoryBeforeFirstShift: false, delivery: "ONLINE_CONFIRM", order: 100,
+      content: [
+        "Sample wording for the demo.",
+        "Only use the orchard ladders the harvest lead hands out, set up on firm, level ground. Keep three points of contact, never stand on the top two rungs, and move the ladder rather than reaching.",
+        "Slip, slop, slap and wrap: sunscreen before you arrive and again at morning tea, a hat with a brim, sunglasses, and a water bottle you refill at every break.",
+        "Harvests are often on private property. Stay where the harvest lead shows you, leave gates as you found them, and ask before taking photos.",
+      ].join("\n\n"),
+    },
   });
+  ref.moduleIds.set(ladders.code, ladders.id);
   const templateRows = await db.shiftTemplate.findMany();
   const templates = new Map<string, { id: string; kind: string; name: string; start: string; end: string; capacity: number; needed: number; weekdays: number[] }>();
   for (const [key, id] of ref.templateIds) {
@@ -344,7 +354,7 @@ export async function seedDemo() {
     }
     // Occasional extra one-off booking on past warehouse shifts.
     if (past && s.templateId === templates.get(W)!.id && rand() < 0.35) {
-      const extra = pick([byName("Steve", "Kirkwood"), byName("Emma", "Whitcombe"), byName("Josh", "Tairoa"), byName("Fiona", "Grant"), byName("Ravi", "Naidoo"), byName("Rachel", "Simmons")]);
+      const extra = pick([byName("Steve", "Kirkwood"), byName("Fiona", "Grant"), byName("Ravi", "Naidoo"), byName("Rachel", "Simmons")]);
       if (!regulars.includes(extra.id)) {
         assignmentRows.push({ shiftId: s.id, volunteerId: extra.id, source: "BOOKED", status: rand() < 0.05 ? "NO_SHOW" : "ATTENDED", createdAt: isoToDate(addDays(iso, -randInt(2, 10))) });
       }
@@ -381,7 +391,7 @@ export async function seedDemo() {
   await createAbsence(byName("Ngaire", "Puketapu"), addDays(ngaireFriday, -1), ngaireFriday, "OTHER", "Grandchild's school production", { coverBy: byName("Fiona", "Grant") });
   // A few past absences, mostly covered.
   await createAbsence(byName("Colin", "Baxter"), addDays(TODAY, -24), addDays(TODAY, -17), "HOLIDAY", "Gold Coast", { coverBy: byName("Steve", "Kirkwood") });
-  await createAbsence(byName("Wendy", "Bruce"), addDays(TODAY, -45), addDays(TODAY, -44), "SICK", null, { coverBy: byName("Josh", "Tairoa") });
+  await createAbsence(byName("Wendy", "Bruce"), addDays(TODAY, -45), addDays(TODAY, -44), "SICK", null, { coverBy: byName("Steve", "Kirkwood") });
   await createAbsence(byName("Gary", "Pemberton"), addDays(TODAY, -70), addDays(TODAY, -60), "HOLIDAY", "Visiting family in Nelson", { coverBy: byName("Steve", "Kirkwood") });
   await createAbsence(byName("Anne", "Whitfield"), addDays(TODAY, -100), addDays(TODAY, -94), "OTHER", "Jury service");
   await createAbsence(byName("Kevin", "Marshall"), addDays(TODAY, -130), addDays(TODAY, -117), "HOLIDAY", "Rarotonga", { coverBy: byName("Ravi", "Naidoo") });
@@ -430,7 +440,7 @@ export async function seedDemo() {
   // A stage that does not apply: Doug came to the Hurunui route as a driver.
   ov(byName("Doug", "Fleming"), "T3", { notApplicable: "Drives the Hurunui route only; the sorting stage does not apply." });
   // Not started
-  ov(byName("Emma", "Whitcombe"), "SLIPS_TRIPS_FALLS", { skip: true });
+  ov(byName("Josh", "Tairoa"), "SLIPS_TRIPS_FALLS", { skip: true });
   ov(byName("Ravi", "Naidoo"), "FOOD_SAFETY", { skip: true });
 
   const recordRows: { volunteerId: string; moduleId: string; completedAt: Date; expiresAt: Date | null; method: TrainingMethod; sessionId?: string | null; comment?: string | null }[] = [];
@@ -479,7 +489,7 @@ export async function seedDemo() {
       recordRows.push({ volunteerId: v.id, moduleId: m.id, completedAt: isoToDate(completedISO), expiresAt: expiresISO ? isoToDate(expiresISO) : null, method });
     }
   }
-  await db.trainingRecord.createMany({ data: recordRows.filter((r) => r.moduleId !== ladders.id) });
+  await db.trainingRecord.createMany({ data: recordRows });
 
   // Induction -----------------------------------------------------------------
   // The check is asked of everyone but the harvest-only pool. Most were
@@ -498,6 +508,18 @@ export async function seedDemo() {
     mojRows.push({ volunteerId: v.id, checkedOn: isoToDate(checkedISO), recordedById: phillipa.id, createdAt: nzInstant(addDays(checkedISO, randInt(1, 6)), "10:00") });
   }
   await db.mojCheck.createMany({ data: mojRows });
+
+  // Photo and video consent: most said yes to both in their induction, a few
+  // said no to one or both, and some were here before it was asked. Jess has
+  // it still to do.
+  for (const v of vols.values()) {
+    if (v.id === jess.id || v.spec.admin) continue;
+    const r = rand();
+    const photo = r < 0.12 ? null : r < 0.2 ? false : true;
+    const video = photo === null ? null : !photo || rand() < 0.15 ? false : true;
+    if (photo === null) continue;
+    await db.volunteer.update({ where: { id: v.id }, data: { photoConsent: photo, videoConsent: video, consentAt: nzInstant(afterJoining(v.joinedISO, addDays(TODAY, -randInt(5, 200))), "10:00") } });
+  }
 
   // Sample agreements and policies. The real ones live in Satisfy's Google
   // Drive and are linked from Admin > Agreements and policies.
@@ -576,7 +598,8 @@ export async function seedDemo() {
       notes: "Around 300 kg of lemons and grapefruit that the owners cannot use. Park on the grass by the gate. Ladders, picking bags and crates are provided; bring a hat, sunscreen, water and gloves if you have them. Everything goes to the warehouse for Monday's sort.",
     },
   });
-  for (const a of [byName("Josh", "Tairoa"), byName("Te Aroha", "Waaka"), byName("Sione", "Tuilagi")]) {
+  // Josh has not finished his harvest training, so he is not on it.
+  for (const a of [vols.get("emma")!, byName("Te Aroha", "Waaka"), byName("Sione", "Tuilagi")]) {
     await db.assignment.create({ data: { shiftId: harvest.id, volunteerId: a.id, source: "BOOKED", status: "CONFIRMED", createdAt: nzInstant(addDays(TODAY, -2), "13:30") } });
   }
   await db.shift.create({
@@ -591,7 +614,7 @@ export async function seedDemo() {
   const lastHarvest = await db.shift.create({
     data: { templateId: hv.id, date: isoToDate(lastHarvestISO), startTime: "10:00", endTime: "12:00", capacity: 6, needed: 4, status: "SCHEDULED", publishedAt: nzInstant(addDays(TODAY, -16), "09:00"), title: "Backyard lemon tree", location: "Williams Street, Kaiapoi" },
   });
-  for (const a of [byName("Josh", "Tairoa"), byName("Fiona", "Grant"), byName("Ravi", "Naidoo"), byName("Te Aroha", "Waaka")]) {
+  for (const a of [vols.get("emma")!, byName("Fiona", "Grant"), byName("Ravi", "Naidoo"), byName("Te Aroha", "Waaka")]) {
     await db.assignment.create({ data: { shiftId: lastHarvest.id, volunteerId: a.id, source: "BOOKED", status: "ATTENDED", createdAt: nzInstant(addDays(TODAY, -15), "18:00") } });
   }
 

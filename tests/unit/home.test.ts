@@ -39,6 +39,11 @@ describe("homeEmpty", () => {
   it("sends trained volunteers to shifts", () => {
     expect(homeEmpty(none, false, null, NO_INDUCTION)).toEqual({ text: "Browse the week and book a morning that suits.", cta: "Find a shift", target: "shifts" });
   });
+  it("sends harvest-only volunteers to harvests, never to shifts", () => {
+    expect(homeEmpty(none, false, null, NO_INDUCTION, true)).toMatchObject({ cta: "See harvests", target: "harvest" });
+    expect(homeEmpty({ ...none, notStarted: 2 }, false, null, NO_INDUCTION, true)).toMatchObject({ cta: "Go to my training", target: "training" });
+    expect(homeAlert({ ...none, notStarted: 2 }, false, null, NO_INDUCTION, true)?.title).toBe("Finish your training to sign up for harvests");
+  });
 });
 
 describe("induction on the home screen", () => {

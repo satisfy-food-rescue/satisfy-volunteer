@@ -74,7 +74,29 @@ export function isAdHocKind(kind: ShiftKind): boolean {
   return kind === "HARVEST";
 }
 
+/** Who else is on a harvest is kept from volunteers: harvests are often at
+ *  private homes and orchards, and Satisfy does not share the pickers' names.
+ *  They see how many are going, and themselves. Other shifts show the crew. */
+export function crewNamesHidden(kind: ShiftKind): boolean {
+  return kind === HARVEST_ROLE;
+}
+
 export type AccountRole = "ADMIN" | "VOLUNTEER";
+
+/** Which coordinator emails an admin gets. Every coordinator sees the whole
+ *  admin; this only picks the alerts. */
+export const COORDINATOR_TYPES = ["GLOBAL", "HARVEST", "VOLUNTEER"] as const;
+export type CoordinatorType = (typeof COORDINATOR_TYPES)[number];
+export const COORDINATOR_TYPE_LABEL: Record<CoordinatorType, string> = {
+  GLOBAL: "Global coordinator",
+  HARVEST: "Harvest coordinator",
+  VOLUNTEER: "Volunteer coordinator",
+};
+export const COORDINATOR_TYPE_DESCRIPTION: Record<CoordinatorType, string> = {
+  GLOBAL: "Every coordinator email and alert.",
+  HARVEST: "Harvests and the harvest pool: harvests short of pickers, harvest sign-ups and harvest volunteers.",
+  VOLUNTEER: "Warehouse and driver shifts, training and the volunteers in them: gaps, sign-ups, role requests and renewals.",
+};
 export type VolunteerStatus = "ACTIVE" | "INACTIVE" | "DELETED";
 
 export type ShiftStatus = "DRAFT" | "SCHEDULED" | "CANCELLED";
@@ -311,6 +333,20 @@ export function inTraining(v: { roles: readonly VolunteerRole[] }): boolean {
  *  training for a regular role themselves. */
 export function harvestOnly(v: { roles: readonly VolunteerRole[] }): boolean {
   return v.roles.length > 0 && v.roles.every((r) => r === HARVEST_ROLE);
+}
+
+/** Whether someone is happy to appear in Satisfy's photos and videos, asked
+ *  separately in the induction. Null until they answer. */
+export type Consent = { photoConsent: boolean | null; videoConsent: boolean | null };
+
+/** Both questions answered, either way. Unanswered counts as an induction
+ *  step to do, but never blocks training or shifts. */
+export function consentAnswered(v: Consent): boolean {
+  return v.photoConsent !== null && v.videoConsent !== null;
+}
+
+export function consentLabel(value: boolean | null): string {
+  return value === null ? "Not answered" : value ? "Yes" : "No";
 }
 
 export function fullName(p: { firstName: string; lastName?: string | null }) {

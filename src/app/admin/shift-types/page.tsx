@@ -30,7 +30,8 @@ export default async function ShiftTypesPage() {
       <div className="flex flex-col gap-3">
         {templates.map((t) => {
           // Ad hoc shifts (harvests) are made one at a time and are never
-          // cover gaps, so they have no weekdays and no last-minute rules.
+          // cover gaps, so they have no weekdays and no last-minute push:
+          // only the alert to the harvest coordinators when one is short.
           const adHoc = isAdHocKind(t.kind);
           return (
             <article key={t.id} className="rounded-2xl border border-border bg-card p-4">
@@ -47,18 +48,18 @@ export default async function ShiftTypesPage() {
                     <div className="inline-flex items-center gap-1.5"><dt className="sr-only">Working with</dt><UserRound className="size-4 text-sky" aria-hidden /><dd>{t.workingWith ? `With ${t.workingWith}` : <span className="text-muted-foreground">Nobody set</span>}</dd></div>
                   </dl>
                 </div>
-                {!adHoc && (
-                  <dl className="grid w-full grid-cols-2 gap-2 @xl/admin:w-auto">
+                <dl className={cn("grid w-full gap-2 @xl/admin:w-auto", adHoc ? "grid-cols-1" : "grid-cols-2")}>
+                  {!adHoc && (
                     <div className="rounded-xl bg-muted px-3 py-2">
                       <dt className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><Smartphone className="size-3.5" aria-hidden /> Push to last-minute</dt>
                       <dd className="font-display text-base font-bold text-ink tabular">{hoursLabel(t.lastMinuteHours)}</dd>
                     </div>
-                    <div className="rounded-xl bg-muted px-3 py-2">
-                      <dt className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><BellRing className="size-3.5" aria-hidden /> Alert coordinator</dt>
-                      <dd className="font-display text-base font-bold text-ink tabular">{hoursLabel(t.escalateHours)}</dd>
-                    </div>
-                  </dl>
-                )}
+                  )}
+                  <div className="rounded-xl bg-muted px-3 py-2">
+                    <dt className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><BellRing className="size-3.5" aria-hidden /> {adHoc ? "Alert if short" : "Alert coordinators"}</dt>
+                    <dd className="font-display text-base font-bold text-ink tabular">{hoursLabel(t.escalateHours)}</dd>
+                  </div>
+                </dl>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <ShiftTypeEditor shiftType={{ id: t.id, name: t.name, workingWith: t.workingWith ?? "", startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, lastMinuteHours: t.lastMinuteHours, escalateHours: t.escalateHours }} adHoc={adHoc} />

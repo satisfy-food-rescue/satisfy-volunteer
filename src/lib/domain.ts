@@ -12,6 +12,7 @@ type Assert<T extends true> = T;
 
 export type EnumsMatch = [
   Assert<Same<Core.AccountRole, Db.AccountRole>>,
+  Assert<Same<Core.CoordinatorType, Db.CoordinatorType>>,
   Assert<Same<Core.VolunteerStatus, Db.VolunteerStatus>>,
   Assert<Same<Core.VolunteerRole, Db.VolunteerRole>>,
   Assert<Same<Core.ShiftStatus, Db.ShiftStatus>>,

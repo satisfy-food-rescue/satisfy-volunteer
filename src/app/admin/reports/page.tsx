@@ -1,4 +1,5 @@
-import { Clock, FileSpreadsheet, GraduationCap, Repeat, ShieldCheck, Sprout, Users, UserX } from "lucide-react";
+import Link from "next/link";
+import { Camera, Clock, FileSpreadsheet, GraduationCap, Repeat, ShieldCheck, Sprout, Users, UserX } from "lucide-react";
 import { harvestOnly, inHarvestPool, inTraining } from "@/lib/domain";
 import { ReportDownload } from "@/components/admin/report-download";
 import { requireAdmin } from "@/lib/session";
@@ -9,6 +10,8 @@ import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatTile } from "@/components/admin/stat-tile";
 import { BarChart, HorizontalBarChart } from "@/components/admin/bar-chart";
+import { ChartDownload } from "@/components/admin/chart-download";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Reports" };
 
@@ -54,6 +57,15 @@ export default async function ReportsPage() {
   const trainees = active.filter(inTraining).length;
   const harvest = active.filter(inHarvestPool).length;
   const onlyHarvest = active.filter(harvestOnly).length;
+  const count = (pick: (v: (typeof active)[number]) => boolean | null) => ({
+    yes: active.filter((v) => pick(v) === true).length,
+    no: active.filter((v) => pick(v) === false).length,
+    unanswered: active.filter((v) => pick(v) === null).length,
+  });
+  const consent = [
+    { key: "photo", label: "Photos", counts: count((v) => v.photoConsent) },
+    { key: "video", label: "Videos", counts: count((v) => v.videoConsent) },
+  ];
   const compliant = active.filter((v) => trainingSummary(moduleStatuses(v, modules, v.trainingRecords, today)).compliant).length;
   const last30 = assignments.filter((a) => dateToISO(a.shift.date) >= addDays(today, -30));
   const hours30 = last30.filter((a) => a.status === "ATTENDED").reduce((n, a) => n + durationHours(a.shift.startTime, a.shift.endTime), 0);
@@ -75,10 +87,42 @@ export default async function ReportsPage() {
           <StatTile label="Harvest pool" value={harvest} hint={`${onlyHarvest} harvest only`} icon={Sprout} href="/admin/volunteers?role=HARVEST" />
         </div>
       </section>
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5" aria-labelledby="consent-h">
+        <div>
+          <h2 id="consent-h" className="flex items-center gap-2 text-xl text-ink"><Camera className="size-5 text-teal" aria-hidden /> Photo and video consent</h2>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Active volunteers, as they answered in their induction or told a coordinator. Open a number to see who.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[26rem] text-sm">
+            <thead className="text-left text-xs font-semibold text-muted-foreground">
+              <tr>
+                <th scope="col" className="pb-2 font-semibold"><span className="sr-only">Consent to</span></th>
+                <th scope="col" className="pb-2 font-semibold">Yes</th>
+                <th scope="col" className="pb-2 font-semibold">No</th>
+                <th scope="col" className="pb-2 font-semibold">Not answered</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {consent.map((row) => (
+                <tr key={row.key}>
+                  <th scope="row" className="py-2.5 pr-4 text-left font-semibold text-ink">{row.label}</th>
+                  {(["yes", "no", "unanswered"] as const).map((answer) => (
+                    <td key={answer} className="py-2.5 pr-4">
+                      <Link href={`/admin/volunteers?${row.key}=${answer}`} className={cn("font-display text-2xl font-bold tabular hover:underline", answer === "no" && row.counts.no > 0 ? "text-status-warn" : answer === "unanswered" ? "text-muted-foreground" : "text-ink")}>
+                        {row.counts[answer]}
+                      </Link>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
       <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5" aria-labelledby="download-h">
         <div>
           <h2 id="download-h" className="flex items-center gap-2 text-xl text-ink"><FileSpreadsheet className="size-5 text-teal" aria-hidden /> Volunteer report</h2>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">One row per volunteer: when they joined and started each role, their Ministry of Justice check, agreements and training dates. Opens in Excel or Google Sheets.</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">One row per volunteer: when they joined and started each role, their Ministry of Justice check, agreements, photo and video consent, and training dates. Opens in Excel or Google Sheets.</p>
         </div>
         <ReportDownload today={today} />
       </section>
@@ -92,22 +136,34 @@ export default async function ReportsPage() {
 
       <div className="grid grid-cols-1 gap-6 @4xl/admin:grid-cols-2">
         <section className="rounded-2xl border border-border bg-card p-5">
-          <h2 className="text-xl text-ink">Volunteer hours per month</h2>
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-xl text-ink">Volunteer hours per month</h2>
+            <ChartDownload label="volunteer hours per month" filename={`volunteer-hours-${today}`} header={["Month", "Hours"]} rows={byMonth.map((b) => [formatMonth(b.m), Math.round(b.hours)])} />
+          </div>
           <p className="mb-4 text-sm text-muted-foreground">Attended shift hours. The current month is partial.</p>
           <BarChart title="Volunteer hours per month" labelHeader="Month" valueHeader="Hours" data={byMonth.map((b) => ({ label: formatMonthShort(b.m), sublabel: formatMonth(b.m), value: Math.round(b.hours), muted: b.isCurrent }))} unit=" h" />
         </section>
         <section className="rounded-2xl border border-border bg-card p-5">
-          <h2 className="text-xl text-ink">Active volunteers per month</h2>
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-xl text-ink">Active volunteers per month</h2>
+            <ChartDownload label="active volunteers per month" filename={`active-volunteers-${today}`} header={["Month", "Volunteers"]} rows={byMonth.map((b) => [formatMonth(b.m), b.active.size])} />
+          </div>
           <p className="mb-4 text-sm text-muted-foreground">Distinct people who attended at least one shift.</p>
           <BarChart title="Active volunteers per month" labelHeader="Month" valueHeader="Volunteers" data={byMonth.map((b) => ({ label: formatMonthShort(b.m), sublabel: formatMonth(b.m), value: b.active.size, muted: b.isCurrent }))} />
         </section>
         <section className="rounded-2xl border border-border bg-card p-5">
-          <h2 className="text-xl text-ink">No-shows per month</h2>
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-xl text-ink">No-shows per month</h2>
+            <ChartDownload label="no-shows per month" filename={`no-shows-${today}`} header={["Month", "No-shows"]} rows={byMonth.map((b) => [formatMonth(b.m), b.noShows])} />
+          </div>
           <p className="mb-4 text-sm text-muted-foreground">Rostered volunteers marked as not attending. Sickness reported in advance is an absence, not a no-show.</p>
           <BarChart title="No-shows per month" labelHeader="Month" valueHeader="No-shows" tone="orange" data={byMonth.map((b) => ({ label: formatMonthShort(b.m), sublabel: formatMonth(b.m), value: b.noShows, muted: b.isCurrent }))} />
         </section>
         <section className="rounded-2xl border border-border bg-card p-5">
-          <h2 className="text-xl text-ink">Training compliance by module</h2>
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="text-xl text-ink">Training compliance by module</h2>
+            <ChartDownload label="training compliance by module" filename={`training-compliance-${today}`} header={["Module", "Current (%)"]} rows={moduleCompliance.map((m) => [m.label, m.value])} />
+          </div>
           <p className="mb-4 text-sm text-muted-foreground">Share of volunteers who need the module and are current on it.</p>
           <HorizontalBarChart title="Training compliance by module" tone="green" data={moduleCompliance} unit="%" max={100} />
         </section>

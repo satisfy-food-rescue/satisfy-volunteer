@@ -2,7 +2,7 @@
 import type { Me, MobileSession } from "@satisfy/core/api";
 import type { Volunteer } from "@/generated/prisma/client";
 import { dateToISO, todayISO } from "../dates";
-import { inHarvestPool, sortRoles } from "../domain";
+import { consentAnswered, inHarvestPool, sortRoles } from "../domain";
 import { isDemo } from "../env";
 import { coverGaps, coverableGaps, trainingContext } from "../volunteer-data";
 import { documentsFor } from "../documents";
@@ -22,6 +22,8 @@ export function meView(v: Volunteer): Me {
     inHarvestPool: inHarvestPool(v),
     roles: sortRoles(v.roles),
     joinedISO: dateToISO(v.joinedAt),
+    photoConsent: v.photoConsent,
+    videoConsent: v.videoConsent,
   };
 }
 
@@ -37,7 +39,7 @@ export async function mobileSession(me: Volunteer): Promise<MobileSession> {
     badges: {
       cover: coverable.length,
       training: training.summary.overdue + training.summary.notStarted,
-      induction: training.induction.outstanding,
+      induction: training.induction.outstanding + (consentAnswered(me) ? 0 : 1),
       policies: documents.filter((d) => d.needsAction && d.document.kind === "POLICY").length,
     },
   };

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CalendarOff, ChevronDown, ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import { redirect } from "next/navigation";
 import { requireVolunteer } from "@/lib/session";
+import { harvestOnly } from "@/lib/domain";
 import { addDays, formatDayShort, isWeekday, todayISO, weekMonday, workWeek, WEEKDAY_LONG, weekdayOf, isoToDate, formatMonth } from "@/lib/dates";
 import { shiftsBetween, type ShiftView } from "@/lib/roster";
 import { sessionsBetween } from "@/lib/sessions";
@@ -19,6 +21,8 @@ export const metadata = { title: "Shifts" };
 
 export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
   const me = await requireVolunteer();
+  // Harvest-only volunteers have no warehouse or driver shifts (see navFor).
+  if (harvestOnly(me)) redirect("/app/harvest");
   const today = todayISO();
   const { week } = await searchParams;
   // At the weekend the week worth showing is the coming one.

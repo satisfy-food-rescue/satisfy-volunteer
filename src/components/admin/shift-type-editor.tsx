@@ -40,7 +40,19 @@ function NumberField({ id, label, hint, unit, value, min, max, onChange }: { id:
   );
 }
 
-/** `adHoc` (harvests): never a cover gap, so the last-minute rules do not apply. */
+/** Harvests are never offered as cover, so the only alert is to the harvest
+ *  coordinators when one is short of pickers. */
+function ShortHarvestAlert({ id, value, onChange }: { id: string; value: number; onChange: (hours: number) => void }) {
+  return (
+    <fieldset className="grid gap-x-4 gap-y-5 rounded-lg border border-border bg-card p-4 @xl/admin:col-span-2 @xl/admin:grid-cols-2 @4xl/admin:col-span-4">
+      <legend className="px-1 text-sm font-semibold text-ink">Short of pickers</legend>
+      <NumberField id={id} label="Alert the harvest coordinators" unit="hours" min={0} max={168} value={value} onChange={onChange} hint="Still short this close to the start: the harvest coordinators get an email. They also hear straight away when someone drops out. 0 turns the reminder off." />
+    </fieldset>
+  );
+}
+
+/** `adHoc` (harvests): never a cover gap, so the last-minute rules do not
+ *  apply; only the coordinator alert for a harvest short of pickers. */
 export function ShiftTypeEditor({ shiftType, adHoc = false }: { shiftType: ShiftTypeForm; adHoc?: boolean }) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(shiftType);
@@ -74,11 +86,13 @@ export function ShiftTypeEditor({ shiftType, adHoc = false }: { shiftType: Shift
       </div>
       <NumberField id={id("needed")} label="Minimum crew" min={1} max={40} value={v.needed} onChange={(needed) => setV({ ...v, needed })} hint={adHoc ? "How many a new one asks for." : "Fewer confirmed than this is a gap."} />
       <NumberField id={id("cap")} label="Maximum crew" min={1} max={40} value={v.capacity} onChange={(capacity) => setV({ ...v, capacity })} />
-      {!adHoc && (
+      {adHoc ? (
+        <ShortHarvestAlert id={id("esc")} value={v.escalateHours} onChange={(escalateHours) => setV({ ...v, escalateHours })} />
+      ) : (
         <fieldset className="grid gap-x-4 gap-y-5 rounded-lg border border-border bg-card p-4 @xl/admin:col-span-2 @xl/admin:grid-cols-2 @4xl/admin:col-span-4">
           <legend className="px-1 text-sm font-semibold text-ink">Last-minute cover</legend>
           <NumberField id={id("lm")} label="Notify last-minute volunteers" unit="hours" min={0} max={168} value={v.lastMinuteHours} onChange={(lastMinuteHours) => setV({ ...v, lastMinuteHours })} hint="When a gap opens this close to the start, eligible volunteers who opted in get a push notification. 0 turns it off." />
-          <NumberField id={id("esc")} label="Alert the coordinator" unit="hours" min={0} max={168} value={v.escalateHours} onChange={(escalateHours) => setV({ ...v, escalateHours })} hint="Still uncovered this close to the start: you get an email to step in. 0 turns it off." />
+          <NumberField id={id("esc")} label="Alert the coordinators" unit="hours" min={0} max={168} value={v.escalateHours} onChange={(escalateHours) => setV({ ...v, escalateHours })} hint="Still uncovered this close to the start: the volunteer coordinators get an email to step in. 0 turns it off." />
         </fieldset>
       )}
       <p className="text-xs text-muted-foreground @xl/admin:col-span-2 @4xl/admin:col-span-4">Times and crew sizes apply to shifts {adHoc ? "planned" : "scheduled"} from now on. Shifts already on the roster keep theirs.</p>
@@ -163,11 +177,13 @@ export function NewShiftType({ routes }: { routes: { id: string; name: string }[
       </div>
       <NumberField id={id("needed")} label="Minimum crew" min={1} max={40} value={v.needed} onChange={(needed) => setV({ ...v, needed })} hint={adHoc ? "How many a new one asks for." : "Fewer confirmed than this is a gap."} />
       <NumberField id={id("cap")} label="Maximum crew" min={1} max={40} value={v.capacity} onChange={(capacity) => setV({ ...v, capacity })} />
-      {!adHoc && (
+      {adHoc ? (
+        <ShortHarvestAlert id={id("esc")} value={v.escalateHours} onChange={(escalateHours) => setV({ ...v, escalateHours })} />
+      ) : (
         <fieldset className="grid gap-x-4 gap-y-5 rounded-lg border border-border bg-card p-4 @xl/admin:col-span-2 @xl/admin:grid-cols-2 @4xl/admin:col-span-4">
           <legend className="px-1 text-sm font-semibold text-ink">Last-minute cover</legend>
           <NumberField id={id("lm")} label="Notify last-minute volunteers" unit="hours" min={0} max={168} value={v.lastMinuteHours} onChange={(lastMinuteHours) => setV({ ...v, lastMinuteHours })} hint="0 turns it off." />
-          <NumberField id={id("esc")} label="Alert the coordinator" unit="hours" min={0} max={168} value={v.escalateHours} onChange={(escalateHours) => setV({ ...v, escalateHours })} hint="0 turns it off." />
+          <NumberField id={id("esc")} label="Alert the coordinators" unit="hours" min={0} max={168} value={v.escalateHours} onChange={(escalateHours) => setV({ ...v, escalateHours })} hint="0 turns it off." />
         </fieldset>
       )}
       {adHoc && <p className="text-xs text-muted-foreground @xl/admin:col-span-2 @4xl/admin:col-span-4">Harvests are planned one at a time. To message just the people on this kind of harvest, choose it as the audience in Announcements.</p>}

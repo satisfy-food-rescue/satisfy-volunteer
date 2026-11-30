@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -8,23 +8,25 @@ import { Text } from "@/components/ui/text";
 import { actions, useAction } from "@/lib/queries";
 
 /** Roles change which shifts and training apply, so volunteers ask and a
- *  coordinator makes the change. */
+ *  coordinator makes the change. `regular` is a harvest-only volunteer asking
+ *  to help regularly, which is the same request in other words. */
 export function RoleRequestSheet() {
+  const regular = useLocalSearchParams<{ regular?: string }>().regular === "1";
   const [message, setMessage] = useState("");
   const send = useAction(actions.requestRoleChange, { onSuccess: () => router.back() });
   return (
     <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 24, gap: 16 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Text variant="title" accessibilityRole="header">
-          Change my roles
+          {regular ? "Help regularly" : "Change my roles"}
         </Text>
         <Button label="Cancel" variant="ghost" size="md" onPress={() => router.back()} />
       </View>
       <Field
-        label="What would you like to change?"
+        label={regular ? "What would you like to help with?" : "What would you like to change?"}
         value={message}
         onChangeText={setMessage}
-        placeholder="e.g. I'd like to try driver help on Fridays"
+        placeholder={regular ? "e.g. Warehouse sorting on Tuesday mornings" : "e.g. I'd like to try driver help on Fridays"}
         multiline
         maxLength={500}
         autoFocus

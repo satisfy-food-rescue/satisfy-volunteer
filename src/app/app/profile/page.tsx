@@ -6,12 +6,12 @@ import { documentsFor } from "@/lib/documents";
 import { isDemo } from "@/lib/env";
 import { formatDate, dateToISO } from "@/lib/dates";
 import { DOCUMENTS_TITLE, ROLE_LABEL, fullName, harvestOnly, inTraining } from "@/lib/domain";
-import { StartTraining } from "@/components/app/start-training";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { ProfileForm } from "@/components/app/profile-form";
 import { LegalLinks } from "@/components/auth/auth-shell";
 import { RoleChangeRequest } from "@/components/app/role-change-request";
+import { ConsentForm } from "@/components/app/consent-form";
 import { DeleteAccount } from "@/components/app/delete-account";
 import { signOut } from "@/app/sign-in/actions";
 import { Button } from "@/components/ui/button";
@@ -54,15 +54,15 @@ export default async function ProfilePage() {
                 Once your induction and <Link href="/app/training" className="font-semibold text-teal hover:underline">training</Link> are done, the coordinator gives you a role and its shifts open.
               </p>
             )}
-            {harvestOnly(me) ? <StartTraining /> : <RoleChangeRequest />}
+            <RoleChangeRequest harvestOnly={harvestOnly(me)} />
           </section>
 
 
           {/* The sidebar lists these from 1024px. */}
           <nav aria-label="Profile sections" className="overflow-hidden rounded-2xl border border-border bg-card lg:hidden">
             {[
-              { href: "/app/slot", label: "My regular slot and absences", icon: CalendarCheck },
-              { href: "/app/harvest", label: "Harvest", icon: Sprout },
+              // Harvest-only volunteers have Harvest as a tab and no regular slot.
+              ...(harvestOnly(me) ? [] : [{ href: "/app/slot", label: "My regular slot and absences", icon: CalendarCheck }, { href: "/app/harvest", label: "Harvest", icon: Sprout }]),
               { href: "/app/induction", label: "Induction", icon: ClipboardCheck },
               { href: "/app/policies", label: DOCUMENTS_TITLE, icon: FileText },
               { href: "/app/security", label: "Sign-in and security", icon: KeyRound },
@@ -88,11 +88,15 @@ export default async function ProfilePage() {
           {!demo && <DeleteAccount />}
         </div>
 
-        <div className="@4xl/app:col-span-7 @6xl/app:col-span-8">
+        <div className="flex flex-col gap-5 @4xl/app:col-span-7 @6xl/app:col-span-8">
           <ProfileForm
             email={me.email}
             initial={{ phone: me.phone ?? "", suburb: me.suburb ?? "", emergencyName: me.emergencyName ?? "", emergencyPhone: me.emergencyPhone ?? "", availabilityNote: me.availabilityNote ?? "", lastMinuteOk: me.lastMinuteOk }}
           />
+          <section aria-labelledby="consent-h" className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 @3xl/app:p-5">
+            <h2 id="consent-h" className="text-xl text-ink">Photos and video</h2>
+            <ConsentForm photo={me.photoConsent} video={me.videoConsent} idPrefix="profile-consent" inProfile />
+          </section>
         </div>
       </div>
     </AppPage>

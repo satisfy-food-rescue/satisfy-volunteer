@@ -26,8 +26,11 @@ export type ShiftView = {
   confirmedCount: number;
   spotsLeft: number;
   isFull: boolean;
-  /** Confirmed crew below the minimum needed on a recurring shift. Ad hoc
-   *  shifts (harvests) are never gaps: an unfilled place is just open. */
+  /** Published, and confirmed crew below the minimum needed. */
+  isShort: boolean;
+  /** Short on a recurring shift: a gap volunteers are asked to cover. Ad hoc
+   *  shifts (harvests) are never gaps, since nobody covers them; a short
+   *  harvest only alerts the coordinators. */
   isGap: boolean;
   shortBy: number;
   /** Why the gap exists, for coordinators, e.g. "Brian Tweedie away (holiday)". */
@@ -78,6 +81,7 @@ export function decorateShift(shift: ShiftFull): ShiftView {
     confirmedCount,
     spotsLeft: Math.max(0, shift.capacity - confirmedCount),
     isFull: confirmedCount >= shift.capacity,
+    isShort: shift.status === "SCHEDULED" && shortBy > 0,
     isGap: shift.status === "SCHEDULED" && shortBy > 0 && !adHoc,
     shortBy,
     causes,

@@ -1,12 +1,13 @@
 import { CircleCheck, Clock, Power, ShieldCheck } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { formatDay, formatInstant, instantToISO } from "@/lib/dates";
-import { fullName } from "@/lib/domain";
+import { COORDINATOR_TYPES, COORDINATOR_TYPE_DESCRIPTION, COORDINATOR_TYPE_LABEL, fullName } from "@/lib/domain";
 import { PageHeader } from "@/components/shared/page-header";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
-import { AddCoordinatorButton, CoordinatorActions, VolunteeringSwitch } from "@/components/admin/coordinator-controls";
+import { AddCoordinatorButton, CoordinatorActions, CoordinatorTypeSelect, VolunteeringSwitch } from "@/components/admin/coordinator-controls";
 
 export const metadata = { title: "Coordinators" };
 
@@ -29,7 +30,7 @@ export default async function CoordinatorsPage() {
       <PageHeader
         eyebrow="Set-up"
         title="Coordinators"
-        description={`${active} active ${active === 1 ? "coordinator" : "coordinators"}. Everyone here can use all of this admin.`}
+        description={`${active} active ${active === 1 ? "coordinator" : "coordinators"}. Everyone here can use all of this admin; the type picks which emails and alerts they get.`}
         actions={<AddCoordinatorButton />}
       />
       <div className="grid items-start gap-6 @4xl/admin:grid-cols-[minmax(0,1fr)_20rem]">
@@ -61,6 +62,7 @@ export default async function CoordinatorsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {inactive ? <Chip tone="neutral" size="sm">{COORDINATOR_TYPE_LABEL[a.coordinatorType]}</Chip> : <CoordinatorTypeSelect coordinator={{ id: a.id, name: fullName(a) }} type={a.coordinatorType} />}
                   {!inactive && <VolunteeringSwitch coordinator={{ id: a.id, firstName: a.firstName }} on={a.alsoVolunteers} isSelf={isSelf} />}
                   <CoordinatorActions coordinator={{ id: a.id, firstName: a.firstName, name: fullName(a) }} isSelf={isSelf} canInvite={!inactive && !hasSignedIn} />
                 </div>
@@ -75,6 +77,14 @@ export default async function CoordinatorsPage() {
             <h2 id="how-h" className="text-lg text-ink">How access works</h2>
           </div>
           <p>Coordinators run the roster, volunteers, training and messages. There is one level of access, so only add people you trust with volunteers&apos; contact details.</p>
+          <div>
+            <p className="font-semibold text-ink">Coordinator types</p>
+            <p>Each coordinator gets the emails and alerts for their type, at their own email address:</p>
+            <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5">
+              {COORDINATOR_TYPES.map((t) => <li key={t}><span className="font-semibold text-ink">{COORDINATOR_TYPE_LABEL[t]}:</span> {COORDINATOR_TYPE_DESCRIPTION[t].charAt(0).toLowerCase()}{COORDINATOR_TYPE_DESCRIPTION[t].slice(1)}</li>)}
+            </ul>
+            <p className="mt-1.5">Anything no active coordinator&apos;s type covers goes to {env().COORDINATOR_EMAIL} instead.</p>
+          </div>
           <p><span className="font-semibold text-ink">Someone new</span> gets an account and an emailed invite to choose a password, valid for 7 days. They can also sign in with Google or Apple.</p>
           <p><span className="font-semibold text-ink">An existing volunteer</span> becomes a coordinator and keeps volunteering: their regular slot, shifts, training and history carry on.</p>
           <p><span className="font-semibold text-ink">Also volunteers</span> puts a coordinator in the volunteer lists: the roster, Volunteers, Training, announcements and reports. It turns on by itself when a coordinator books a shift or does training in the volunteer app. Turning it off takes them off their regular slots and upcoming shifts.</p>

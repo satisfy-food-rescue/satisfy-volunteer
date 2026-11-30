@@ -545,6 +545,24 @@ export function shiftReminder(p: { firstName: string; shiftName: string; dateISO
   );
 }
 
+const SHIFT_REMINDER_PUSH = spec({
+  key: "shift-reminder-push",
+  kind: "SHIFT_REMINDER",
+  channel: "PUSH",
+  name: "Shift reminder (push notification)",
+  audience: "volunteer",
+  when: "4pm the day before each shift, beside the email, for volunteers using the app.",
+  placeholders: { shiftName: SHIFT_NAME, time: TIME, place: "Where it is" },
+  sample: { shiftName: "Apple picking", time: "9am - 12pm", place: "Loburn orchard" },
+  subject: "Tomorrow: {shiftName}",
+  preview: "{time} at {place}. See you there.",
+  body: "You are on {shiftName} tomorrow, {time} at {place}. If you can no longer make it, let us know in the app.",
+});
+
+export function shiftReminderPush(p: { shiftName: string; start: string; end: string; shiftId: string; where: string }): EmailDraft {
+  return build(SHIFT_REMINDER_PUSH, { shiftName: p.shiftName, time: formatTimeRange(p.start, p.end), place: p.where }, { ctaHref: `/app/shifts/${p.shiftId}` });
+}
+
 const ABSENCE_CONFIRMED = spec({
   key: "absence-confirmed",
   kind: "ABSENCE_CONFIRMED",
@@ -924,6 +942,40 @@ export function gapEscalation(p: { shiftName: string; dateISO: string; start: st
   );
 }
 
+const HARVEST_SHORT = spec({
+  key: "harvest-short",
+  kind: "GAP_ALERT",
+  channel: "EMAIL",
+  name: "Harvest short of pickers",
+  audience: "coordinator",
+  when: "When someone drops out of a harvest and leaves it short, and again at the harvest type's alert threshold if it is still short.",
+  placeholders: { shiftName: "The harvest, e.g. Apple picking", day: DAY, date: LONG_DATE, time: TIME, place: "Where it is", confirmed: "How many are on it", needed: "How many it needs", why: "What happened: who dropped out, or that it is soon" },
+  sample: { shiftName: "Apple picking", day: "Sat 14 Nov", date: "Saturday 14 November", time: "9am - 12pm", place: "Loburn orchard, 112 Hodgsons Road", confirmed: "3", needed: "5", why: "Emma Whitcombe cancelled." },
+  subject: "Harvest short of pickers: {shiftName}, {day}",
+  preview: "{confirmed} of {needed} pickers. {why}",
+  body: `{shiftName} on {date} ({time}) at {place} has {confirmed} of the {needed} pickers it needs.
+
+{why}
+
+Harvests are not offered to other volunteers as cover, so it is over to you: message the harvest pool from Announcements, or add someone from the harvest's page.
+
+${COORDINATOR_SIGN_OFF}`,
+  ctaLabel: "Open the harvest",
+});
+
+/** Why a harvest is short: someone dropped out, or it is close and still
+ *  short at the harvest type's alert threshold. */
+export type HarvestShortWhy = { kind: "dropped"; cause: string } | { kind: "soon"; hours: number };
+
+export function harvestShort(p: { shiftName: string; dateISO: string; start: string; end: string; place: string; confirmed: number; needed: number; shiftId: string; why: HarvestShortWhy }): EmailDraft {
+  const why = p.why.kind === "dropped" ? sentence(p.why.cause) : `It starts in less than ${p.why.hours} hours and is still short.`;
+  return build(
+    HARVEST_SHORT,
+    { shiftName: p.shiftName, day: formatDay(p.dateISO), date: formatDayLong(p.dateISO), time: formatTimeRange(p.start, p.end), place: p.place, confirmed: String(p.confirmed), needed: String(p.needed), why },
+    { kind: p.why.kind === "dropped" ? "GAP_ALERT" : "GAP_ESCALATION", ctaHref: `/admin/roster/${p.shiftId}` },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Announcements: the coordinator's own words, so not a template
 // ---------------------------------------------------------------------------
@@ -1199,39 +1251,18 @@ export function rolesChanged(p: { volunteerName: string; volunteerId: string; ch
   );
 }
 
-const TRAINING_STARTED = spec({
-  key: "training-started",
-  kind: "ROLES_CHANGED",
-  channel: "EMAIL",
-  name: "Harvest volunteer starting training",
-  audience: "coordinator",
-  when: "When a harvest volunteer starts training for a regular role from the app.",
-  placeholders: { volunteerName: "The volunteer's full name", firstName: "Their first name", trainingNote: "The training they now need" },
-  sample: { volunteerName: "Aroha Ngata", firstName: "Aroha", trainingNote: "Next for them: T1, T2, T3 and T4." },
-  subject: "{volunteerName} would like to become a regular volunteer",
-  preview: "{firstName} has started training for a regular role.",
-  body: `{volunteerName} has been helping with harvests and has started training for a regular role from the app. They are now in training, so their induction and training stages apply.\n\n{trainingNote}\n\nOnce it is done, give {firstName} a role from their profile. Until then they can still sign up for harvests.\n\n${COORDINATOR_SIGN_OFF}`,
-  ctaLabel: "Open their profile",
-});
-
-/** To the coordinator when a harvest-only volunteer starts training. */
-export function trainingStarted(p: { volunteerName: string; firstName: string; volunteerId: string; trainingNeeded: string[] }): EmailDraft {
-  const trainingNote = p.trainingNeeded.length ? `Next for them: ${p.trainingNeeded.length === 1 ? p.trainingNeeded[0] : `${p.trainingNeeded.slice(0, -1).join(", ")} and ${p.trainingNeeded.at(-1)}`}.` : "There is no training set up for trainees yet.";
-  return build(TRAINING_STARTED, { volunteerName: p.volunteerName, firstName: p.firstName, trainingNote }, { ctaHref: `/admin/volunteers/${p.volunteerId}` });
-}
-
 const ROLE_CHANGE_REQUEST = spec({
   key: "role-change-request",
   kind: "ROLE_CHANGE_REQUEST",
   channel: "EMAIL",
   name: "Role change request",
   audience: "coordinator",
-  when: "When a volunteer asks to change roles from the app.",
+  when: "When a volunteer asks to change roles, or a harvest volunteer asks to help regularly, from the app or the website.",
   placeholders: { volunteerName: "The volunteer's full name", message: "What they asked for" },
   sample: { volunteerName: "Margaret Fairweather", message: "I would like to try driver help on Thursdays." },
   subject: "{volunteerName} would like to change roles",
   preview: "{message}",
-  body: `{volunteerName} asked for a change to their volunteer roles from the app:\n\n"{message}"\n\nRoles decide which shifts they can book and which training applies, so changes are made by a coordinator from their profile.\n\n${COORDINATOR_SIGN_OFF}`,
+  body: `{volunteerName} asked for a change to their volunteer roles:\n\n"{message}"\n\nRoles decide which shifts they can book and which training applies, so changes are made by a coordinator from their profile.\n\n${COORDINATOR_SIGN_OFF}`,
   ctaLabel: "Open their profile",
 });
 
@@ -1304,6 +1335,7 @@ export function wordingProblems(spec: Pick<TemplateSpec, "placeholders" | "ctaLa
 
 export const TEMPLATES = [
   SHIFT_REMINDER,
+  SHIFT_REMINDER_PUSH,
   ABSENCE_CONFIRMED,
   COVER_CONFIRMED,
   LAST_MINUTE_CALLOUT,
@@ -1342,12 +1374,12 @@ export const TEMPLATES = [
   ADMIN_ACCESS_REMOVED,
   GAP_ALERT,
   GAP_ESCALATION,
+  HARVEST_SHORT,
   APPLICATION_NEW,
   TRAINING_OVERDUE_COORDINATOR,
   MOJ_RENEWAL_COORDINATOR,
   ROLE_CHANGE_REQUEST,
   ROLES_CHANGED,
-  TRAINING_STARTED,
   ACCOUNT_DELETED,
 ] as const satisfies readonly TemplateSpec[];
 

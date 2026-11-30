@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, CalendarOff, ChevronRight, GraduationCap, HandHelping, MapPin, Repeat } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarOff, ChevronRight, GraduationCap, HandHelping, MapPin, Repeat, Sprout } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { WEEKDAY_SHORT, formatDay, formatTimeRange, isoToDate, relativeDays, todayISO, formatDayLong, weekdayOf } from "@/lib/dates";
 import { loadHome } from "@/lib/home";
+import { crewNamesHidden, harvestOnly } from "@/lib/domain";
 import { IMPACT, compactCount, formatCount } from "@/lib/brand";
 import type { ShiftView } from "@/lib/roster";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
@@ -14,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Home" };
+
+const EMPTY_HREF = { induction: "/app/induction", training: "/app/training", shifts: "/app/shifts", harvest: "/app/harvest" } as const;
 
 function greeting() {
   const hour = Number(new Intl.DateTimeFormat("en-NZ", { timeZone: "Pacific/Auckland", hour: "numeric", hourCycle: "h23" }).format(new Date()));
@@ -63,7 +66,8 @@ export default async function HomePage() {
   const me = await requireVolunteer();
   const today = todayISO();
   const { next, later, year, coverable, harvest, alert, empty, sessions } = await loadHome(me, today);
-  const others = next ? next.confirmed.filter((a) => a.volunteerId !== me.id) : [];
+  const others = next && !crewNamesHidden(next.kind) ? next.confirmed.filter((a) => a.volunteerId !== me.id) : [];
+  const onlyHarvest = harvestOnly(me);
   // Before a first shift, the getting-started alert says what the empty
   // next-shift card would, so the card carries it and the alert goes.
   const onboarding = !next && alert?.tone === "info" ? alert : null;
@@ -207,7 +211,7 @@ export default async function HomePage() {
               <p className="mt-1 text-sm text-muted-foreground @3xl/app:mt-2 @3xl/app:text-base">
                 {onboarding?.text ?? empty.text}
               </p>
-              <Button className="mt-4 h-12 w-full text-base @3xl/app:mt-6 @3xl/app:w-auto @3xl/app:px-6" render={<Link href={empty.target === "induction" ? "/app/induction" : empty.target === "training" ? "/app/training" : "/app/shifts"} />}>
+              <Button className="mt-4 h-12 w-full text-base @3xl/app:mt-6 @3xl/app:w-auto @3xl/app:px-6" render={<Link href={EMPTY_HREF[empty.target]} />}>
                 {empty.cta}
               </Button>
             </div>
@@ -229,13 +233,14 @@ export default async function HomePage() {
                     <AgendaRow key={view.shift.id} view={view} meId={me.id} />
                   ))}
                   <li>
-                    <Link href="/app/slot" className="group flex items-center gap-4 px-4 py-3 text-teal transition-colors hover:bg-teal-tint-soft @3xl/app:px-5 @3xl/app:py-4">
+                    {/* Harvest-only volunteers cancel a harvest from its page; there is no slot to be away from. */}
+                    <Link href={onlyHarvest ? "/app/harvest" : "/app/slot"} className="group flex items-center gap-4 px-4 py-3 text-teal transition-colors hover:bg-teal-tint-soft @3xl/app:px-5 @3xl/app:py-4">
                       <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-teal-tint">
-                        <CalendarOff className="size-6" aria-hidden />
+                        {onlyHarvest ? <Sprout className="size-6" aria-hidden /> : <CalendarOff className="size-6" aria-hidden />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-bold">Can&apos;t make one? Mark me away</span>
-                        <span className="block text-sm text-muted-foreground">Your shifts go to someone who can cover.</span>
+                        <span className="block font-bold">{onlyHarvest ? "See all harvests" : <>Can&apos;t make one? Mark me away</>}</span>
+                        <span className="block text-sm text-muted-foreground">{onlyHarvest ? "Sign up for more, or see what's coming up." : "Your shifts go to someone who can cover."}</span>
                       </span>
                       <ChevronRight className="size-5 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden />
                     </Link>

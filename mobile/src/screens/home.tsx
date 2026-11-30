@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { Home, HomeAlert, ShiftSummary } from "@satisfy/core/api";
 import { formatDay, formatDayLong, formatTimeRange, relativeDays, todayISO } from "@satisfy/core/dates";
+import { harvestOnly } from "@satisfy/core/domain";
 import { BrandWaves, FoodIcon, Logo, type FoodKind } from "@/components/brand/logo";
 import { BookedSessionsCard } from "@/components/booked-session";
 import { Photo, shiftPhoto } from "@/components/photo";
@@ -87,7 +88,7 @@ export function HomeScreen() {
           {home.data === undefined ? (
             <Card raised>{home.error ? <ErrorState message={home.error.message} onRetry={() => home.refetch()} /> : <LoadingState />}</Card>
           ) : (
-            <HomeContent home={home.data} />
+            <HomeContent home={home.data} onlyHarvest={me ? harvestOnly(me) : false} />
           )}
           {home.data && home.error && <InlineError message={home.error.message} onRetry={() => home.refetch()} />}
         </View>
@@ -107,12 +108,12 @@ export function HomeScreen() {
   );
 }
 
-function HomeContent({ home }: { home: Home }) {
+function HomeContent({ home, onlyHarvest }: { home: Home; onlyHarvest: boolean }) {
   return (
     <>
       {home.next ? <NextShift shift={home.next} today={home.today} /> : <NoShift home={home} />}
       {home.alert && <AlertCard alert={home.alert} />}
-      <QuickActions />
+      <QuickActions onlyHarvest={onlyHarvest} />
       {home.sessions?.length > 0 && <BookedSessionsCard sessions={home.sessions} />}
       {home.cover.count > 0 && <CoverCard cover={home.cover} />}
       {home.harvest && <HarvestCard harvest={home.harvest} />}
@@ -178,7 +179,7 @@ function NoShift({ home }: { home: Home }) {
         <Button
           label={home.empty.cta}
           block
-          onPress={() => (home.empty.target === "induction" ? router.push("/induction") : router.navigate(home.empty.target === "training" ? TAB.training : TAB.shifts))}
+          onPress={() => (home.empty.target === "induction" ? router.push("/induction") : router.navigate(TAB[home.empty.target]))}
         />
       </View>
     </Card>
@@ -231,20 +232,30 @@ function AlertCard({ alert }: { alert: HomeAlert }) {
   );
 }
 
-const QUICK: { label: string; icon: IconName; href: Href }[] = [
+type Quick = { label: string; icon: IconName; href: Href };
+
+const QUICK: Quick[] = [
   { label: "Book a shift", icon: "calendar", href: TAB.shifts },
   { label: "Mark me away", icon: "calendarAway", href: "/mark-away" },
   { label: "My training", icon: "training", href: TAB.training },
 ];
 
-function QuickActions() {
+/** Harvest-only volunteers have no warehouse or driver shifts to book and no
+ *  regular slot to be away from: they cancel a harvest from its page. */
+const QUICK_HARVEST_ONLY: Quick[] = [
+  { label: "Harvests", icon: "leaf", href: TAB.harvest },
+  { label: "My training", icon: "training", href: TAB.training },
+];
+
+function QuickActions({ onlyHarvest }: { onlyHarvest: boolean }) {
   const t = useTheme();
+  const quick = onlyHarvest ? QUICK_HARVEST_ONLY : QUICK;
   // Three tiles side by side fit their labels up to about 130% text. Larger
   // text stacks them as full-width rows so no label breaks mid-phrase.
   const stacked = useWindowDimensions().fontScale > 1.3;
   return (
     <View style={{ flexDirection: stacked ? "column" : "row", gap: 10 }} accessibilityLabel="Quick actions">
-      {QUICK.map((q) => (
+      {quick.map((q) => (
         <Pressable
           key={q.label}
           accessibilityRole="button"

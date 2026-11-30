@@ -1,7 +1,7 @@
 // Shift views for the native app. The action is worked out here so the app
 // never re-implements the booking rules.
 import type { CrewMember, ShiftAction, ShiftDetail, ShiftSummary } from "@satisfy/core/api";
-import type { VolunteerRole } from "@satisfy/core/domain";
+import { crewNamesHidden, type VolunteerRole } from "@satisfy/core/domain";
 import type { ShiftView } from "../roster";
 import { eligibilityFor, lockFix, type Eligibility, type ModuleStatus } from "../training";
 import type { Induction } from "../induction";
@@ -25,7 +25,8 @@ export function shiftAction(view: ShiftView, meId: string, elig: Eligibility, to
 }
 
 export function shiftSummary(view: ShiftView, ctx: ShiftContext): ShiftSummary {
-  const crew = view.confirmed.map(
+  const crewPrivate = crewNamesHidden(view.kind);
+  const crew = view.confirmed.filter((a) => !crewPrivate || a.volunteerId === ctx.me.id).map(
     (a): CrewMember => ({
       assignmentId: a.id,
       volunteerId: a.volunteerId,
@@ -53,6 +54,7 @@ export function shiftSummary(view: ShiftView, ctx: ShiftContext): ShiftSummary {
     // Only a gap is explained, as on the web, and never with the reason.
     causes: view.isGap ? view.crewCauses : [],
     crew,
+    crewPrivate,
     action: shiftAction(view, ctx.me.id, eligibilityFor(ctx.me, view.kind, ctx.statuses, ctx.induction), ctx.today),
   };
 }

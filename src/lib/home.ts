@@ -6,7 +6,7 @@ import type { Home, HomeAlert } from "@satisfy/core/api";
 import { db } from "./db";
 import { formatDate, formatInstant } from "./dates";
 import { inductionToDo, type Induction } from "./induction";
-import { INITIAL_VISIT_CODE, inHarvestPool } from "./domain";
+import { INITIAL_VISIT_CODE, harvestOnly, inHarvestPool } from "./domain";
 import { coverGaps, coverableGaps, myUpcomingShifts, myYear, trainingContext, upcomingHarvests } from "./volunteer-data";
 import { myUpcomingSessions } from "./sessions";
 
@@ -28,23 +28,28 @@ function inductionAlert(induction: Induction): HomeAlert | null {
 
 const VISIT_ALERT_LEAD = "Your initial visit: ";
 
-export function homeAlert(s: Summary, needsVisit: boolean, visit: Visit, induction: Induction): HomeAlert | null {
+export function homeAlert(s: Summary, needsVisit: boolean, visit: Visit, induction: Induction, onlyHarvest = false): HomeAlert | null {
   const ind = inductionAlert(induction);
   if (ind && ind.tone !== "warn") return ind;
   if (s.overdue > 0) return { tone: "bad", title: `${s.overdue} training ${s.overdue === 1 ? "refresher is" : "refreshers are"} overdue`, text: `New bookings for shifts that need ${s.overdue === 1 ? "it are blocked until it is" : "them are blocked until they are"} done. Most refreshers take ten minutes online.` };
   if (needsVisit && visit) return { tone: "info", title: `${VISIT_ALERT_LEAD}${formatInstant(visit.startsAt)}`, text: `At ${visit.location}. Shifts open up once your in-person training is done.` };
   if (needsVisit) return { tone: "info", title: "Your initial visit comes first", text: "Our coordinator will call to arrange your first visit to the warehouse, or you can book an open time. Shifts open up once your in-person training is done." };
-  if (s.notStarted > 0) return { tone: "info", title: "Finish your training to start booking shifts", text: "Tick off the remaining modules. The online ones take about ten minutes each." };
+  if (s.notStarted > 0) return { tone: "info", title: onlyHarvest ? "Finish your training to sign up for harvests" : "Finish your training to start booking shifts", text: "Tick off the remaining modules. The online ones take about ten minutes each." };
   if (ind) return ind;
   if (s.dueSoon > 0) return { tone: "warn", title: `${s.dueSoon} refresher${s.dueSoon === 1 ? "" : "s"} due soon`, text: "Get ahead of it now and nothing will get blocked." };
   return null;
 }
 
 /** Shown in place of the next shift when nothing is booked. */
-export function homeEmpty(s: Summary, needsVisit: boolean, visit: Visit, induction: Induction): Home["empty"] {
+export function homeEmpty(s: Summary, needsVisit: boolean, visit: Visit, induction: Induction, onlyHarvest = false): Home["empty"] {
   const training = s.notStarted > 0;
   if (!induction.complete && (training || needsVisit)) {
-    return { text: "Your induction comes first: once it is done, your training opens, then shifts.", cta: "Start my induction", target: "induction" };
+    return { text: `Your induction comes first: once it is done, your training opens, then ${onlyHarvest ? "harvests" : "shifts"}.`, cta: "Start my induction", target: "induction" };
+  }
+  if (onlyHarvest) {
+    return training
+      ? { text: "Finish your harvest training online, then sign up for any harvest that suits.", cta: "Go to my training", target: "training" }
+      : { text: "Sign up for any harvest that suits. New ones are emailed to the harvest pool as they come up.", cta: "See harvests", target: "harvest" };
   }
   return {
     text: training ? "Once your in-person training is done, you can pick a regular weekly slot or book one-off shifts." : "Browse the week and book a morning that suits.",
@@ -65,7 +70,8 @@ export async function loadHome(me: Volunteer, today: string) {
   ]);
   const visit = visitRsvp?.session ?? null;
   const needsVisit = training.statuses.some((m) => m.module.code === INITIAL_VISIT_CODE && m.status === "NOT_STARTED");
-  const alert = homeAlert(training.summary, needsVisit, visit, training.induction);
+  const onlyHarvest = harvestOnly(me);
+  const alert = homeAlert(training.summary, needsVisit, visit, training.induction, onlyHarvest);
   // The alert already gives a booked initial visit's time.
   const visitInAlert = Boolean(alert?.title.startsWith(VISIT_ALERT_LEAD));
   return {
@@ -82,6 +88,6 @@ export async function loadHome(me: Volunteer, today: string) {
     /** Training sessions booked, soonest first. */
     sessions: visitInAlert ? sessions.filter((v) => v.session.module.code !== INITIAL_VISIT_CODE) : sessions,
     alert,
-    empty: homeEmpty(training.summary, needsVisit, visit, training.induction),
+    empty: homeEmpty(training.summary, needsVisit, visit, training.induction, onlyHarvest),
   };
 }

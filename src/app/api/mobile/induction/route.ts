@@ -27,5 +27,6 @@ export const GET = mobileHandler(async (me) => {
       coordinatorEmail: ORG.coordinatorEmail,
     },
     agreements: documents.filter((d) => required.has(d.document.id)).map(documentItem),
+    consent: { photo: me.photoConsent, video: me.videoConsent },
   });
 });

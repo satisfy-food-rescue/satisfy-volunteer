@@ -5,7 +5,7 @@
 // use. Demo data only: never a real account.
 export const DEMO_PASSWORD = "kai-rescue-demo";
 
-export type PersonaKey = "phillipa" | "margaret" | "tony" | "jess";
+export type PersonaKey = "phillipa" | "margaret" | "tony" | "jess" | "emma";
 
 export type Persona = {
   key: PersonaKey;
@@ -42,6 +42,13 @@ export const PERSONAS: readonly Persona[] = [
     email: "jess.moorhouse@example.nz",
     label: "New volunteer, in training",
     blurb: "Signed up on the website and was approved two days ago. Starts in training: induction, initial visit and the T1 to T4 stages before the coordinator gives a role.",
+    surface: "Volunteer app",
+  },
+  {
+    key: "emma",
+    email: "emma.whitcombe@example.nz",
+    label: "Harvest-only volunteer",
+    blurb: "In the harvest pool only, so the app shows Home, Harvest, Training and Me. Signed up for Saturday's lemon picking; who else is going stays private.",
     surface: "Volunteer app",
   },
 ];

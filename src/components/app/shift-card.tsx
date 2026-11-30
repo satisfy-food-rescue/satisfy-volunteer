@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Ban, CheckCircle2, ChevronRight, HandHelping, History, Lock, MapPin, Sprout, Users } from "lucide-react";
 import type { ShiftView } from "@/lib/roster";
 import { formatDay, formatTimeRange } from "@/lib/dates";
-import { isAdHocKind } from "@/lib/domain";
+import { crewNamesHidden, isAdHocKind } from "@/lib/domain";
 import { LOCK_LABEL, type LockFix } from "@/lib/training";
 import { Chip } from "@/components/shared/status-chip";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
@@ -82,7 +82,8 @@ export function ShiftCard({
 }) {
   const mine = view.confirmed.find((a) => a.volunteerId === meId);
   const cancelled = view.shift.status === "CANCELLED";
-  const others = view.confirmed.filter((a) => a.volunteerId !== meId);
+  // Harvest crews are private: just the count.
+  const others = crewNamesHidden(view.kind) ? [] : view.confirmed.filter((a) => a.volunteerId !== meId);
   const locked = !cancelled && !mine && !eligible && !past;
   const crewCount = (className: string) => (
     <span className={cn("items-center gap-1.5 text-sm text-muted-foreground tabular", className)}>

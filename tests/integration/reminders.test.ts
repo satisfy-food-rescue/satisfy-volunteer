@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import * as mailer from "@/lib/mailer";
+import * as expoPush from "@/lib/expo-push";
 import { addDays, isoToDate, nzInstant } from "@/lib/dates";
 import { runReminders, runShiftReminders } from "@/lib/reminders";
 import { makeVolunteer, resetDb } from "./helpers";
@@ -33,6 +34,22 @@ describe("shift reminders", () => {
     const emails = await db.email.findMany({ where: { kind: "SHIFT_REMINDER" } });
     expect(emails.map((e) => e.volunteerId).sort()).toEqual([a.id, b.id].sort());
     expect(emails[0].ctaHref).toBe(`/app/shifts/${shift.id}`);
+  });
+
+  it("also reach a volunteer's phone as a push, harvests included", async () => {
+    const template = await db.shiftTemplate.create({ data: { kind: "HARVEST", name: "Harvest", startTime: "09:00", endTime: "12:00", capacity: 8, needed: 5, weekdays: [] } });
+    const harvest = await db.shift.create({ data: { templateId: template.id, date: isoToDate(addDays(TODAY, 1)), startTime: "09:00", endTime: "12:00", capacity: 8, needed: 5, title: "Apple picking", location: "Loburn orchard" } });
+    const [withApp, withoutApp] = [await makeVolunteer({ roles: ["HARVEST"] }), await makeVolunteer({ roles: ["HARVEST"] })];
+    await db.pushToken.create({ data: { token: "ExponentPushToken[reminder]", volunteerId: withApp.id, platform: "ios" } });
+    const push = vi.spyOn(expoPush, "sendExpoPush").mockResolvedValue({ delivered: ["ExponentPushToken[reminder]"], ticketIds: ["t1"], unregistered: [] });
+    for (const v of [withApp, withoutApp]) await db.assignment.create({ data: { shiftId: harvest.id, volunteerId: v.id, source: "BOOKED", createdAt: nzInstant(addDays(TODAY, -3), "09:00") } });
+
+    expect(await runShiftReminders(nzInstant(TODAY, "16:05"))).toEqual({ sent: 2 });
+    const rows = await db.email.findMany({ where: { kind: "SHIFT_REMINDER" }, orderBy: { channel: "asc" } });
+    expect(rows.filter((r) => r.volunteerId === withoutApp.id).map((r) => r.channel)).toEqual(["EMAIL"]);
+    expect(rows.filter((r) => r.volunteerId === withApp.id).map((r) => [r.channel, r.subject])).toEqual([["EMAIL", "Reminder: Apple picking tomorrow, 9am - 12pm"], ["PUSH", "Tomorrow: Apple picking"]]);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    expect(await runShiftReminders(nzInstant(TODAY, "17:05"))).toEqual({ sent: 0 });
   });
 
   it("skip people who booked after the reminder time, and released or cancelled places", async () => {

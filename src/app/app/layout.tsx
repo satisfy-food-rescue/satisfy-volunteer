@@ -1,6 +1,7 @@
 import { requireVolunteer } from "@/lib/session";
 import { dateToISO, formatMonth, todayISO } from "@/lib/dates";
 import { ORG } from "@/lib/brand";
+import { consentAnswered, harvestOnly } from "@/lib/domain";
 import { coverGaps, coverableGaps, trainingContext } from "@/lib/volunteer-data";
 import { documentsFor } from "@/lib/documents";
 import { BottomNav } from "@/components/app/bottom-nav";
@@ -21,7 +22,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const attention = training.summary.overdue + training.summary.notStarted;
   // Agreements are counted under Induction, where they are signed.
   const toRead = documents.filter((d) => d.needsAction && d.document.kind === "POLICY").length;
-  const inductionSteps = training.induction.outstanding;
+  // The photo and video question counts too, though it blocks nothing.
+  const inductionSteps = training.induction.outstanding + (consentAnswered(me) ? 0 : 1);
   const badges = {
     "/app/gaps": coverable.length || undefined,
     "/app/training": attention || undefined,
@@ -33,12 +35,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Only what the chrome shows: a client component's props are sent to the
   // browser whole, and the full record holds the coordinator's notes.
   const person = { firstName: me.firstName, lastName: me.lastName };
+  const onlyHarvest = harvestOnly(me);
   return (
     <div className="flex min-h-dvh flex-1">
       <AppSidebar
         person={person}
         since={`Volunteer since ${formatMonth(dateToISO(me.joinedAt))}`}
         badges={badges}
+        harvestOnly={onlyHarvest}
         coordinatorEmail={ORG.coordinatorEmail}
         className="hidden lg:flex"
       />
@@ -46,7 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <AppHeader person={person} className="lg:hidden" />
         <main id="main" className="@container/app flex flex-1 flex-col">{children}</main>
         <BrandFooter className="mt-4 pb-4" />
-        <BottomNav badges={badges} className="lg:hidden" />
+        <BottomNav badges={badges} harvestOnly={onlyHarvest} className="lg:hidden" />
       </div>
     </div>
   );

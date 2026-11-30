@@ -108,7 +108,9 @@ function Detail({ shift, today }: { shift: ShiftDetail; today: string }) {
       <ShiftActions shift={shift} />
 
       <Section title="Who's on">
-        {shift.crew.length === 0 ? (
+        {shift.crewPrivate ? (
+          <EmptyLine text={privateCrewText(shift)} />
+        ) : shift.crew.length === 0 ? (
           <EmptyLine text="Nobody yet. Be the first." />
         ) : (
           <Card padded={false}>
@@ -134,4 +136,14 @@ function Detail({ shift, today }: { shift: ShiftDetail; today: string }) {
       </Section>
     </>
   );
+}
+
+/** Harvest crews are private: how many are going, and whether you are. */
+function privateCrewText(shift: ShiftDetail): string {
+  const going = shift.confirmedCount;
+  const mine = shift.crew.some((c) => c.isMe);
+  if (going === 0) return "Nobody yet. Be the first.";
+  const others = going - (mine ? 1 : 0);
+  const count = mine ? (others === 0 ? "Just you so far." : `You and ${others} ${others === 1 ? "other picker" : "other pickers"}.`) : `${going} ${going === 1 ? "picker" : "pickers"} going.`;
+  return `${count} Names are kept private on harvests.`;
 }

@@ -2,16 +2,18 @@ import "server-only";
 // The volunteer report coordinators download from Reports: one row per
 // volunteer with the dates Satisfy asks about (joined, each role's start, the
 // Ministry of Justice check, agreements, training). Opens in Excel or Google
-// Sheets. Dates are YYYY-MM-DD so they sort.
+// Sheets. Dates are YYYY-MM-DD so they sort. Photo and video consent are in
+// it too, for events and social media.
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { dateToISO, isoToDate, todayISO } from "./dates";
-import { ROLE_LABEL, TRAINING_STATUS_LABEL, VOLUNTEER_ROLES, fullName, isVolunteerRole, type VolunteerRole } from "./domain";
+import { ROLE_LABEL, TRAINING_STATUS_LABEL, VOLUNTEER_ROLES, consentLabel, fullName, isVolunteerRole, type VolunteerRole } from "./domain";
 import { IN_POOL } from "./pool";
 import { inductionsFor } from "./induction-data";
 import { MOJ_STATUS_LABEL } from "./induction";
 import { currentRoleStarts } from "./roles";
+import { toCsv } from "./csv";
 import { moduleStatuses, trainingSummary } from "./training";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -28,19 +30,6 @@ export type ReportFilter = z.infer<typeof reportFilterSchema>;
 export function parseReportFilter(params: URLSearchParams): ReportFilter {
   const get = (k: string) => params.get(k) || undefined;
   return reportFilterSchema.parse({ status: get("status"), role: get("role"), joinedFrom: get("joinedFrom"), joinedTo: get("joinedTo") });
-}
-
-/** A cell as Excel and Sheets read it: quoted when it needs to be, and with a
- *  leading apostrophe when it would otherwise run as a formula. */
-export function csvCell(value: string | number | null | undefined): string {
-  let s = value === null || value === undefined ? "" : String(value);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-export function toCsv(rows: readonly (readonly (string | number | null | undefined)[])[]): string {
-  // The byte order mark tells Excel the file is UTF-8, so macrons survive.
-  return `﻿${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }
 
 export async function volunteerReport(filter: ReportFilter, today = todayISO()): Promise<string> {
@@ -68,6 +57,7 @@ export async function volunteerReport(filter: ReportFilter, today = todayISO()):
     "MOJ check dated", "MOJ check renews", "MOJ check status",
     ...agreements.map((d) => `${d.title} (${d.acceptance === "READ" ? "read" : "signed"})`),
     "Induction complete",
+    "Photos", "Videos",
     ...modules.map((m) => m.name),
     "Training status",
   ];
@@ -87,6 +77,7 @@ export async function volunteerReport(filter: ReportFilter, today = todayISO()):
         return a.status === "UPDATED" ? "New version to accept" : "Not yet";
       }),
       induction.complete ? "Yes" : "No",
+      consentLabel(v.photoConsent), consentLabel(v.videoConsent),
       ...statuses.map((s) => (!s.required ? "" : s.notApplicable ? "Not applicable" : (s.completedISO ?? "Not started"))),
       TRAINING_STATUS_LABEL[trainingSummary(statuses).worst],
     ];

@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ShiftActions } from "@/components/app/shift-actions";
 import { Photo, shiftPhoto } from "@/components/shared/photo";
 import { AppPage, AppPageHeader, BackLink } from "@/components/app/app-page-header";
-import { fullName } from "@/lib/domain";
+import { crewNamesHidden, fullName } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Shift" };
@@ -140,6 +140,11 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
             <h2 id="crew" className="mb-2 text-xl text-ink">Who&apos;s on</h2>
             {view.confirmed.length === 0 ? (
               <EmptyState icon={Users} title="Nobody yet" description="Be the first." className="py-6" />
+            ) : crewNamesHidden(view.kind) ? (
+              <p className="flex items-start gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-ink">
+                <Users className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden />
+                <span>{privateCrewText(view.confirmedCount, Boolean(mine))} <span className="text-muted-foreground">Names are kept private on harvests.</span></span>
+              </p>
             ) : (
               <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
                 {view.confirmed.map((a) => (
@@ -159,4 +164,11 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
       </div>
     </AppPage>
   );
+}
+
+/** Harvest crews are private: how many are going, and whether you are. */
+function privateCrewText(going: number, mine: boolean): string {
+  const others = going - (mine ? 1 : 0);
+  if (!mine) return `${going} ${going === 1 ? "picker" : "pickers"} going.`;
+  return others === 0 ? "Just you so far." : `You and ${others} ${others === 1 ? "other picker" : "other pickers"}.`;
 }

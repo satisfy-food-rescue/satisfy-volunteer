@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ClipboardList, ShieldCheck, Sprout, Truck, Warehouse, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Apple, ClipboardList, ShieldCheck, Sprout, Truck, Warehouse, type LucideIcon } from "lucide-react";
 import { BrandFooter, FoodIcon, Logo } from "@/components/brand/logo";
 import { Photo } from "@/components/shared/photo";
 import { LegalLinks } from "@/components/auth/auth-shell";
@@ -17,6 +17,7 @@ const PERSONA_ICON: Record<PersonaKey, LucideIcon> = {
   margaret: Warehouse,
   tony: Truck,
   jess: Sprout,
+  emma: Apple,
 };
 
 /** DEMO_MODE sign-in: pick a persona, no password. */
