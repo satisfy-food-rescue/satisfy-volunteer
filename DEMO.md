@@ -50,16 +50,17 @@ Still as Tony:
 - **Coordinators**: who can use this admin. **Add coordinator** takes a name and email; someone already on the system, such as a regular volunteer, becomes a coordinator and keeps volunteering. **Also volunteers** puts a coordinator in the volunteer lists (it turns on by itself when they book a shift or do training in the volunteer app). Phillipa cannot remove her own access, so there is always a coordinator.
 - **Shift types**: names, times, crew sizes, who volunteers work with, and per-type last-minute thresholds. Route shifts push to last-minute volunteers 3 days out and alert the coordinator at 36 hours; the warehouse sort uses 2 days and 1 day. **Add a shift type**, for example "Harvest: schools and corporates", to plan and message a group separately (Announcements, **A shift type**).
 
-## 6b. Induction, sorting stages and policies - 3 min
+## 6b. Induction, sorting stages and resources - 3 min
 
 As **Phillipa**:
 
 - **Induction**: the Ministry of Justice check is needed for warehouse, driver help and driver roles. Margaret's renews within 60 days and Frank's has run out (both have had their emails, in the Outbox). Jess has not sent hers: **Record check** asks for the date on it. The Agreements card shows who has signed what; four volunteers still have to sign the new Confidentiality Agreement.
 - **Volunteers > Liz Stratford**: the Induction section, then the Training record with Sorting T1 and T2 done, T3 ready to **Mark complete** and T4 "After Sorting T3". **Training > Modules** shows "After ..." on each stage; **Edit module** has **Comes after**, **Never expires** and **Still in development**.
-- **Policies**: each document with how many have read or signed the latest version and who has not. **Publish a new version** asks for a note and can email and notify volunteers.
+- **Agreements**: each agreement with how many have signed or read the latest version and who has not. **Publish a new version** asks for a note and can email and notify volunteers.
+- **Resources**: policies, guides and videos, and more from Satisfy. Nothing is ticked. **Add a resource** picks the section and takes a Google Drive, YouTube or website link; **Let volunteers know** sends a push to anyone with the app and an email to the rest (Outbox, **New resource**).
 - **Emails and import**: open any automatic message, change the wording with placeholders, and watch the preview. **Use the standard wording** puts it back.
 
-Switch to **Jess** at phone width: Home says **Start with your induction**. The induction page explains the Ministry of Justice check (with help for anyone without a computer), then the two agreements, signed together. Training stays locked until the induction is done. The induction also asks, separately, whether she is happy to appear in photos and in videos; either answer is fine and it blocks nothing. **Me > Policies** has the Health and Safety Policy to read and confirm. Back as Phillipa, **Reports > Photo and video consent** counts the answers, and each number opens the list of who.
+Switch to **Jess** at phone width: Home says **Start with your induction**. The induction page explains the Ministry of Justice check (with help for anyone without a computer), then the two agreements, signed together. Training stays locked until the induction is done. The induction also asks, separately, whether she is happy to appear in photos and in videos; either answer is fine and it blocks nothing. **Me > Resources** has the policies, a New getting-started guide and a manual handling video that plays in the page. Back as Phillipa, **Reports > Photo and video consent** counts the answers, and each number opens the list of who.
 
 ## 7. Harvests and announcements - 3 min
 

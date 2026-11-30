@@ -412,36 +412,6 @@ export function mojRenewalCoordinator(p: { volunteerName: string; volunteerId: s
 
 const DOCUMENT_PLACEHOLDERS = { firstName: FIRST_NAME, title: "The document's title", note: "What changed, as you wrote it when publishing" };
 
-const POLICY_UPDATED = spec({
-  key: "policy-updated",
-  kind: "DOCUMENT_UPDATED",
-  channel: "EMAIL",
-  name: "Policy to read",
-  audience: "volunteer",
-  when: "When you add a policy or publish a new version, and choose to tell volunteers.",
-  placeholders: DOCUMENT_PLACEHOLDERS,
-  sample: { firstName: "Margaret", title: "Health and Safety Policy", note: "The section on the loading bay has changed." },
-  subject: "Please read: {title}",
-  preview: "The latest version is in the volunteer app.",
-  body: `Kia ora {firstName},\n\nWe have published the latest {title}.\n\n{note}\n\nPlease read it in the volunteer app and tick to confirm you have read it. It only takes a minute.\n\n${SIGN_OFF}`,
-  ctaLabel: "Read it now",
-});
-
-const POLICY_UPDATED_PUSH = spec({
-  key: "policy-updated-push",
-  kind: "DOCUMENT_UPDATED",
-  channel: "PUSH",
-  name: "Policy to read (push)",
-  audience: "volunteer",
-  when: "With the email, to volunteers with the app on their phone.",
-  placeholders: DOCUMENT_PLACEHOLDERS,
-  sample: POLICY_UPDATED.sample,
-  subject: "Please read: {title}",
-  preview: "The latest version is in the app. Tap to read it.",
-  body: "We have published the latest {title}. Please read it and tick to confirm you have read it.\n\n{note}",
-  ctaLabel: "Read it now",
-});
-
 const AGREEMENT_UPDATED = spec({
   key: "agreement-updated",
   kind: "DOCUMENT_UPDATED",
@@ -502,20 +472,59 @@ const INDUCTION_READ_UPDATED_PUSH = spec({
   ctaLabel: "Read it now",
 });
 
-/** policy: read at any time. sign or read: an agreement accepted during
- *  induction, signed or read and understood. */
-type DocumentUpdatedParams = { firstName: string; title: string; note: string | null; as: "policy" | "sign" | "read"; documentId: string };
-
-const documentHref = (p: DocumentUpdatedParams) => (p.as === "policy" ? `/app/policies/${p.documentId}` : "/app/induction");
+/** An agreement accepted during induction: signed, or read and understood. */
+type DocumentUpdatedParams = { firstName: string; title: string; note: string | null; as: "sign" | "read" };
 
 export function documentUpdated(p: DocumentUpdatedParams): EmailDraft {
   const values = { firstName: p.firstName, title: p.title, note: p.note ? sentence(p.note) : "" };
-  return build(p.as === "sign" ? AGREEMENT_UPDATED : p.as === "read" ? INDUCTION_READ_UPDATED : POLICY_UPDATED, values, { ctaHref: documentHref(p) });
+  return build(p.as === "sign" ? AGREEMENT_UPDATED : INDUCTION_READ_UPDATED, values, { ctaHref: "/app/induction" });
 }
 
 export function documentUpdatedPush(p: DocumentUpdatedParams): EmailDraft {
   const values = { firstName: p.firstName, title: p.title, note: p.note ? sentence(p.note) : "" };
-  return build(p.as === "sign" ? AGREEMENT_UPDATED_PUSH : p.as === "read" ? INDUCTION_READ_UPDATED_PUSH : POLICY_UPDATED_PUSH, values, { ctaHref: documentHref(p) });
+  return build(p.as === "sign" ? AGREEMENT_UPDATED_PUSH : INDUCTION_READ_UPDATED_PUSH, values, { ctaHref: "/app/induction" });
+}
+
+const RESOURCE_PLACEHOLDERS = { firstName: FIRST_NAME, title: "The resource's title", summary: "Its one-line summary" };
+
+const RESOURCE_ADDED = spec({
+  key: "resource-added",
+  kind: "RESOURCE_ADDED",
+  channel: "EMAIL",
+  name: "New resource",
+  audience: "volunteer",
+  when: "When you add a resource and choose to tell volunteers, to those without the app on their phone.",
+  placeholders: RESOURCE_PLACEHOLDERS,
+  sample: { firstName: "Margaret", title: "How to book and swap shifts (video)", summary: "A two-minute walk-through of the volunteer app." },
+  subject: "New in Resources: {title}",
+  preview: "{summary}",
+  body: `Kia ora {firstName},\n\nWe have added {title} to Resources in the volunteer app.\n\n{summary}\n\nHave a look when you have a moment. Nothing to sign or tick.\n\n${SIGN_OFF}`,
+  ctaLabel: "Have a look",
+});
+
+const RESOURCE_ADDED_PUSH = spec({
+  key: "resource-added-push",
+  kind: "RESOURCE_ADDED",
+  channel: "PUSH",
+  name: "New resource (push)",
+  audience: "volunteer",
+  when: "Instead of the email, to volunteers with the app on their phone.",
+  placeholders: RESOURCE_PLACEHOLDERS,
+  sample: RESOURCE_ADDED.sample,
+  subject: "New in Resources: {title}",
+  preview: "{summary}",
+  body: "{summary} Tap to have a look.",
+  ctaLabel: "Have a look",
+});
+
+type ResourceAddedParams = { firstName: string; title: string; summary: string; documentId: string };
+
+export function resourceAdded(p: ResourceAddedParams): EmailDraft {
+  return build(RESOURCE_ADDED, { firstName: p.firstName, title: p.title, summary: sentence(p.summary) }, { ctaHref: `/app/resources/${p.documentId}` });
+}
+
+export function resourceAddedPush(p: ResourceAddedParams): EmailDraft {
+  return build(RESOURCE_ADDED_PUSH, { firstName: p.firstName, title: p.title, summary: sentence(p.summary) }, { ctaHref: `/app/resources/${p.documentId}` });
 }
 
 // ---------------------------------------------------------------------------
@@ -1357,12 +1366,12 @@ export const TEMPLATES = [
   MOJ_CHECK_RECORDED,
   MOJ_RENEWAL_DUE,
   MOJ_EXPIRED,
-  POLICY_UPDATED,
-  POLICY_UPDATED_PUSH,
   AGREEMENT_UPDATED,
   AGREEMENT_UPDATED_PUSH,
   INDUCTION_READ_UPDATED,
   INDUCTION_READ_UPDATED_PUSH,
+  RESOURCE_ADDED,
+  RESOURCE_ADDED_PUSH,
   APPLICATION_RECEIVED,
   ALREADY_REGISTERED,
   APPLICATION_APPROVED,

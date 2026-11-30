@@ -5,14 +5,14 @@ import { todayISO } from "@/lib/dates";
 import { json, mobileHandler } from "@/lib/mobile-auth";
 import { inductionFor } from "@/lib/induction-data";
 import { inductionToDo } from "@/lib/induction";
-import { documentsFor } from "@/lib/documents";
+import { agreementsFor } from "@/lib/documents";
 import { documentItem } from "@/lib/mobile-api/documents";
 
 export const dynamic = "force-dynamic";
 
 export const GET = mobileHandler(async (me) => {
   const today = todayISO();
-  const [induction, documents] = await Promise.all([inductionFor(me, today), documentsFor(me)]);
+  const [induction, documents] = await Promise.all([inductionFor(me, today), agreementsFor(me)]);
   const required = new Set(induction.agreements.filter((a) => a.required).map((a) => a.document.id));
   return json<InductionOverview>({
     today,

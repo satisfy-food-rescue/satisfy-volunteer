@@ -20,12 +20,19 @@ describe("routeForWebPath", () => {
     expect(routeForWebPath("/app/slot")).toBe("/slot");
     expect(routeForWebPath("/app/harvest")).toBe("/harvest");
     expect(routeForWebPath("/app/induction")).toBe("/induction");
-    expect(routeForWebPath("/app/policies")).toBe("/policies");
+    expect(routeForWebPath("/app/agreements")).toBe("/agreements");
+    expect(routeForWebPath("/app/resources")).toBe("/resources");
     expect(routeForWebPath("/app/profile")).toBe(TAB.me);
   });
 
-  it("maps a policy link from a reminder to that policy", () => {
-    expect(routeForWebPath("/app/policies/cm456")).toEqual({ pathname: "/policies/[id]", params: { id: "cm456" } });
+  it("maps a new resource's notification to that resource", () => {
+    expect(routeForWebPath("/app/resources/cm456")).toEqual({ pathname: "/resources/[id]", params: { id: "cm456" } });
+    expect(routeForWebPath("/app/agreements/cm789")).toEqual({ pathname: "/agreements/[id]", params: { id: "cm789" } });
+  });
+
+  it("sends an older email's policy link to Resources", () => {
+    expect(routeForWebPath("/app/policies")).toBe("/resources");
+    expect(routeForWebPath("/app/policies/cm456")).toEqual({ pathname: "/resources/[id]", params: { id: "cm456" } });
   });
 
   it("sends anything else home", () => {

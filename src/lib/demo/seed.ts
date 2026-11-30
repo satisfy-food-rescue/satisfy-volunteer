@@ -24,6 +24,7 @@ import { env, isDemo } from "../env";
 import { hashPassword } from "../passwords";
 import { DEMO_PASSWORD, PERSONAS, personaEmail } from "../personas";
 import { createReferenceData } from "../reference-data";
+import { ORG } from "../brand";
 
 // ---------------------------------------------------------------------------
 // Deterministic randomness
@@ -543,14 +544,23 @@ export async function seedDemo() {
       body: "Sample wording for the demo. Satisfy's job description lives in Google Drive and is shown here once its link is added.\n\nAs a volunteer you help rescue good food and get it to people who need it: sorting and packing at the warehouse, riding along on a pickup route, driving, or picking fruit at a harvest.\n\nShifts run on weekday mornings. You will be on your feet, lifting crates of up to 15 kg, and working alongside staff and other volunteers.",
     },
   });
-  const hs = await db.document.create({
-    data: {
-      kind: "POLICY", title: "Health and Safety Policy", summary: "How we keep everyone safe at the warehouse, on the road and at harvests.", roles: [], order: 1, version: 2, versionAt: nzInstant(addDays(TODAY, -3), "09:00"), versionNote: "The loading bay section now covers the new ramp.",
-      body: "Sample wording for the demo. The board's policy lives in Google Drive and is shown here once its link is added.\n\nReport every incident or near miss to the person running the shift, the same day.\n\nWear closed-toe shoes, lift with your legs, and never carry a load you cannot see over.",
-    },
-  });
-  const conduct = await db.document.create({
-    data: { kind: "POLICY", title: "Code of Conduct", summary: "How we treat each other, recipients and donors.", roles: [], order: 2, versionAt: nzInstant(addDays(TODAY, -500), "09:00"), body: "Sample wording for the demo.\n\nBe kind, be on time, and look after the kai: it is someone's dinner." },
+  // Resources: looked at whenever volunteers like, never ticked. The
+  // getting-started guide is new, so it shows as New.
+  const added = (daysAgo: number) => nzInstant(addDays(TODAY, -daysAgo), "09:00");
+  await db.document.createMany({
+    data: [
+      {
+        kind: "POLICY", title: "Health and Safety Policy", summary: "How we keep everyone safe at the warehouse, on the road and at harvests.", roles: [], order: 1, createdAt: added(420), versionAt: added(420),
+        body: "Sample wording for the demo. The board's policy lives in Google Drive and is shown here once its link is added.\n\nReport every incident or near miss to the person running the shift, the same day.\n\nWear closed-toe shoes, lift with your legs, and never carry a load you cannot see over.",
+      },
+      { kind: "POLICY", title: "Code of Conduct", summary: "How we treat each other, recipients and donors.", roles: [], order: 2, createdAt: added(500), versionAt: added(500), body: "Sample wording for the demo.\n\nBe kind, be on time, and look after the kai: it is someone's dinner." },
+      {
+        kind: "GUIDE", title: "Getting started with the volunteer app", summary: "Booking shifts, finding cover and marking yourself away.", roles: [], order: 1, createdAt: added(2), versionAt: added(2),
+        body: "Sample wording for the demo. Satisfy's walk-through videos are added here once they are recorded.\n\nHome shows your next shift and anything that needs doing. Shifts lists what you can book; Cover lists shifts that are short of people.\n\nGoing away? Under Me, Regular slot and away, mark the days and the coordinator finds cover.",
+      },
+      { kind: "GUIDE", title: "Manual handling: how to lift safely", summary: "A two-minute video on lifting crates without hurting your back.", roles: [], order: 2, createdAt: added(40), versionAt: added(40), url: "https://www.youtube.com/watch?v=Dcf9bT9DK94" },
+      { kind: "OTHER", title: "Satisfy's website", summary: "News, the annual report and the difference volunteers make.", roles: [], order: 1, createdAt: added(60), versionAt: added(60), url: ORG.website },
+    ],
   });
   const ackRows: { documentId: string; volunteerId: string; version: number; createdAt: Date }[] = [];
   const recent = new Set([byName("Kathy", "Moriarty").id, byName("Colin", "Baxter").id, byName("Sue", "Hollander").id]);
@@ -560,13 +570,8 @@ export async function seedDemo() {
     ackRows.push({ documentId: agreement.id, volunteerId: v.id, version: 1, createdAt: joined });
     ackRows.push({ documentId: confidentiality.id, volunteerId: v.id, version: 1, createdAt: joined });
     if (!recent.has(v.id)) ackRows.push({ documentId: jobDescription.id, volunteerId: v.id, version: 1, createdAt: nzInstant(addDays(TODAY, -randInt(6, 20)), "18:00") });
-    ackRows.push({ documentId: conduct.id, volunteerId: v.id, version: 1, createdAt: joined });
-    ackRows.push({ documentId: hs.id, volunteerId: v.id, version: 1, createdAt: joined });
-    // Most have signed and read the new versions already; a few have not.
-    if (!recent.has(v.id)) {
-      ackRows.push({ documentId: confidentiality.id, volunteerId: v.id, version: 2, createdAt: nzInstant(addDays(TODAY, -randInt(1, 5)), "19:00") });
-      ackRows.push({ documentId: hs.id, volunteerId: v.id, version: 2, createdAt: nzInstant(addDays(TODAY, -randInt(0, 2)), "19:30") });
-    }
+    // Most have signed the new version already; a few have not.
+    if (!recent.has(v.id)) ackRows.push({ documentId: confidentiality.id, volunteerId: v.id, version: 2, createdAt: nzInstant(addDays(TODAY, -randInt(1, 5)), "19:00") });
   }
   await db.documentAcknowledgement.createMany({ data: ackRows });
 

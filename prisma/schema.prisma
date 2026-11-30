@@ -153,6 +153,7 @@ enum EmailKind {
   MOJ_CHECK_RENEWAL
   MOJ_CHECK_RENEWAL_COORDINATOR
   DOCUMENT_UPDATED
+  RESOURCE_ADDED
 }
 
 // PENDING: recorded, not yet handed to the mail or push provider (retried by
@@ -186,12 +187,16 @@ enum ContactLogKind {
   AGREEMENT_SIGNED
 }
 
-// An agreement is signed during induction, before training or shifts (the
-// volunteer and confidentiality agreements). A policy is there to read at any
-// time (health and safety); volunteers confirm they have read a new version.
+// An agreement is accepted during induction, before training or shifts (the
+// volunteer and confidentiality agreements, the job description). The rest
+// are resources, to look at whenever a volunteer likes and never ticked:
+// policies (health and safety), guides and videos (how to use the app), and
+// anything else from Satisfy (the annual report).
 enum DocumentKind {
   AGREEMENT
   POLICY
+  GUIDE
+  OTHER
 }
 
 // How an agreement is accepted during induction: signed ("I agree"), or read
@@ -809,14 +814,15 @@ model Document {
   kind             DocumentKind
   title            String
   summary          String
-  // A Google Drive or Docs share link (embedded in the app), or any https page.
+  // A Google Drive or Docs share link or a video (embedded in the app), or
+  // any https page.
   url              String?
   // Paragraphs separated by a blank line, shown when there is no link, or
   // as the words beside the tick box.
   body             String?
   // Agreements only: signed, or read and understood.
   acceptance       DocumentAcceptance        @default(SIGN)
-  // Agreements: who must accept it. Policies: who it is for; empty is everyone.
+  // Agreements: who must accept it. Resources: who it is for; empty is everyone.
   roles            VolunteerRole[]
   version          Int                       @default(1)
   // What changed, from the coordinator, shown with the new version.

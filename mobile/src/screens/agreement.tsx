@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { useState } from "react";
 import { View } from "react-native";
 
 import type { DocumentItem } from "@satisfy/core/api";
@@ -7,29 +6,27 @@ import { formatDate } from "@satisfy/core/dates";
 import { ChangeNote, DocumentBody } from "@/components/document";
 import { QueryScreen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
-import { CheckRow } from "@/components/ui/check-row";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { actions, useAction, usePolicy } from "@/lib/queries";
+import { useAgreement } from "@/lib/queries";
 import { radius, useTheme } from "@/theme";
 
-/** A policy or agreement: read it, then confirm a policy here. Agreements
- *  are signed together on the induction. */
-export function PolicyScreen({ id }: { id: string }) {
-  const query = usePolicy(id);
-  return <QueryScreen query={query}>{(doc) => <Policy doc={doc} />}</QueryScreen>;
+/** An agreement, to read again at any time. Agreements are signed together
+ *  on the induction. */
+export function AgreementScreen({ id }: { id: string }) {
+  const query = useAgreement(id);
+  return <QueryScreen query={query}>{(doc) => <Agreement doc={doc} />}</QueryScreen>;
 }
 
-function Policy({ doc: d }: { doc: DocumentItem }) {
+function Agreement({ doc: d }: { doc: DocumentItem }) {
   const t = useTheme();
-  const agreement = d.kind === "AGREEMENT";
-  const reads = agreement && d.acceptance === "READ";
+  const reads = d.acceptance === "READ";
   const updated = d.needsAction && d.readVersion !== null;
   return (
     <>
       <View style={{ gap: 8 }}>
         <Text variant="eyebrow" tone="tealText">
-          {reads ? "Read and understood" : agreement ? "Agreement" : "Policy"}
+          {reads ? "Read and understood" : "Agreement"}
         </Text>
         <Text variant="display" accessibilityRole="header">
           {d.title}
@@ -46,11 +43,11 @@ function Policy({ doc: d }: { doc: DocumentItem }) {
             <Icon name="checkCircle" size={20} color={t.greenText} />
           </View>
           <Text variant="bodySemibold" tone="greenText" style={{ flex: 1 }}>
-            {reads ? "You confirmed you read and understood this" : agreement ? "You signed this" : "You confirmed you read this"}
+            {reads ? "You confirmed you read and understood this" : "You signed this"}
             {d.readISO ? ` on ${formatDate(d.readISO)}` : ""}.
           </Text>
         </View>
-      ) : agreement ? (
+      ) : (
         <View style={{ gap: 12, padding: 16, borderRadius: radius.card, borderCurve: "continuous", borderWidth: 1, borderColor: t.tealTint, backgroundColor: t.tealTintSoft }}>
           <Text variant="body">
             {reads
@@ -59,25 +56,7 @@ function Policy({ doc: d }: { doc: DocumentItem }) {
           </Text>
           <Button label={reads ? "Go to my induction" : "Read and sign"} icon={reads ? "induction" : "signature"} block onPress={() => router.push("/induction")} />
         </View>
-      ) : (
-        <Acknowledge doc={d} updated={updated} />
       )}
     </>
-  );
-}
-
-/** "I have read it": a tick box, then confirm. Recorded against this
- *  version, so the coordinator can see who has read the latest. */
-function Acknowledge({ doc, updated }: { doc: DocumentItem; updated: boolean }) {
-  const t = useTheme();
-  const [ticked, setTicked] = useState(false);
-  const confirm = useAction(actions.acknowledgePolicy);
-  return (
-    <View style={{ gap: 12, padding: 16, borderRadius: radius.card, borderCurve: "continuous", borderWidth: 1, borderColor: t.tealTint, backgroundColor: t.tealTintSoft }}>
-      <CheckRow checked={ticked} onToggle={() => setTicked((v) => !v)}>
-        I have read {updated ? "the updated" : "the"} <Text variant="bodySemibold">{doc.title}</Text>.
-      </CheckRow>
-      <Button label="Confirm" icon="check" block disabled={!ticked} loading={confirm.isPending} onPress={() => confirm.mutate({ id: doc.id, version: doc.version })} />
-    </View>
   );
 }

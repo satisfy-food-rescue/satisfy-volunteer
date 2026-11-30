@@ -1,15 +1,20 @@
-// Policies, agreements and induction for the native app, matching
-// src/app/app/induction and src/app/app/policies.
-import type { DocumentItem } from "@satisfy/core/api";
-import { documentEmbedUrl } from "@satisfy/core/documents";
+// Agreements, resources and induction for the native app, matching
+// src/app/app/induction, src/app/app/agreements and src/app/app/resources.
+import type { DocumentItem, ResourceItem } from "@satisfy/core/api";
+import { documentEmbedUrl, linkKind } from "@satisfy/core/documents";
 import { moduleParagraphs } from "@satisfy/core/training";
 import { todayISO } from "../dates";
-import type { VolunteerDocument } from "../documents";
+import { isResourceKind } from "../domain";
+import { agreementsFor, resourcesFor, type VolunteerDocument, type VolunteerResource } from "../documents";
+import type { Document, Volunteer } from "@/generated/prisma/client";
+
+/** Google's viewer for a Drive document, else the link itself. */
+const viewUrl = (d: Pick<Document, "url">) => (d.url ? (documentEmbedUrl(d.url) ?? d.url) : null);
 
 export function documentItem({ document: d, readVersion, readAt, needsAction }: VolunteerDocument): DocumentItem {
   return {
     id: d.id,
-    kind: d.kind,
+    kind: d.kind === "AGREEMENT" ? "AGREEMENT" : "POLICY",
     acceptance: d.acceptance,
     title: d.title,
     summary: d.summary,
@@ -17,10 +22,36 @@ export function documentItem({ document: d, readVersion, readAt, needsAction }: 
     versionISO: todayISO(d.versionAt),
     versionNote: d.versionNote,
     url: d.url,
-    viewUrl: d.url ? (documentEmbedUrl(d.url) ?? d.url) : null,
+    viewUrl: viewUrl(d),
     paragraphs: moduleParagraphs(d.body),
     readVersion,
     readISO: readAt ? todayISO(readAt) : null,
     needsAction,
   };
+}
+
+export function resourceItem({ document: d, isNew }: VolunteerResource): ResourceItem {
+  if (!isResourceKind(d.kind)) throw new Error(`${d.id} is an agreement, not a resource`);
+  return {
+    id: d.id,
+    kind: d.kind,
+    title: d.title,
+    summary: d.summary,
+    url: d.url,
+    viewUrl: viewUrl(d),
+    linkKind: d.url ? linkKind(d.url) : null,
+    paragraphs: moduleParagraphs(d.body),
+    addedISO: todayISO(d.createdAt),
+    isNew,
+  };
+}
+
+/** What app builds up to 1.0.3 list under "Agreements and policies":
+ *  agreements, then policies, which no longer need anyone to tick them. */
+export async function legacyPolicyItems(me: Pick<Volunteer, "id" | "roles">): Promise<DocumentItem[]> {
+  const [agreements, resources] = await Promise.all([agreementsFor(me), resourcesFor(me)]);
+  const policies = resources
+    .filter((r) => r.document.kind === "POLICY")
+    .map((r): VolunteerDocument => ({ document: r.document, readVersion: null, readAt: null, needsAction: false }));
+  return [...agreements, ...policies].map(documentItem);
 }

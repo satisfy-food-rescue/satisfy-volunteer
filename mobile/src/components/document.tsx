@@ -2,23 +2,26 @@ import * as WebBrowser from "expo-web-browser";
 import { View } from "react-native";
 
 import type { DocumentItem } from "@satisfy/core/api";
+import type { LinkKind } from "@satisfy/core/documents";
 import { useTheme } from "@/theme";
 
 import { useToast } from "./toast";
 import { Button } from "./ui/button";
 import { Text } from "./ui/text";
 
-/** A policy or agreement: the words written with it, then the document
+const OPEN_LABEL: Record<LinkKind, string> = { DOCUMENT: "Open the document", VIDEO: "Watch the video", PAGE: "Open the page" };
+
+/** An agreement or resource: the words written with it, then the document
  *  itself, which lives in Google Drive and opens in the in-app browser so it
- *  is always the board's latest. */
-export function DocumentBody({ doc }: { doc: DocumentItem }) {
+ *  is always the board's latest, or the video or page it links to. */
+export function DocumentBody({ doc }: { doc: { paragraphs: string[]; viewUrl: string | null; linkKind?: LinkKind | null } }) {
   const toast = useToast();
   const viewUrl = doc.viewUrl;
   const open = async () => {
     try {
       await WebBrowser.openBrowserAsync(viewUrl!);
     } catch {
-      toast.show("That document would not open. Check your connection and try again.", "error");
+      toast.show(`That ${doc.linkKind === "VIDEO" ? "video" : doc.linkKind === "PAGE" ? "page" : "document"} would not open. Check your connection and try again.`, "error");
     }
   };
   return (
@@ -28,7 +31,7 @@ export function DocumentBody({ doc }: { doc: DocumentItem }) {
           {p}
         </Text>
       ))}
-      {viewUrl && <Button label="Open the document" icon="external" variant="outline" block accessibilityHint="Opens in the browser" onPress={open} />}
+      {viewUrl && <Button label={OPEN_LABEL[doc.linkKind ?? "DOCUMENT"]} icon={doc.linkKind === "VIDEO" ? "play" : "external"} variant="outline" block accessibilityHint="Opens in the browser" onPress={open} />}
     </View>
   );
 }

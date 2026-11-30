@@ -12,12 +12,14 @@
 //   success; any failure is a non-2xx status with ApiFailure, whose `error`
 //   is written for the volunteer and shown as is.
 
+import type { LinkKind } from "./documents";
 import type { ModuleLink } from "./training";
 import type {
   AbsenceReason,
   AssignmentSource,
   DocumentAcceptance,
   Delivery,
+  ResourceKind,
   ShiftKind,
   TrainingStatus,
   VolunteerRole,
@@ -171,7 +173,8 @@ export type MobileSession = {
     /** Induction steps to do: the Ministry of Justice check, each agreement
      *  to sign (again), and the photo and video question if unanswered. */
     induction: number;
-    /** Policies with a version they have not confirmed reading. */
+    /** Always 0: policies are no longer ticked. Kept for app builds up to
+     *  1.0.3, which add it to the Me badge. */
     policies: number;
   };
 };
@@ -395,20 +398,22 @@ export type TrainingModuleDetail = {
  *  POST /api/mobile/training/sessions/:id/rsvp with RsvpInput returns MutationOk. */
 export type RsvpInput = { going: boolean };
 
-// Induction and policies ----------------------------------------------------
+// Induction, agreements and resources ---------------------------------------
 //
 // Before training or shifts a volunteer may need a current Ministry of
 // Justice check (which a coordinator records once they have seen it) and to
 // accept the agreements for their roles: sign them, or for the job
-// description, tick to say they have read and understood it. Policies are there to read at any
-// time; a new version asks them to confirm they have read it. Documents live
-// in Google Drive: `viewUrl` is Google's viewer, to open in the in-app
-// browser, else the link itself.
+// description, tick to say they have read and understood it. Resources
+// (policies, guides and videos, the annual report) are there to look at
+// whenever they like and are never ticked. Documents live in Google Drive:
+// `viewUrl` is Google's viewer, to open in the in-app browser, else the link
+// itself.
 
 export type MojStatus = "NOT_REQUIRED" | "NEEDED" | "CURRENT" | "RENEWAL_DUE" | "EXPIRED";
 
 export type DocumentItem = {
   id: string;
+  /** Always AGREEMENT, except from the old /api/mobile/policies. */
   kind: "AGREEMENT" | "POLICY";
   /** Agreements: signed ("I agree"), or read and understood. */
   acceptance: DocumentAcceptance;
@@ -427,7 +432,7 @@ export type DocumentItem = {
   /** The latest version they signed or confirmed reading, and the day. */
   readVersion: number | null;
   readISO: string | null;
-  /** An agreement to sign (again), or a policy version to confirm. */
+  /** An agreement to sign or read (again). */
   needsAction: boolean;
 };
 
@@ -463,12 +468,40 @@ export type ConsentInput = { photo: boolean; video: boolean };
  *  at the version the volunteer read; a newer version is refused. */
 export type SignAgreementsInput = { agreements: { id: string; version: number }[] };
 
-/** GET /api/mobile/policies: policies and agreements for the volunteer.
+/** GET /api/mobile/agreements: the agreements for the volunteer's roles,
+ *  signed or not. GET /api/mobile/agreements/:id returns DocumentItem. */
+export type AgreementList = { agreements: DocumentItem[] };
+
+export type ResourceItem = {
+  id: string;
+  /** Which section of Resources it sits in. */
+  kind: ResourceKind;
+  title: string;
+  summary: string;
+  /** The link as the coordinator gave it, and what to open in the in-app
+   *  browser: Google's viewer for a Drive document, else the link itself. */
+  url: string | null;
+  viewUrl: string | null;
+  /** What the link opens, for the button's wording; null without a link. */
+  linkKind: LinkKind | null;
+  /** Words shown with it, paragraphs in order. */
+  paragraphs: string[];
+  /** The day it was added, and whether that was in the last two weeks. */
+  addedISO: string;
+  isNew: boolean;
+};
+
+/** GET /api/mobile/resources: in section order (RESOURCE_KINDS), then the
+ *  coordinator's order. GET /api/mobile/resources/:id returns ResourceItem. */
+export type ResourceList = { resources: ResourceItem[] };
+
+/** GET /api/mobile/policies: agreements and policies, for app builds up to
+ *  1.0.3. Policies there never need action.
  *  GET /api/mobile/policies/:id returns DocumentItem. */
 export type PolicyList = { documents: DocumentItem[] };
 
-/** POST /api/mobile/policies/:id/acknowledge returns MutationOk. Policies
- *  only; agreements are signed from the induction. */
+/** POST /api/mobile/policies/:id/acknowledge returns MutationOk. Kept for
+ *  app builds up to 1.0.3; policies are no longer ticked. */
 export type AcknowledgeInput = { version: number };
 
 // Regular slot and absences -------------------------------------------------

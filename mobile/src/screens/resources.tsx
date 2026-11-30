@@ -1,0 +1,106 @@
+import { router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { Pressable, View } from "react-native";
+
+import type { ResourceItem } from "@satisfy/core/api";
+import { RESOURCE_KINDS, RESOURCE_SECTION } from "@satisfy/core/domain";
+import { QueryScreen } from "@/components/screen";
+import { useToast } from "@/components/toast";
+import { Chip } from "@/components/ui/chip";
+import { Icon } from "@/components/ui/icon";
+import { Section } from "@/components/ui/section";
+import { EmptyState } from "@/components/ui/states";
+import { Text } from "@/components/ui/text";
+import { useResources } from "@/lib/queries";
+import { radius, useTheme } from "@/theme";
+
+/** Satisfy's policies, guides and videos on using the app, and more from
+ *  Satisfy. Nothing here is signed or ticked. */
+export function ResourcesScreen() {
+  const query = useResources();
+  return (
+    <QueryScreen query={query}>
+      {({ resources }) => {
+        const sections = RESOURCE_KINDS.map((kind) => ({ kind, items: resources.filter((r) => r.kind === kind) })).filter((s) => s.items.length > 0);
+        return (
+          <>
+            <View style={{ gap: 8 }}>
+              <Text variant="eyebrow" tone="tealText">
+                Policies, guides and more
+              </Text>
+              <Text variant="body" tone="inkSoft">
+                Satisfy&apos;s policies, guides and videos on using the volunteer app, and more from Satisfy. Have a look whenever you like: there is nothing to sign or tick.
+              </Text>
+            </View>
+            {sections.length === 0 ? (
+              <EmptyState icon="book" title="Nothing here yet" text="The coordinator adds policies, guides and videos here. We will let you know when something new arrives." />
+            ) : (
+              sections.map(({ kind, items }) => (
+                <Section key={kind} title={RESOURCE_SECTION[kind].title}>
+                  <Text variant="small" tone="mutedText" style={{ marginTop: -4 }}>
+                    {RESOURCE_SECTION[kind].hint}
+                  </Text>
+                  {items.map((r) => (
+                    <ResourceRow key={r.id} resource={r} />
+                  ))}
+                </Section>
+              ))
+            )}
+          </>
+        );
+      }}
+    </QueryScreen>
+  );
+}
+
+/** A page elsewhere with nothing written here opens straight away, as on
+ *  the website; everything else opens its own screen. */
+const opensDirectly = (r: ResourceItem) => r.linkKind === "PAGE" && r.paragraphs.length === 0 && r.viewUrl !== null;
+
+function ResourceRow({ resource: r }: { resource: ResourceItem }) {
+  const t = useTheme();
+  const toast = useToast();
+  const direct = opensDirectly(r);
+  const open = async () => {
+    if (!direct) {
+      router.push({ pathname: "/resources/[id]", params: { id: r.id } });
+      return;
+    }
+    try {
+      await WebBrowser.openBrowserAsync(r.viewUrl!);
+    } catch {
+      toast.show("That page would not open. Check your connection and try again.", "error");
+    }
+  };
+  return (
+    <Pressable
+      onPress={open}
+      accessibilityRole={direct ? "link" : "button"}
+      accessibilityLabel={`${r.title}${r.isNew ? ", new" : ""}, ${r.summary}`}
+      accessibilityHint={direct ? "Opens in the browser" : undefined}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 64,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: radius.card,
+        borderCurve: "continuous",
+        borderWidth: 1,
+        borderColor: pressed ? t.tealText : t.border,
+        backgroundColor: t.card,
+      })}
+    >
+      <Icon name={r.linkKind === "VIDEO" ? "play" : r.linkKind === "PAGE" ? "external" : "document"} size={20} color={t.tealText} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="bodySemibold">{r.title}</Text>
+        <Text variant="small" tone="mutedText">
+          {r.summary}
+        </Text>
+      </View>
+      {r.isNew && <Chip tone="good" label="New" small />}
+      {!direct && <Icon name="chevronRight" size={16} color={t.mutedText} />}
+    </Pressable>
+  );
+}

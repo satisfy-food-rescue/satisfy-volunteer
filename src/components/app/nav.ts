@@ -1,5 +1,5 @@
-import { CalendarCheck, CalendarDays, ClipboardCheck, FileText, GraduationCap, HandHelping, Home, KeyRound, Sprout, UserRound, type LucideIcon } from "lucide-react";
-import { DOCUMENTS_TITLE } from "@/lib/domain";
+import { BookOpen, CalendarCheck, CalendarDays, ClipboardCheck, FileSignature, GraduationCap, HandHelping, Home, KeyRound, Sprout, UserRound, type LucideIcon } from "lucide-react";
+import { AGREEMENTS_TITLE, RESOURCES_TITLE } from "@/lib/domain";
 
 // Where a volunteer can go, written once for the phone's tab bar and the
 // sidebar on wider screens. On a phone the pages about the volunteer sit
@@ -28,13 +28,14 @@ export const PRIMARY_NAV: NavItem[] = [
 ];
 
 /** The phone's last tab, which leads to the pages in YOU_NAV. */
-export const ME_TAB: NavItem = { href: "/app/profile", label: "Me", icon: UserRound, badgeNoun: ["thing to do", "things to do"], also: ["/app/slot", "/app/harvest", "/app/security", "/app/induction", "/app/policies"] };
+export const ME_TAB: NavItem = { href: "/app/profile", label: "Me", icon: UserRound, badgeNoun: ["thing to do", "things to do"], also: ["/app/slot", "/app/harvest", "/app/security", "/app/induction", "/app/agreements", "/app/resources"] };
 
 export const YOU_NAV: NavItem[] = [
   { href: "/app/slot", label: "Regular slot and away", icon: CalendarCheck },
   HARVEST,
   { href: "/app/induction", label: "Induction", icon: ClipboardCheck, badgeNoun: ["induction step to do", "induction steps to do"] },
-  { href: "/app/policies", label: DOCUMENTS_TITLE, icon: FileText, badgeNoun: ["policy to read", "policies to read"] },
+  { href: "/app/agreements", label: AGREEMENTS_TITLE, icon: FileSignature },
+  { href: "/app/resources", label: RESOURCES_TITLE, icon: BookOpen },
   { href: "/app/profile", label: "My profile", icon: UserRound },
   { href: "/app/security", label: "Sign-in and security", icon: KeyRound },
 ];

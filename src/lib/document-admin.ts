@@ -1,34 +1,36 @@
 import "server-only";
-// Coordinators add and edit the policies and agreements volunteers see. The
+// Coordinators add and edit the agreements and resources volunteers see. The
 // documents themselves stay in Google Drive, owned by the board; here they
-// are linked, described and versioned. Editing changes nothing for
-// volunteers: publishing a new version asks them to read it (a policy) or
-// sign it again before their next booking (an agreement), and can tell them
-// by email and push. The server actions in src/app/admin/document-actions.ts
-// check requireAdmin().
+// are linked and described, and agreements are versioned. Editing an
+// agreement changes nothing for volunteers: publishing a new version asks
+// them to sign or read it again before their next booking, and can tell them
+// by email and push. Resources (policies, guides and videos, the annual
+// report) are never ticked: adding one can tell everyone it is for, and
+// edits show straight away. The server actions in
+// src/app/admin/document-actions.ts check requireAdmin().
 import { z } from "zod";
 import type { Document } from "@/generated/prisma/client";
 import { db } from "./db";
-import { VOLUNTEER_ROLES, sortRoles } from "./domain";
+import { RESOURCE_KINDS, VOLUNTEER_ROLES, isResourceKind, sortRoles } from "./domain";
 import { ACTIVE_POOL } from "./pool";
 import { documentIsFor } from "./documents";
-import { queueEmailAndPush } from "./emails";
-import { documentUpdated, documentUpdatedPush } from "./email-templates";
+import { queueEmailAndPush, queuePushOrEmail } from "./emails";
+import { documentUpdated, documentUpdatedPush, resourceAdded, resourceAddedPush } from "./email-templates";
 import type { ActionResult } from "./volunteer-actions";
 
 export const documentSchema = z.object({
   /** Null adds a new document. */
   id: z.string().min(1).nullable(),
-  kind: z.enum(["AGREEMENT", "POLICY"]),
-  /** Agreements: signed, or read and understood. Policies are always read. */
+  kind: z.enum(["AGREEMENT", ...RESOURCE_KINDS]),
+  /** Agreements: signed, or read and understood. Ignored for resources. */
   acceptance: z.enum(["SIGN", "READ"]).default("SIGN"),
   title: z.string().trim().min(2, "Add a title.").max(100),
   summary: z.string().trim().min(2, "Add a one-line summary.").max(300),
   url: z.union([z.literal(""), z.url({ protocol: /^https$/, error: "The link must start with https://" }).max(500)]),
   body: z.string().trim().max(10000),
-  /** Agreements: who signs. Policies: who it is for; none is everyone. */
+  /** Agreements: who signs. Resources: who it is for; none is everyone. */
   roles: z.array(z.enum(VOLUNTEER_ROLES)),
-  /** New documents only: email and push everyone it is for. */
+  /** New documents only: tell everyone it is for. */
   notify: z.boolean(),
 });
 export type DocumentInput = z.input<typeof documentSchema>;
@@ -41,17 +43,24 @@ async function audience(doc: Pick<Document, "roles">) {
   return pool.filter((v) => documentIsFor(doc, v.roles));
 }
 
-/** Emails and pushes everyone the current version is for, once each. */
+/** Tells everyone a document is for, once each: an agreement's current
+ *  version by email and push, a new resource by push to their phones or,
+ *  without the app, by email. */
 async function notify(doc: Document): Promise<number> {
   const people = await audience(doc);
-  const prefix = `document:${doc.id}:${doc.version}:`;
+  const prefix = isResourceKind(doc.kind) ? `resource:${doc.id}:` : `document:${doc.id}:${doc.version}:`;
   const sent = new Set((await db.email.findMany({ where: { ref: { startsWith: prefix } }, select: { ref: true } })).map((e) => e.ref));
   let count = 0;
   for (const v of people) {
     const ref = `${prefix}${v.id}`;
     if (sent.has(ref)) continue;
-    const p = { firstName: v.firstName, title: doc.title, note: doc.versionNote, as: doc.kind === "POLICY" ? ("policy" as const) : doc.acceptance === "READ" ? ("read" as const) : ("sign" as const), documentId: doc.id };
-    await queueEmailAndPush(v, documentUpdated(p), documentUpdatedPush(p), ref);
+    if (isResourceKind(doc.kind)) {
+      const p = { firstName: v.firstName, title: doc.title, summary: doc.summary, documentId: doc.id };
+      await queuePushOrEmail(v, resourceAdded(p), resourceAddedPush(p), ref);
+    } else {
+      const p = { firstName: v.firstName, title: doc.title, note: doc.versionNote, as: doc.acceptance === "READ" ? ("read" as const) : ("sign" as const) };
+      await queueEmailAndPush(v, documentUpdated(p), documentUpdatedPush(p), ref);
+    }
     count++;
   }
   return count;
@@ -61,15 +70,16 @@ export async function saveDocument(input: DocumentInput): Promise<ActionResult> 
   const parsed = documentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the form." };
   const d = parsed.data;
-  if (d.kind === "AGREEMENT" && d.roles.length === 0) return { ok: false, error: `Pick the roles that ${d.acceptance === "READ" ? "read" : "sign"} it.` };
-  if (!d.url && !d.body) return { ok: false, error: "Add the Google Drive link, or the words volunteers read." };
-  const data = { kind: d.kind, acceptance: d.acceptance, title: d.title, summary: d.summary, url: d.url || null, body: d.body || null, roles: sortRoles(d.roles) };
+  const agreement = d.kind === "AGREEMENT";
+  if (agreement && d.roles.length === 0) return { ok: false, error: `Pick the roles that ${d.acceptance === "READ" ? "read" : "sign"} it.` };
+  if (!d.url && !d.body) return { ok: false, error: agreement ? "Add the Google Drive link, or the words volunteers read." : "Add the link, or the words volunteers read." };
+  const data = { kind: d.kind, acceptance: agreement ? d.acceptance : "SIGN", title: d.title, summary: d.summary, url: d.url || null, body: d.body || null, roles: sortRoles(d.roles) } as const;
   if (d.id) {
     const before = await db.document.findUnique({ where: { id: d.id } });
     if (!before) return { ok: false, error: "That document no longer exists.", notFound: true };
-    if (before.kind !== d.kind) return { ok: false, error: "A policy cannot become an agreement. Add a new one instead." };
+    if ((before.kind === "AGREEMENT") !== agreement) return { ok: false, error: agreement ? "A resource cannot become an agreement. Add a new one instead." : "An agreement cannot become a resource. Add a new one instead." };
     await db.document.update({ where: { id: d.id }, data });
-    return { ok: true, message: "Saved. Publish a new version when volunteers need to read it again." };
+    return { ok: true, message: agreement ? "Saved. Publish a new version when volunteers need to read it again." : "Saved. Volunteers see the change straight away." };
   }
   const last = await db.document.findFirst({ where: { kind: d.kind }, orderBy: { order: "desc" }, select: { order: true } });
   const doc = await db.document.create({ data: { ...data, order: (last?.order ?? 0) + 1 } });
@@ -78,10 +88,9 @@ export async function saveDocument(input: DocumentInput): Promise<ActionResult> 
   const who = plural(reach, "volunteer", "volunteers");
   return {
     ok: true,
-    message:
-      d.kind === "AGREEMENT"
-        ? `Added. ${who} need to ${d.acceptance === "READ" ? "read" : "sign"} it before their next booking${told ? ", and have been emailed" : ""}.`
-        : `Added. ${who} can read it${told ? " and have been emailed" : ""}.`,
+    message: agreement
+      ? `Added. ${who} need to ${d.acceptance === "READ" ? "read" : "sign"} it before their next booking${told ? ", and have been emailed" : ""}.`
+      : `Added. ${who} can see it under Resources${told ? ` and ${told === 1 ? "has" : "have"} been told` : ""}.`,
   };
 }
 
@@ -92,25 +101,25 @@ export const publishSchema = z.object({
   notify: z.boolean(),
 });
 
-/** A new version: everyone it is for reads it again (a policy) or signs it
- *  again before their next booking (an agreement). */
+/** A new version of an agreement: everyone it is for signs or reads it
+ *  again before their next booking. Resources have no versions. */
 export async function publishVersion(input: z.infer<typeof publishSchema>): Promise<ActionResult> {
   const parsed = publishSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Keep the note under 500 characters." };
   const { id, note, notify: tell } = parsed.data;
   const before = await db.document.findUnique({ where: { id } });
   if (!before || before.archived) return { ok: false, error: "That document is no longer in use.", notFound: true };
+  if (before.kind !== "AGREEMENT") return { ok: false, error: "Only agreements have versions. Edit a resource and volunteers see the change straight away." };
   const doc = await db.document.update({ where: { id }, data: { version: { increment: 1 }, versionNote: note || null, versionAt: new Date() } });
   const told = tell ? await notify(doc) : 0;
-  const agreement = doc.kind === "AGREEMENT";
   return {
     ok: true,
-    message: `Version ${doc.version} published. ${agreement ? `Volunteers ${doc.acceptance === "READ" ? "read" : "sign"} it again before their next booking` : "Volunteers are asked to read it again"}${told ? `; ${plural(told, "volunteer has", "volunteers have")} been emailed` : ""}.`,
+    message: `Version ${doc.version} published. Volunteers ${doc.acceptance === "READ" ? "read" : "sign"} it again before their next booking${told ? `; ${plural(told, "volunteer has", "volunteers have")} been emailed` : ""}.`,
   };
 }
 
-/** Archived documents disappear for volunteers and stop being required. The
- *  record of who signed or read them is kept. */
+/** Archived documents disappear for volunteers and agreements stop being
+ *  required. The record of who signed or read them is kept. */
 export async function setDocumentArchived(id: string, archived: boolean): Promise<ActionResult> {
   const { count } = await db.document.updateMany({ where: { id }, data: { archived } });
   if (count === 0) return { ok: false, error: "That document no longer exists.", notFound: true };

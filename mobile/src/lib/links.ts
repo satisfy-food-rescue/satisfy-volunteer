@@ -36,8 +36,12 @@ export function routeForWebPath(url: string | undefined | null): Href {
       return "/harvest";
     case "induction":
       return "/induction";
+    case "agreements":
+      return id ? { pathname: "/agreements/[id]", params: { id } } : "/agreements";
+    case "resources":
+    // Policies became resources; older emails still link there.
     case "policies":
-      return id ? { pathname: "/policies/[id]", params: { id } } : "/policies";
+      return id ? { pathname: "/resources/[id]", params: { id } } : "/resources";
     case "profile":
       return TAB.me;
     default:

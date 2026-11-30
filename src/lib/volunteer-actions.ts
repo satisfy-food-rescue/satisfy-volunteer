@@ -205,7 +205,9 @@ export async function signAgreements(me: Volunteer, input: z.infer<typeof signAg
 
 export const acknowledgeSchema = z.object({ version: z.number().int().min(1) });
 
-/** "I have read this version" on a policy. */
+/** "I have read this version" on a policy. Only app builds up to 1.0.3 send
+ *  it (POST /api/mobile/policies/:id/acknowledge): policies are no longer
+ *  ticked, and the record does not show anywhere. */
 export async function acknowledgeDocument(me: Volunteer, documentId: string, version: number): Promise<ActionResult> {
   const doc = await db.document.findUnique({ where: { id: documentId } });
   if (!doc || doc.archived || doc.kind !== "POLICY" || (doc.roles.length > 0 && !doc.roles.some((r) => me.roles.includes(r)))) {

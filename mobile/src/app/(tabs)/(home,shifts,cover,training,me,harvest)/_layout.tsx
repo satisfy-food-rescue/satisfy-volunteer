@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 
-import { DOCUMENTS_TITLE } from "@satisfy/core/domain";
+import { AGREEMENTS_TITLE, RESOURCES_TITLE } from "@satisfy/core/domain";
 
 import { font, useTheme } from "@/theme";
 
@@ -64,8 +64,10 @@ export default function TabStackLayout({ segment }: { segment: string }) {
       {/* The Harvest tab's root is this same screen, declared above. */}
       {tab !== "harvest" && <Stack.Screen name="harvest" options={{ title: "Harvest" }} />}
       <Stack.Screen name="induction" options={{ title: "Your induction" }} />
-      <Stack.Screen name="policies/index" options={{ title: DOCUMENTS_TITLE }} />
-      <Stack.Screen name="policies/[id]" options={{ title: "" }} />
+      <Stack.Screen name="agreements/index" options={{ title: AGREEMENTS_TITLE }} />
+      <Stack.Screen name="agreements/[id]" options={{ title: "" }} />
+      <Stack.Screen name="resources/index" options={{ title: RESOURCES_TITLE }} />
+      <Stack.Screen name="resources/[id]" options={{ title: "" }} />
     </Stack>
   );
 }

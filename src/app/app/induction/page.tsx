@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Camera, CheckCircle2, ChevronRight, ExternalLink, FileSignature, GraduationCap, HeartHandshake, Mail, UserCheck } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { formatDate, todayISO } from "@/lib/dates";
-import { DOCUMENTS_TITLE, MOJ_CHECK_URL, MOJ_RENEWAL_DAYS, consentAnswered } from "@/lib/domain";
+import { AGREEMENTS_TITLE, MOJ_CHECK_URL, MOJ_RENEWAL_DAYS, consentAnswered } from "@/lib/domain";
 import { ORG } from "@/lib/brand";
 import { inductionFor } from "@/lib/induction-data";
 import { inductionToDo, type AgreementState, type Moj } from "@/lib/induction";
@@ -61,7 +61,7 @@ export default async function InductionPage() {
           <Step n={++step} done={toSign.length === 0} icon={FileSignature} title={docsTitle} chip={toSign.length === 0 ? <Chip tone="good" size="sm" icon={CheckCircle2}>{doneLabel}</Chip> : <Chip tone="info" size="sm">{toDoLabel}</Chip>}>
             <p className="text-ink-soft">
               {toSign.length === 0
-                ? `Thank you. You can read ${agreements.length === 1 ? "it" : "them"} again at any time under ${DOCUMENTS_TITLE}.`
+                ? `Thank you. You can read ${agreements.length === 1 ? "it" : "them"} again at any time under ${AGREEMENTS_TITLE}.`
                 : agreements.length === 1
                   ? "Please read it before you come onto the premises, even for training."
                   : allRead

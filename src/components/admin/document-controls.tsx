@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Archive, ArchiveRestore, Check, FilePlus2, Loader2, Pencil, Send, X } from "lucide-react";
-import { documentEmbedUrl } from "@satisfy/core/documents";
+import { linkKind } from "@satisfy/core/documents";
 import { publishDocumentVersion, saveDocument, setDocumentArchived } from "@/app/admin/document-actions";
 import type { DocumentInput } from "@/lib/document-admin";
 import { useAction } from "@/components/admin/volunteer-admin-controls";
@@ -13,16 +13,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ROLE_SHORT, VOLUNTEER_ROLES, type DocumentAcceptance, type DocumentKind } from "@/lib/domain";
+import { RESOURCE_KINDS, RESOURCE_SECTION, ROLE_SHORT, VOLUNTEER_ROLES, type DocumentAcceptance, type DocumentKind } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 const Spinner = () => <Loader2 className="size-4 animate-spin" aria-hidden />;
 
-/** How volunteers accept a document: a policy is read at any time; an
- *  agreement is signed, or read and understood, during induction. */
-export type DocumentAccept = "policy" | "sign" | "read";
+/** How volunteers accept a document: an agreement is signed, or read and
+ *  understood, during induction; a resource is never ticked. */
+export type DocumentAccept = "resource" | "sign" | "read";
 
 export type DocumentForm = Omit<DocumentInput, "notify" | "acceptance"> & { acceptance: DocumentAcceptance };
+
+const RESOURCE_PLACEHOLDER: Record<DocumentKind, string> = {
+  AGREEMENT: "",
+  POLICY: "For example, Health and Safety Policy",
+  GUIDE: "For example, How to book and swap shifts (video)",
+  OTHER: "For example, Annual Report 2025",
+};
 
 const blank = (kind: DocumentKind): DocumentForm => ({ id: null, kind, acceptance: "SIGN", title: "", summary: "", url: "", body: "", roles: kind === "AGREEMENT" ? [...VOLUNTEER_ROLES] : [] });
 
@@ -31,17 +38,35 @@ const ACCEPTANCE_OPTIONS: { value: DocumentAcceptance; label: string; hint: stri
   { value: "READ", label: "Read and understood", hint: "\u201cI have read and understood it\u201d, not signed, like the job description." },
 ];
 
-/** Adds a policy or agreement, or edits one. Editing changes nothing for
- *  volunteers until a new version is published. */
+/** What a resource's link does once volunteers open it. */
+function linkHint(url: string, agreement: boolean): { text: string; warn: boolean } {
+  const drive = "In Drive, share it as Anyone with the link: Viewer.";
+  if (!url) {
+    return agreement
+      ? { text: `Volunteers see the document inside the app, always the latest from Drive. ${drive}`, warn: false }
+      : { text: `A Google Drive file or Google Doc, or a YouTube, Vimeo or Loom video, shows inside the app. Any other https page, such as one on Satisfy's website, opens in a new tab. ${drive}`, warn: false };
+  }
+  const kind = linkKind(url);
+  if (kind === "DOCUMENT") return { text: `Shown inside the app, always the latest from Drive. ${drive}`, warn: false };
+  if (agreement) return { text: "This link opens in a new tab rather than inside the app. A Google Drive file or Google Doc can be shown inside the app.", warn: true };
+  if (kind === "VIDEO") return { text: "The video plays inside the app. Unlisted videos work too.", warn: false };
+  return { text: "This page opens in a new tab.", warn: false };
+}
+
+/** Adds an agreement or a resource, or edits one. Editing an agreement
+ *  changes nothing for volunteers until a new version is published; a
+ *  resource changes straight away. */
 export function DocumentEditor({ document, kind }: { document?: DocumentForm; kind: DocumentKind }) {
   const initial = document ?? blank(kind);
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(initial);
-  const [notify, setNotify] = useState(false);
-  const [pending, run] = useAction();
   const agreement = v.kind === "AGREEMENT";
+  // Telling everyone about a new resource is the usual thing; an agreement
+  // blocks bookings, so that is a deliberate choice.
+  const [notify, setNotify] = useState(!agreement);
+  const [pending, run] = useAction();
   const key = v.id ?? `new-${kind}`;
-  const embeddable = v.url ? documentEmbedUrl(v.url) !== null : false;
+  const hint = linkHint(v.url, agreement);
 
   if (!open) {
     return document ? (
@@ -49,8 +74,8 @@ export function DocumentEditor({ document, kind }: { document?: DocumentForm; ki
         <Pencil className="size-4" aria-hidden /> Edit
       </Button>
     ) : (
-      <Button size="lg" variant={kind === "AGREEMENT" ? "default" : "outline"} onClick={() => { setV(initial); setNotify(false); setOpen(true); }}>
-        <FilePlus2 className="size-4" aria-hidden /> {kind === "AGREEMENT" ? "Add an agreement" : "Add a policy"}
+      <Button size="lg" variant={kind === "AGREEMENT" ? "default" : "outline"} onClick={() => { setV(initial); setNotify(kind !== "AGREEMENT"); setOpen(true); }}>
+        <FilePlus2 className="size-4" aria-hidden /> {kind === "AGREEMENT" ? "Add an agreement" : "Add a resource"}
       </Button>
     );
   }
@@ -63,27 +88,39 @@ export function DocumentEditor({ document, kind }: { document?: DocumentForm; ki
         run(() => saveDocument({ ...v, notify: !document && notify }), () => setOpen(false));
       }}
     >
-      {!document && <h3 className="text-xl text-ink @xl/admin:col-span-2">{agreement ? "New agreement" : "New policy"}</h3>}
+      {!document && <h3 className="text-xl text-ink @xl/admin:col-span-2">{agreement ? "New agreement" : "New resource"}</h3>}
+      {!agreement && (
+        <fieldset className="flex flex-col gap-2 @xl/admin:col-span-2">
+          <legend className="mb-2 text-sm font-medium">Section</legend>
+          <div className="grid gap-2 @xl/admin:grid-cols-3">
+            {RESOURCE_KINDS.map((k) => (
+              <label key={k} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3 has-focus-visible:outline-3 has-focus-visible:outline-ring", v.kind === k ? "border-teal" : "border-border")}>
+                <input type="radio" name={`d-kind-${key}`} className="mt-1 size-4 accent-teal" checked={v.kind === k} onChange={() => setV({ ...v, kind: k })} />
+                <span className="flex flex-col">
+                  <span className="text-sm font-semibold text-ink">{RESOURCE_SECTION[k].title}</span>
+                  <span className="text-xs text-muted-foreground">{RESOURCE_SECTION[k].hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
         <Label htmlFor={`d-title-${key}`}>Title</Label>
-        <Input id={`d-title-${key}`} required value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} className="h-11 bg-card text-base" placeholder={agreement ? "For example, Volunteer Agreement or Volunteer Job Description" : "For example, Health and Safety Policy"} />
+        <Input id={`d-title-${key}`} required value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} className="h-11 bg-card text-base" placeholder={agreement ? "For example, Volunteer Agreement or Volunteer Job Description" : RESOURCE_PLACEHOLDER[v.kind]} />
       </div>
       <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
         <Label htmlFor={`d-sum-${key}`}>Summary</Label>
         <Input id={`d-sum-${key}`} required value={v.summary} onChange={(e) => setV({ ...v, summary: e.target.value })} className="h-11 bg-card text-base" placeholder="One line shown in the list" />
       </div>
       <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
-        <Label htmlFor={`d-url-${key}`}>Google Drive link</Label>
-        <Input id={`d-url-${key}`} type="url" inputMode="url" value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} aria-describedby={`d-url-hint-${key}`} className="h-11 bg-card text-base" placeholder="https://drive.google.com/file/d/..." />
-        <p id={`d-url-hint-${key}`} className={cn("text-xs", v.url && !embeddable ? "text-status-warn" : "text-muted-foreground")}>
-          {v.url && !embeddable
-            ? "This link opens in a new tab rather than inside the app. A Google Drive file or Google Doc can be shown inside the app."
-            : "Volunteers see the document inside the app, always the latest from Drive. In Drive, share it as Anyone with the link: Viewer."}
-        </p>
+        <Label htmlFor={`d-url-${key}`}>{agreement ? "Google Drive link" : "Link"}</Label>
+        <Input id={`d-url-${key}`} type="url" inputMode="url" value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} aria-describedby={`d-url-hint-${key}`} className="h-11 bg-card text-base" placeholder={agreement || v.kind === "POLICY" ? "https://drive.google.com/file/d/..." : v.kind === "GUIDE" ? "https://www.youtube.com/watch?v=..." : "https://..."} />
+        <p id={`d-url-hint-${key}`} className={cn("text-xs", hint.warn ? "text-status-warn" : "text-muted-foreground")}>{hint.text}</p>
       </div>
       <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
         <Label htmlFor={`d-body-${key}`}>Words shown with it <span className="font-normal text-muted-foreground">(optional)</span></Label>
-        <Textarea id={`d-body-${key}`} rows={4} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} className="bg-card text-base leading-relaxed" placeholder={agreement ? "The key points, or the whole agreement if it is not in Drive." : "A short introduction, or the whole policy if it is not in Drive."} />
+        <Textarea id={`d-body-${key}`} rows={4} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} className="bg-card text-base leading-relaxed" placeholder={agreement ? "The key points, or the whole agreement if it is not in Drive." : "A short introduction, or all of it if there is no link."} />
       </div>
       {agreement && (
         <fieldset className="flex flex-col gap-2 @xl/admin:col-span-2">
@@ -115,28 +152,28 @@ export function DocumentEditor({ document, kind }: { document?: DocumentForm; ki
             );
           })}
         </div>
-        <p className="text-xs text-muted-foreground">{agreement ? `Volunteers with any of these roles ${v.acceptance === "READ" ? "read" : "sign"} it before training or booking.` : "Leave them all off for a policy everyone sees."}</p>
+        <p className="text-xs text-muted-foreground">{agreement ? `Volunteers with any of these roles ${v.acceptance === "READ" ? "read" : "sign"} it before training or booking.` : "Leave them all off for something everyone sees."}</p>
       </fieldset>
       {!document && (
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 @xl/admin:col-span-2">
           <Checkbox className="mt-0.5 size-5" checked={notify} onCheckedChange={setNotify} />
           <span className="flex flex-col">
-            <span className="text-sm font-semibold text-ink">Email and notify volunteers now</span>
-            <span className="text-xs text-muted-foreground">{agreement ? `Everyone it is for is asked to ${v.acceptance === "READ" ? "read" : "sign"} it. Until they do, they cannot book new shifts.` : "Everyone it is for is asked to read it and tick to confirm."}</span>
+            <span className="text-sm font-semibold text-ink">{agreement ? "Email and notify volunteers now" : "Let volunteers know"}</span>
+            <span className="text-xs text-muted-foreground">{agreement ? `Everyone it is for is asked to ${v.acceptance === "READ" ? "read" : "sign"} it. Until they do, they cannot book new shifts.` : "Everyone it is for gets a push on their phone, or an email if they do not have the app, saying it is in Resources."}</span>
           </span>
         </label>
       )}
       {!document && agreement && !notify && <p className="text-sm text-status-warn @xl/admin:col-span-2">Volunteers with these roles will need to {v.acceptance === "READ" ? "read" : "sign"} it before their next booking, even without an email.</p>}
       <div className="flex gap-2 @xl/admin:col-span-2">
-        <Button type="submit" size="sm" className="h-10 px-4" disabled={pending}>{pending ? <Spinner /> : <Check className="size-4" aria-hidden />} {document ? "Save" : agreement ? "Add agreement" : "Add policy"}</Button>
+        <Button type="submit" size="sm" className="h-10 px-4" disabled={pending}>{pending ? <Spinner /> : <Check className="size-4" aria-hidden />} {document ? "Save" : agreement ? "Add agreement" : "Add resource"}</Button>
         <Button type="button" variant="ghost" size="sm" className="h-10 px-4" onClick={() => { setV(initial); setOpen(false); }}><X className="size-4" aria-hidden /> Cancel</Button>
       </div>
     </form>
   );
 }
 
-/** A new version: volunteers read it again, or sign it again. */
-export function PublishVersionButton({ id, title, accept, nextVersion, audience }: { id: string; title: string; accept: DocumentAccept; nextVersion: number; audience: number }) {
+/** A new version of an agreement: volunteers sign or read it again. */
+export function PublishVersionButton({ id, title, accept, nextVersion, audience }: { id: string; title: string; accept: "sign" | "read"; nextVersion: number; audience: number }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [notify, setNotify] = useState(true);
@@ -151,15 +188,13 @@ export function PublishVersionButton({ id, title, accept, nextVersion, audience 
           <DialogHeader>
             <DialogTitle className="text-xl text-ink">Publish version {nextVersion} of the {title}?</DialogTitle>
             <DialogDescription>
-              {accept === "policy"
-                ? `Do this once the new wording is final in Drive. All ${audience} volunteers it is for are asked to read it and tick to confirm.`
-                : `Do this once the new wording is final in Drive. All ${audience} volunteers it is for ${accept === "read" ? "read" : "sign"} it again before their next booking.`}
+              {`Do this once the new wording is final in Drive. All ${audience} volunteers it is for ${accept === "read" ? "read" : "sign"} it again before their next booking.`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`pub-note-${id}`}>What changed <span className="font-normal text-muted-foreground">(shown to volunteers)</span></Label>
-              <Textarea id={`pub-note-${id}`} rows={3} value={note} onChange={(e) => setNote(e.target.value)} className="text-base" placeholder="For example, The loading bay section now covers the new ramp." />
+              <Textarea id={`pub-note-${id}`} rows={3} value={note} onChange={(e) => setNote(e.target.value)} className="text-base" placeholder="For example, Now covers photos taken at harvests." />
             </div>
             <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
               <Checkbox className="mt-0.5 size-5" checked={notify} onCheckedChange={setNotify} />
@@ -194,7 +229,7 @@ export function ArchiveDocumentButton({ id, title, archived, accept }: { id: str
       action={() => setDocumentArchived(id, true)}
       confirm={{
         title: `Archive the ${title}?`,
-        description: accept === "sign" ? "Volunteers stop seeing it and no longer need to sign it. The record of who signed it is kept." : accept === "read" ? "Volunteers stop seeing it and no longer need to read it. The record of who read it is kept." : "Volunteers stop seeing it. The record of who read it is kept.",
+        description: accept === "sign" ? "Volunteers stop seeing it and no longer need to sign it. The record of who signed it is kept." : accept === "read" ? "Volunteers stop seeing it and no longer need to read it. The record of who read it is kept." : "Volunteers stop seeing it under Resources.",
         confirmLabel: "Archive",
         cancelLabel: "Keep it",
       }}

@@ -5,7 +5,9 @@ import { addDays, addMonths, isoToDate, todayISO } from "@/lib/dates";
 import { recordMojCheck, saveMojRoles } from "@/lib/induction-admin";
 import { publishVersion, saveDocument } from "@/lib/document-admin";
 import { inductionFor } from "@/lib/induction-data";
-import { acknowledgeDocument, bookShift, completeOnlineModule, signAgreements } from "@/lib/volunteer-actions";
+import { resourcesFor } from "@/lib/documents";
+import * as expoPush from "@/lib/expo-push";
+import { bookShift, completeOnlineModule, signAgreements } from "@/lib/volunteer-actions";
 import { runMojReminders } from "@/lib/reminders";
 import { queueEmail } from "@/lib/emails";
 import * as T from "@/lib/email-templates";
@@ -78,37 +80,58 @@ describe("induction", () => {
   });
 });
 
-describe("policies", () => {
+describe("agreements and resources", () => {
   beforeEach(async () => {
     await resetDb();
     vi.spyOn(mailer, "sendEmail").mockResolvedValue("re");
+    vi.spyOn(expoPush, "sendExpoPush").mockResolvedValue({ delivered: [], ticketIds: [], unregistered: [] });
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("asks everyone it is for to read a new version, once each", async () => {
+  it("tells everyone a new resource is for, once each: a push with the app, else an email", async () => {
     const margaret = await makeVolunteer({ firstName: "Margaret" });
     const emma = await makeVolunteer({ firstName: "Emma", roles: ["HARVEST"] });
     const coordinator = await makeVolunteer({ firstName: "Phillipa", role: "ADMIN" });
-    expect(await saveDocument({ id: null, kind: "POLICY", title: "Health and Safety Policy", summary: "Keeping safe", url: "https://drive.google.com/file/d/abc/view", body: "", roles: [], notify: false })).toMatchObject({ ok: true, message: "Added. 2 volunteers can read it." });
+    await db.pushToken.create({ data: { token: "ExponentPushToken[margaret]", volunteerId: margaret.id, platform: "ios" } });
+    expect(await saveDocument({ id: null, kind: "GUIDE", title: "How to book shifts", summary: "A two-minute walk-through", url: "https://youtu.be/abc123", body: "", roles: [], notify: true })).toMatchObject({ ok: true, message: "Added. 2 volunteers can see it under Resources and have been told." });
     const doc = await db.document.findFirstOrThrow();
 
-    expect(await acknowledgeDocument(margaret, doc.id, 1)).toMatchObject({ ok: true });
-    expect(await publishVersion({ id: doc.id, note: "New ramp", notify: true })).toMatchObject({ ok: true, message: "Version 2 published. Volunteers are asked to read it again; 2 volunteers have been emailed." });
-    const sent = await db.email.findMany({ where: { kind: "DOCUMENT_UPDATED" } });
-    // One email each: neither has the app on a phone, so there is no push.
-    expect(sent.map((e) => [e.volunteerId, e.channel]).sort()).toEqual([[emma.id, "EMAIL"], [margaret.id, "EMAIL"]].sort());
+    const sent = await db.email.findMany({ where: { kind: "RESOURCE_ADDED" } });
+    expect(sent.map((e) => [e.volunteerId, e.channel]).sort()).toEqual([[emma.id, "EMAIL"], [margaret.id, "PUSH"]].sort());
     expect(sent.some((e) => e.volunteerId === coordinator.id)).toBe(false);
-    expect(sent.find((e) => e.channel === "EMAIL")).toMatchObject({ subject: "Please read: Health and Safety Policy", body: expect.stringContaining("New ramp."), ctaHref: `/app/policies/${doc.id}` });
+    expect(sent.find((e) => e.channel === "EMAIL")).toMatchObject({ subject: "New in Resources: How to book shifts", body: expect.stringContaining("A two-minute walk-through."), ctaHref: `/app/resources/${doc.id}` });
 
-    // Reading the old version no longer counts, and the stale version is refused.
-    expect(await acknowledgeDocument(margaret, doc.id, 1)).toMatchObject({ ok: false, error: expect.stringContaining("has just been updated") });
-    expect(await acknowledgeDocument(margaret, doc.id, 2)).toMatchObject({ ok: true });
-    expect(await db.documentAcknowledgement.count({ where: { volunteerId: margaret.id } })).toBe(2);
+    // Only for the roles it names, and nothing to tick or publish again.
+    expect(await saveDocument({ id: null, kind: "POLICY", title: "Harvest safety", summary: "Ladders and sun", url: "https://drive.google.com/file/d/abc/view", body: "", roles: ["HARVEST"], notify: true })).toMatchObject({ ok: true, message: "Added. 1 volunteer can see it under Resources and has been told." });
+    expect(await publishVersion({ id: doc.id, note: "New", notify: true })).toMatchObject({ ok: false, error: expect.stringContaining("Only agreements have versions") });
+    expect((await resourcesFor(margaret)).map((r) => [r.document.title, r.isNew])).toEqual([["How to book shifts", true]]);
+    expect((await resourcesFor(emma)).map((r) => r.document.title)).toEqual(["Harvest safety", "How to book shifts"]);
+  });
+
+  it("asks everyone an agreement is for to sign a new version, once each", async () => {
+    const margaret = await makeVolunteer({ firstName: "Margaret" });
+    await makeVolunteer({ firstName: "Emma", roles: ["HARVEST"] });
+    expect(await saveDocument({ id: null, kind: "AGREEMENT", title: "Confidentiality Agreement", summary: "Keeping things private", url: "", body: "Words", roles: ["WAREHOUSE"], notify: false })).toMatchObject({ ok: true });
+    const doc = await db.document.findFirstOrThrow();
+    expect(await publishVersion({ id: doc.id, note: "Now covers photos", notify: true })).toMatchObject({ ok: true, message: "Version 2 published. Volunteers sign it again before their next booking; 1 volunteer has been emailed." });
+    expect(await publishVersion({ id: doc.id, note: "", notify: false })).toMatchObject({ ok: true });
+    const sent = await db.email.findMany({ where: { kind: "DOCUMENT_UPDATED" } });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ volunteerId: margaret.id, subject: "Please sign: Confidentiality Agreement", body: expect.stringContaining("Now covers photos."), ctaHref: "/app/induction" });
+  });
+
+  it("keeps agreements and resources apart", async () => {
+    expect(await saveDocument({ id: null, kind: "OTHER", title: "Annual report", summary: "Our year", url: "https://www.satisfyfoodrescue.org.nz/annual-report", body: "", roles: [], notify: false })).toMatchObject({ ok: true, message: "Added. 0 volunteers can see it under Resources." });
+    const report = await db.document.findFirstOrThrow();
+    expect(await saveDocument({ id: report.id, kind: "AGREEMENT", title: "Annual report", summary: "Our year", url: report.url!, body: "", roles: ["WAREHOUSE"], notify: false })).toMatchObject({ ok: false, error: "A resource cannot become an agreement. Add a new one instead." });
+    // Moving between sections of Resources is fine.
+    expect(await saveDocument({ id: report.id, kind: "GUIDE", title: "Annual report", summary: "Our year", url: report.url!, body: "", roles: [], notify: false })).toMatchObject({ ok: true });
+    expect(await db.email.count()).toBe(0);
   });
 
   it("refuses an agreement nobody signs, or one with nothing to read", async () => {
     expect(await saveDocument({ id: null, kind: "AGREEMENT", title: "Volunteer Agreement", summary: "Signed by everyone", url: "", body: "Words", roles: [], notify: false })).toMatchObject({ ok: false, error: "Pick the roles that sign it." });
-    expect(await saveDocument({ id: null, kind: "POLICY", title: "Policy", summary: "Read me", url: "", body: "", roles: [], notify: false })).toMatchObject({ ok: false });
+    expect(await saveDocument({ id: null, kind: "POLICY", title: "Policy", summary: "Read me", url: "", body: "", roles: [], notify: false })).toMatchObject({ ok: false, error: "Add the link, or the words volunteers read." });
     expect(await saveDocument({ id: null, kind: "POLICY", title: "Policy", summary: "Read me", url: "http://example.org", body: "", roles: [], notify: false })).toMatchObject({ ok: false, error: "The link must start with https://" });
   });
 });
