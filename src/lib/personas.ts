@@ -12,7 +12,7 @@ export type Persona = {
   email: string;
   label: string;
   blurb: string;
-  surface: "Admin (desktop)" | "Volunteer app";
+  surface: "Website and app" | "Volunteer app";
 };
 
 export const PERSONAS: readonly Persona[] = [
@@ -20,8 +20,8 @@ export const PERSONAS: readonly Persona[] = [
     key: "phillipa",
     email: "phillipa@satisfyfoodrescue.org.nz",
     label: "Coordinator",
-    blurb: "Admin view: roster, gaps, training compliance, applications and the Outbox.",
-    surface: "Admin (desktop)",
+    blurb: "Admin view: roster, gaps, training compliance, applications and the Outbox. The day-to-day work is in the app too.",
+    surface: "Website and app",
   },
   {
     key: "margaret",

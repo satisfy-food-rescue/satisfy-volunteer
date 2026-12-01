@@ -156,7 +156,7 @@ const VOLUNTEERS: VolSpec[] = [
   // In training: a harvest volunteer who started training for a regular role
   // last week, and a newcomer half way through the stages (T3 marked not
   // applicable, as she did it at another food rescue).
-  { first: "Aroha", last: "Ngata", born: 1990, roles: ["TRAINING", "HARVEST"], joinedYearsAgo: 1, training: { sinceDays: 8, stagesDone: 0 }, availability: "Weekday mornings now the kids are at school." },
+  { first: "Kiri", last: "Tawhiri", born: 1990, roles: ["TRAINING", "HARVEST"], joinedYearsAgo: 1, training: { sinceDays: 8, stagesDone: 0 }, availability: "Weekday mornings now the kids are at school." },
   { first: "Grace", last: "Liu", born: 1997, roles: ["TRAINING"], joinedDaysAgo: 40, training: { sinceDays: 40, stagesDone: 2 }, availability: "Monday and Wednesday mornings." },
   // Brand-new volunteer, signed up on the website and approved two days ago, no training yet
   { key: "jess", first: "Jess", last: "Moorhouse", born: 2001, roles: ["TRAINING"], joinedYearsAgo: 0, availability: "Tuesday and Thursday mornings during uni term." },

@@ -30,3 +30,15 @@ describe("the demo seed's database check", () => {
     await expect(assertDemoDatabase()).rejects.toThrow(/Refusing to replace this database/);
   });
 });
+
+describe("the demo data", () => {
+  beforeEach(resetDb);
+
+  // DEMO.md walks through approving them, which an active account refuses.
+  it("has applications from people who have no account yet", async () => {
+    await seedDemo();
+    const pending = await db.application.findMany({ where: { status: "PENDING" }, select: { email: true } });
+    expect(pending.length).toBeGreaterThan(0);
+    expect(await db.volunteer.findMany({ where: { email: { in: pending.map((a) => a.email) } }, select: { email: true } })).toEqual([]);
+  });
+});

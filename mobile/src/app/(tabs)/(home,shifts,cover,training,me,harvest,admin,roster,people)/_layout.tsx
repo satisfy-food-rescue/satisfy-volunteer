@@ -2,11 +2,14 @@ import { Stack } from "expo-router";
 
 import { AGREEMENTS_TITLE, RESOURCES_TITLE } from "@satisfy/core/domain";
 
+import { useSession } from "@/lib/queries";
 import { font, useTheme } from "@/theme";
 
 // One stack per tab, sharing the detail screens so a shift opened from Cover
 // stays in the Cover tab. Harvest is only a tab for harvest-only volunteers
-// (see the tabs layout); for everyone else it is a screen under Me.
+// (see the tabs layout); for everyone else it is a screen under Me. Admin,
+// Roster and Volunteers are tabs for coordinators (see the tabs layout); the
+// coordinator screens are shared like the rest.
 const ROOTS = {
   home: { name: "index", title: "Home" },
   shifts: { name: "shifts", title: "Shifts" },
@@ -14,6 +17,9 @@ const ROOTS = {
   training: { name: "training", title: "Training" },
   me: { name: "me", title: "Me" },
   harvest: { name: "harvest", title: "Harvest" },
+  admin: { name: "admin/index", title: "Admin" },
+  roster: { name: "admin/roster", title: "Roster" },
+  people: { name: "admin/volunteers/index", title: "Volunteers" },
 } as const;
 
 type Tab = keyof typeof ROOTS;
@@ -28,12 +34,19 @@ export const unstable_settings = {
   training: { anchor: ROOTS.training.name },
   me: { anchor: ROOTS.me.name },
   harvest: { anchor: ROOTS.harvest.name },
+  admin: { anchor: ROOTS.admin.name },
+  roster: { anchor: ROOTS.roster.name },
+  people: { anchor: ROOTS.people.name },
 };
 
 export default function TabStackLayout({ segment }: { segment: string }) {
   const t = useTheme();
   const tab = segment.replace(/[()]/g, "") as Tab;
   const root = ROOTS[tab] ?? ROOTS.home;
+  // A coordinator who does not volunteer has their Today as Home, with a
+  // title bar like the other coordinator screens.
+  const { data } = useSession();
+  const today = tab === "home" && !!data?.coordinator && !data.coordinator.alsoVolunteers;
   return (
     <Stack
       screenOptions={({ route }) => ({
@@ -57,7 +70,7 @@ export default function TabStackLayout({ segment }: { segment: string }) {
         contentStyle: { backgroundColor: t.background },
       })}
     >
-      <Stack.Screen name={root.name} options={{ title: root.title, headerLargeTitleEnabled: true, headerShown: tab !== "home" }} />
+      <Stack.Screen name={root.name} options={{ title: today ? "Today" : root.title, headerLargeTitleEnabled: true, headerShown: tab !== "home" || today }} />
       <Stack.Screen name="shift/[id]" options={{ title: "" }} />
       <Stack.Screen name="module/[code]" options={{ title: "" }} />
       <Stack.Screen name="slot" options={{ title: "My regular slot" }} />
@@ -70,6 +83,18 @@ export default function TabStackLayout({ segment }: { segment: string }) {
       <Stack.Screen name="resources/[id]" options={{ title: "" }} />
       <Stack.Screen name="attendance/index" options={{ title: "Harvest attendance" }} />
       <Stack.Screen name="attendance/[id]" options={{ title: "" }} />
+      {/* Coordinators. The three tab roots are declared above for their tab. */}
+      {tab !== "admin" && <Stack.Screen name="admin/index" options={{ title: "Admin" }} />}
+      {tab !== "roster" && <Stack.Screen name="admin/roster" options={{ title: "Roster" }} />}
+      {tab !== "people" && <Stack.Screen name="admin/volunteers/index" options={{ title: "Volunteers" }} />}
+      <Stack.Screen name="admin/harvests" options={{ title: "Harvests" }} />
+      <Stack.Screen name="admin/shift/[id]" options={{ title: "" }} />
+      <Stack.Screen name="admin/volunteers/[id]" options={{ title: "" }} />
+      <Stack.Screen name="admin/applications" options={{ title: "Applications" }} />
+      <Stack.Screen name="admin/absences" options={{ title: "Absences" }} />
+      <Stack.Screen name="admin/sessions/index" options={{ title: "Training sessions" }} />
+      <Stack.Screen name="admin/sessions/[id]" options={{ title: "" }} />
+      <Stack.Screen name="admin/announce" options={{ title: "New announcement" }} />
     </Stack>
   );
 }

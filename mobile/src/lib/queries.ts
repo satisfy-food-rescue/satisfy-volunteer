@@ -4,6 +4,25 @@ import * as Haptics from "expo-haptics";
 import { useCallback, useRef } from "react";
 
 import type {
+  AddToShiftInput,
+  AdminAbsences,
+  AdminApplications,
+  AdminAttendanceInput,
+  AdminAwayInput,
+  AdminHarvests,
+  AdminSessionDetail,
+  AdminSessions,
+  AdminShiftDetail,
+  AdminToday,
+  AdminVolunteerDetail,
+  AdminVolunteerList,
+  AdminWeek,
+  AnnouncementInput,
+  AnnouncementOptions,
+  AudienceInput,
+  AudiencePreview,
+  ContactInput,
+  RecordTrainingInput,
   AgreementList,
   AttendanceDetail,
   AttendanceInput,
@@ -53,6 +72,20 @@ export const keys = {
   attendance: ["attendance"],
   attendanceShift: (id: string) => ["attendance", id],
   authConfig: ["auth-config"],
+  admin: {
+    today: ["admin", "today"],
+    week: (day: string | null) => ["admin", "week", day ?? "current"],
+    harvests: ["admin", "harvests"],
+    shift: (id: string) => ["admin", "shift", id],
+    volunteers: ["admin", "volunteers"],
+    volunteer: (id: string) => ["admin", "volunteer", id],
+    applications: ["admin", "applications"],
+    absences: ["admin", "absences"],
+    sessions: ["admin", "sessions"],
+    session: (id: string) => ["admin", "session", id],
+    announcementOptions: ["admin", "announcement-options"],
+    audience: (target: AudienceInput) => ["admin", "audience", target],
+  },
   security: ["security"],
 } as const;
 
@@ -77,6 +110,30 @@ export const useResources = () => useQuery({ queryKey: keys.resources, queryFn: 
 export const useResource = (id: string) => useQuery({ queryKey: keys.resource(id), queryFn: () => api<ResourceItem>(`/resources/${encodeURIComponent(id)}`) });
 export const useAttendance = () => useQuery({ queryKey: keys.attendance, queryFn: () => api<AttendanceList>("/attendance") });
 export const useAttendanceShift = (id: string) => useQuery({ queryKey: keys.attendanceShift(id), queryFn: () => api<AttendanceDetail>(`/attendance/${encodeURIComponent(id)}`) });
+
+// Coordinators (MobileSession.coordinator) ------------------------------------
+const enc = encodeURIComponent;
+export const useAdminToday = () => useQuery({ queryKey: keys.admin.today, queryFn: () => api<AdminToday>("/admin") });
+export const useAdminWeek = (day: string | null) =>
+  useQuery({ queryKey: keys.admin.week(day), queryFn: () => api<AdminWeek>(day ? `/admin/roster?week=${day}` : "/admin/roster"), placeholderData: (previous) => previous });
+export const useAdminHarvests = () => useQuery({ queryKey: keys.admin.harvests, queryFn: () => api<AdminHarvests>("/admin/harvests") });
+export const useAdminShift = (id: string) => useQuery({ queryKey: keys.admin.shift(id), queryFn: () => api<AdminShiftDetail>(`/admin/shifts/${enc(id)}`) });
+export const useAdminVolunteers = () => useQuery({ queryKey: keys.admin.volunteers, queryFn: () => api<AdminVolunteerList>("/admin/volunteers") });
+export const useAdminVolunteer = (id: string) => useQuery({ queryKey: keys.admin.volunteer(id), queryFn: () => api<AdminVolunteerDetail>(`/admin/volunteers/${enc(id)}`) });
+export const useAdminApplications = () => useQuery({ queryKey: keys.admin.applications, queryFn: () => api<AdminApplications>("/admin/applications") });
+export const useAdminAbsences = () => useQuery({ queryKey: keys.admin.absences, queryFn: () => api<AdminAbsences>("/admin/absences") });
+export const useAdminSessions = () => useQuery({ queryKey: keys.admin.sessions, queryFn: () => api<AdminSessions>("/admin/training/sessions") });
+export const useAdminSession = (id: string) => useQuery({ queryKey: keys.admin.session(id), queryFn: () => api<AdminSessionDetail>(`/admin/training/sessions/${enc(id)}`) });
+export const useAnnouncementOptions = () => useQuery({ queryKey: keys.admin.announcementOptions, queryFn: () => api<AnnouncementOptions>("/admin/announcements") });
+/** Who an announcement would reach. Off until an audience is complete. */
+export const useAudiencePreview = (target: AudienceInput | null) =>
+  useQuery({
+    queryKey: keys.admin.audience(target ?? { audience: "ALL" }),
+    queryFn: () => api<AudiencePreview>("/admin/announcements/audience", { method: "POST", body: target }),
+    enabled: target !== null,
+    placeholderData: (previous) => previous,
+  });
+
 /** Which sign-in methods the server offers. Read before signing in. */
 export const useAuthConfig = () => useQuery({ queryKey: keys.authConfig, queryFn: () => api<AuthConfig>("/auth/config"), staleTime: 5 * 60_000 });
 export const useSecurity = () => useQuery({ queryKey: keys.security, queryFn: () => api<SecurityOverview>("/security") });
@@ -148,4 +205,23 @@ export const actions = {
   removePasskey: (id: string) => api<MutationOk>(`/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
   requestSignInLink: (email: string) => api<MutationOk>("/auth/link", { method: "POST", body: { email } }),
   signUp: (input: SignUpInput) => api<MutationOk>("/apply", { method: "POST", body: input }),
+};
+
+/** What coordinators change. Each refreshes everything once it lands (useAction). */
+export const adminActions = {
+  publish: ({ shiftId, callout }: { shiftId: string; callout: boolean }) => api<MutationOk>(`/admin/shifts/${enc(shiftId)}/publish`, { method: "POST", body: { callout } }),
+  cancelShift: ({ shiftId, reason }: { shiftId: string; reason: string }) => api<MutationOk>(`/admin/shifts/${enc(shiftId)}/cancel`, { method: "POST", body: { reason } }),
+  setLead: ({ shiftId, volunteerId }: { shiftId: string; volunteerId: string | null }) => api<MutationOk>(`/admin/shifts/${enc(shiftId)}/lead`, { method: "PUT", body: { volunteerId } }),
+  addToShift: ({ shiftId, ...input }: AddToShiftInput & { shiftId: string }) => api<MutationOk>(`/admin/shifts/${enc(shiftId)}/crew`, { method: "POST", body: input }),
+  removeFromShift: (assignmentId: string) => api<MutationOk>(`/admin/assignments/${enc(assignmentId)}`, { method: "DELETE" }),
+  markAttendance: ({ assignmentId, ...input }: AdminAttendanceInput & { assignmentId: string }) => api<MutationOk>(`/admin/assignments/${enc(assignmentId)}/attendance`, { method: "POST", body: input }),
+  setRoles: ({ volunteerId, roles }: { volunteerId: string; roles: string[] }) => api<MutationOk>(`/admin/volunteers/${enc(volunteerId)}/roles`, { method: "PUT", body: { roles } }),
+  saveNotes: ({ volunteerId, notes }: { volunteerId: string; notes: string }) => api<MutationOk>(`/admin/volunteers/${enc(volunteerId)}/notes`, { method: "PUT", body: { notes } }),
+  markAway: ({ volunteerId, ...input }: AdminAwayInput & { volunteerId: string }) => api<MutationOk>(`/admin/volunteers/${enc(volunteerId)}/absences`, { method: "POST", body: input }),
+  logContact: ({ volunteerId, ...input }: ContactInput & { volunteerId: string }) => api<MutationOk>(`/admin/volunteers/${enc(volunteerId)}/contact`, { method: "POST", body: input }),
+  recordTraining: ({ volunteerId, ...input }: RecordTrainingInput & { volunteerId: string }) => api<MutationOk>(`/admin/volunteers/${enc(volunteerId)}/training`, { method: "POST", body: input }),
+  approve: (applicationId: string) => api<MutationOk>(`/admin/applications/${enc(applicationId)}/approve`, { method: "POST" }),
+  decline: ({ applicationId, note }: { applicationId: string; note: string }) => api<MutationOk>(`/admin/applications/${enc(applicationId)}/decline`, { method: "POST", body: { note } }),
+  markSession: ({ rsvpId, attended }: { rsvpId: string; attended: boolean }) => api<MutationOk>(`/admin/training/rsvps/${enc(rsvpId)}/attendance`, { method: "POST", body: { attended } }),
+  announce: (input: AnnouncementInput) => api<MutationOk>("/admin/announcements", { method: "POST", body: input }),
 };
