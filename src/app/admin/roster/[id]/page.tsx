@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, ChevronLeft, Clock, HandHelping, Mail, MapPin, Megaphone, MessageSquareText, Pencil, PencilLine, Smartphone, Store, UserRound, Users, CheckCircle2, XCircle } from "lucide-react";
+import { Ban, ChevronLeft, Clock, ExternalLink, HandHelping, HardHat, Mail, MapPin, Megaphone, MessageSquareText, Pencil, PencilLine, Smartphone, Store, UserRound, Users, CheckCircle2, XCircle } from "lucide-react";
+import { moduleParagraphs } from "@satisfy/core/training";
+import { documentSiteLabel } from "@satisfy/core/documents";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
 import { ACTIVE_POOL } from "@/lib/pool";
@@ -11,7 +13,9 @@ import { Button } from "@/components/ui/button";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { ShiftKindIcon, kindTileClass } from "@/components/app/shift-card";
-import { AddVolunteerPanel, AttendanceControls, CancelShiftButton, DeleteDraftButton, PublishShiftButton, SourceChip } from "@/components/admin/shift-admin-controls";
+import { AddVolunteerPanel, AttendanceControls, CancelShiftButton, DeleteDraftButton, HarvestLeadPicker, PublishShiftButton, SourceChip } from "@/components/admin/shift-admin-controls";
+import { leadCandidates } from "@/lib/harvest-admin";
+import { hasSiteInduction, siteInductionStatus } from "@/lib/site-induction";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Shift" };
@@ -28,7 +32,7 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
   const adHoc = isAdHocKind(view.kind);
   const harvest = view.kind === "HARVEST";
   const back = harvest ? { href: "/admin/harvests", label: "Harvests" } : { href: "/admin/roster", label: "Roster" };
-  const [candidates, donors, pushes, cancelNotices, callouts, roleHolders] = await Promise.all([
+  const [candidates, donors, pushes, cancelNotices, callouts, roleHolders, leads] = await Promise.all([
     view.shift.status === "SCHEDULED" && !isPast ? availableForShift(view) : Promise.resolve([]),
     view.shift.template.routeId ? db.donor.findMany({ where: { routeId: view.shift.template.routeId } }) : Promise.resolve([]),
     db.email.findMany({ where: { ref: { startsWith: `last-minute:${id}:` } }, include: { volunteer: { select: { firstName: true, lastName: true } } }, orderBy: { createdAt: "asc" } }),
@@ -37,7 +41,12 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
       : Promise.resolve([]),
     db.email.findMany({ where: { ref: { startsWith: `callout:${id}:` }, channel: "EMAIL" }, select: { createdAt: true }, orderBy: { createdAt: "asc" } }),
     draft ? db.volunteer.findMany({ where: { ...ACTIVE_POOL, roles: { has: view.kind } }, select: { roles: true } }) : Promise.resolve([]),
+    harvest && !cancelled && !isPast ? leadCandidates() : Promise.resolve([]),
   ]);
+  const induction = hasSiteInduction(view.shift);
+  const inductionParagraphs = moduleParagraphs(view.shift.siteInduction);
+  const crewToAccept = view.confirmed.filter((a) => a.status === "CONFIRMED");
+  const accepted = crewToAccept.filter((a) => siteInductionStatus(view.shift, a.volunteerId)?.current).length;
   const holders = roleHolders.length;
   const pushedTo = pushes.flatMap((p) => (p.volunteer ? [fullName(p.volunteer)] : []));
   const toldOfCancellation = cancelNotices.flatMap((e) => (e.volunteer ? [fullName(e.volunteer)] : []));
@@ -66,7 +75,11 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
             <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-ink-soft">
               <span className="inline-flex items-center gap-1.5"><Clock className="size-4 text-sky" aria-hidden />{formatDayLong(view.iso)}, <span className="tabular">{formatTimeRange(view.shift.startTime, view.shift.endTime)}</span></span>
               <span className="inline-flex items-center gap-1.5"><MapPin className="size-4 text-sky" aria-hidden />{view.location}</span>
-              {view.shift.template.workingWith && <span className="inline-flex items-center gap-1.5"><UserRound className="size-4 text-sky" aria-hidden />With {view.shift.template.workingWith}</span>}
+              {harvest && view.shift.lead ? (
+                <span className="inline-flex items-center gap-1.5"><UserRound className="size-4 text-sky" aria-hidden />Led by {fullName(view.shift.lead)}</span>
+              ) : (
+                view.shift.template.workingWith && <span className="inline-flex items-center gap-1.5"><UserRound className="size-4 text-sky" aria-hidden />With {view.shift.template.workingWith}</span>
+              )}
               {donors.length > 0 && <span className="inline-flex items-center gap-1.5"><Store className="size-4 text-sky" aria-hidden />{donors.map((d) => d.name).join(", ")}</span>}
             </p>
           </div>
@@ -100,6 +113,45 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
           )}
         </div>
       </header>
+
+      {harvest && (
+        <section aria-labelledby="onsite-h" className="grid gap-4 rounded-2xl border border-border bg-card p-4 @4xl/admin:grid-cols-2">
+          <h2 id="onsite-h" className="sr-only">On site</h2>
+          {leads.length > 0 ? (
+            <HarvestLeadPicker shiftId={view.shift.id} leadId={view.shift.leadId} options={leads.map((l) => ({ id: l.id, name: fullName(l), coordinator: l.role === "ADMIN" }))} />
+          ) : (
+            <div>
+              <p className="text-sm font-semibold text-ink">Harvest lead</p>
+              <p className="mt-1 text-ink-soft">{view.shift.lead ? fullName(view.shift.lead) : "Nobody was picked."}</p>
+            </div>
+          )}
+          <div className="flex flex-col gap-2">
+            <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink"><HardHat className="size-4 text-teal" aria-hidden /> Site induction</p>
+            {induction ? (
+              <>
+                {inductionParagraphs.length > 0 && (
+                  <details className="group text-ink">
+                    <summary className="cursor-pointer text-sm font-semibold text-teal hover:underline">Read what volunteers see</summary>
+                    <div className="mt-2 flex flex-col gap-2">
+                      {inductionParagraphs.map((p, i) => <p key={i} className="whitespace-pre-line text-sm leading-relaxed">{p}</p>)}
+                    </div>
+                  </details>
+                )}
+                {view.shift.siteInductionUrl && (
+                  <a href={view.shift.siteInductionUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-teal hover:underline">
+                    {documentSiteLabel(view.shift.siteInductionUrl)} <ExternalLink className="size-3.5" aria-hidden /><span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                )}
+                {crewToAccept.length > 0 && (
+                  <p className="text-sm text-muted-foreground tabular">Accepted by {accepted} of the {crewToAccept.length} signed up.</p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">None. {!isPast && !cancelled && <Link href={`/admin/roster/${view.shift.id}/edit`} className="font-semibold text-teal hover:underline">Add one</Link>}</p>
+            )}
+          </div>
+        </section>
+      )}
 
       {(view.shift.notes || callouts.length > 0) && (
         <div className="flex flex-col gap-3">
@@ -138,6 +190,7 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
                     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <SourceChip source={a.source} />
                       {a.volunteer.phone && <span className="tabular">{a.volunteer.phone}</span>}
+                      {induction && a.status === "CONFIRMED" && <InductionChip status={siteInductionStatus(view.shift, a.volunteerId)} />}
                     </span>
                   </span>
                   {a.status === "ATTENDED" && <Chip tone="good" icon={CheckCircle2} size="sm">Attended</Chip>}
@@ -198,4 +251,9 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
       </div>
     </div>
   );
+}
+
+function InductionChip({ status }: { status: ReturnType<typeof siteInductionStatus> }) {
+  if (status?.current) return <Chip tone="good" icon={HardHat} size="sm">Induction accepted</Chip>;
+  return <Chip tone="warn" icon={HardHat} size="sm">{status?.acceptedAt ? "Induction changed since" : "Induction not accepted"}</Chip>;
 }

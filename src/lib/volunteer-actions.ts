@@ -17,6 +17,8 @@ import { afterShiftReleased } from "./cover";
 import { trainingContext } from "./volunteer-data";
 import { inductionFor } from "./induction-data";
 import { queueCoordinatorEmail, queueEmail } from "./emails";
+import { SITE_INDUCTION_REQUIRED, hasSiteInduction, needsSiteInduction } from "./site-induction";
+import { canMarkAttendance } from "./attendance";
 import { isDemo } from "./env";
 import * as T from "./email-templates";
 
@@ -28,7 +30,12 @@ function revalidateAll() {
   revalidatePath("/admin", "layout");
 }
 
-export async function bookShift(me: Volunteer, shiftId: string): Promise<ActionResult> {
+export const bookSchema = z.object({
+  /** Ticked "I have read and accept the site induction" (harvests that have one). */
+  acceptSiteInduction: z.boolean().optional(),
+});
+
+export async function bookShift(me: Volunteer, shiftId: string, input: z.infer<typeof bookSchema> = {}): Promise<ActionResult> {
   const view = await shiftById(shiftId);
   if (!view) return { ok: false, error: "That shift no longer exists.", notFound: true };
   const today = todayISO();
@@ -43,17 +50,63 @@ export async function bookShift(me: Volunteer, shiftId: string): Promise<ActionR
     where: { volunteerId: me.id, status: "CONFIRMED", shift: { date: view.shift.date, status: "SCHEDULED" } },
   });
   if (sameDay) return { ok: false, error: "You are already rostered on another shift that day." };
+  const accepting = Boolean(input.acceptSiteInduction) && hasSiteInduction(view.shift);
+  if (needsSiteInduction(view.shift, me.id) && !accepting) return { ok: false, error: SITE_INDUCTION_REQUIRED };
 
   const covering = view.isGap;
-  await db.assignment.create({
-    data: { shiftId, volunteerId: me.id, source: covering ? "COVER" : "BOOKED", status: "CONFIRMED" },
-  });
+  await db.$transaction([
+    db.assignment.create({
+      data: { shiftId, volunteerId: me.id, source: covering ? "COVER" : "BOOKED", status: "CONFIRMED" },
+    }),
+    ...(accepting ? [acceptanceUpsert(shiftId, me.id)] : []),
+  ]);
   await joinPoolIfCoordinator(me);
   if (covering) {
     await queueEmail(me, T.coverConfirmed({ firstName: me.firstName, shiftName: view.name, dateISO: view.iso, start: view.shift.startTime, end: view.shift.endTime, shiftId }));
   }
   revalidateAll();
   return { ok: true, message: covering ? "Ka pai, you're covering this shift." : view.kind === "HARVEST" ? "You're on. See you at the harvest." : "You're booked on." };
+}
+
+function acceptanceUpsert(shiftId: string, volunteerId: string) {
+  const acceptedAt = new Date();
+  return db.siteInductionAcceptance.upsert({
+    where: { shiftId_volunteerId: { shiftId, volunteerId } },
+    create: { shiftId, volunteerId, acceptedAt },
+    update: { acceptedAt },
+  });
+}
+
+/** Accepts a harvest's site induction after signing up: when a coordinator
+ *  put them on it, or it changed since they accepted. */
+export async function acceptSiteInduction(me: Volunteer, shiftId: string): Promise<ActionResult> {
+  const view = await shiftById(shiftId);
+  if (!view || !hasSiteInduction(view.shift)) return { ok: false, error: "That site induction is no longer available.", notFound: true };
+  if (view.shift.status !== "SCHEDULED") return { ok: false, error: "That harvest has been cancelled." };
+  if (view.iso < todayISO()) return { ok: false, error: "That harvest has already happened." };
+  await acceptanceUpsert(shiftId, me.id);
+  revalidateAll();
+  return { ok: true, message: "Thank you. You have accepted the site induction." };
+}
+
+export const attendanceSchema = z.object({
+  assignmentId: z.string().min(1),
+  /** CONFIRMED clears it. */
+  status: z.enum(["ATTENDED", "NO_SHOW", "CONFIRMED"]),
+});
+
+/** A harvest's lead, or a coordinator, marks who turned up, from their phone. */
+export async function markAttendance(me: Volunteer, input: z.infer<typeof attendanceSchema>): Promise<ActionResult> {
+  const a = await db.assignment.findUnique({ where: { id: input.assignmentId }, include: { volunteer: { select: { firstName: true } } } });
+  const view = a ? await shiftById(a.shiftId) : null;
+  if (!a || !view || !view.confirmed.some((c) => c.id === a.id)) return { ok: false, error: "That person is no longer on this harvest.", notFound: true };
+  if (!canMarkAttendance(me, view, todayISO())) {
+    return { ok: false, error: view.iso > todayISO() ? "Attendance opens on the day of the harvest." : "You can't mark attendance for this harvest. Ask a coordinator." };
+  }
+  await db.assignment.update({ where: { id: a.id }, data: { status: input.status } });
+  revalidateAll();
+  const name = a.volunteer.firstName;
+  return { ok: true, message: input.status === "ATTENDED" ? `${name} marked as attended.` : input.status === "NO_SHOW" ? `${name} marked as a no-show.` : `${name}'s attendance cleared.` };
 }
 
 export async function cancelBooking(me: Volunteer, assignmentId: string): Promise<ActionResult> {

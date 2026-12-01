@@ -94,6 +94,9 @@ const DA_HU = "da-hurunui";
 const VD_HU = "vd-hurunui";
 const HV = "harvest";
 
+/** Sample site induction for the demo's Loburn harvests. */
+const LOBURN_INDUCTION = "Sample wording for the demo.\n\nPark on the grass by the gate and walk up the drive; the owners' dogs are friendly but stay out of the paddock with the ram.\n\nThe first aid kit and water are in the shed by the house. Your harvest lead has the owners' number.\n\nOnly use the orchard ladders the lead hands out, on firm, level ground, and never stand on the top two rungs.\n\nWear a hat and sunscreen, drink water every half hour, and tell the lead if you feel unwell.";
+
 const VOLUNTEERS: VolSpec[] = [
   { key: "phillipa", first: "Phillipa", last: null, born: 1978, roles: ["WAREHOUSE"], admin: true, joinedYearsAgo: 3 },
   // Monday warehouse
@@ -591,7 +594,10 @@ export async function seedDemo() {
 
   // Harvests -------------------------------------------------------------------
   // October in Canterbury is citrus season. One published with a callout and
-  // three pickers, one still a draft, and one last week that happened.
+  // three pickers, one on today that Emma leads (so her persona shows
+  // marking attendance), one still a draft, and one last week that happened.
+  // The published ones have a site induction; one picker on each was put on
+  // by a coordinator and has not accepted it yet.
   const hv = templates.get(HV)!;
   const nextSaturday = (from: string) => { let d = from; while (weekdayOf(d) !== 6) d = addDays(d, 1); return d; };
   const harvestISO = nextSaturday(addDays(TODAY, 7));
@@ -601,11 +607,32 @@ export async function seedDemo() {
       title: "Lemon and grapefruit picking",
       location: "Lifestyle block on Loburn Whiterock Road, 15 minutes north of Rangiora",
       notes: "Around 300 kg of lemons and grapefruit that the owners cannot use. Park on the grass by the gate. Ladders, picking bags and crates are provided; bring a hat, sunscreen, water and gloves if you have them. Everything goes to the warehouse for Monday's sort.",
+      leadId: byName("Fiona", "Grant").id,
+      siteInduction: LOBURN_INDUCTION,
+      siteInductionUpdatedAt: nzInstant(addDays(TODAY, -2), "11:30"),
     },
   });
   // Josh has not finished his harvest training, so he is not on it.
-  for (const a of [vols.get("emma")!, byName("Te Aroha", "Waaka"), byName("Sione", "Tuilagi")]) {
+  for (const a of [vols.get("emma")!, byName("Te Aroha", "Waaka")]) {
     await db.assignment.create({ data: { shiftId: harvest.id, volunteerId: a.id, source: "BOOKED", status: "CONFIRMED", createdAt: nzInstant(addDays(TODAY, -2), "13:30") } });
+    await db.siteInductionAcceptance.create({ data: { shiftId: harvest.id, volunteerId: a.id, acceptedAt: nzInstant(addDays(TODAY, -2), "13:30") } });
+  }
+  await db.assignment.create({ data: { shiftId: harvest.id, volunteerId: byName("Sione", "Tuilagi").id, source: "ADMIN", status: "CONFIRMED", createdAt: nzInstant(addDays(TODAY, -1), "10:15") } });
+
+  const todayHarvest = await db.shift.create({
+    data: {
+      templateId: hv.id, date: isoToDate(TODAY), startTime: "13:00", endTime: "16:00", capacity: 6, needed: 3, status: "SCHEDULED", publishedAt: nzInstant(addDays(TODAY, -6), "09:00"),
+      title: "Orange picking",
+      location: "Hodgsons Road, Loburn",
+      notes: "Two old orange trees by the house. Meet Emma at the shed.",
+      leadId: vols.get("emma")!.id,
+      siteInduction: LOBURN_INDUCTION,
+      siteInductionUpdatedAt: nzInstant(addDays(TODAY, -6), "09:00"),
+    },
+  });
+  for (const [a, accepted, status] of [[vols.get("emma")!, true, "ATTENDED"], [byName("Ravi", "Naidoo"), true, "ATTENDED"], [byName("Fiona", "Grant"), true, "CONFIRMED"], [byName("Sione", "Tuilagi"), false, "CONFIRMED"]] as const) {
+    await db.assignment.create({ data: { shiftId: todayHarvest.id, volunteerId: a.id, source: accepted ? "BOOKED" : "ADMIN", status, createdAt: nzInstant(addDays(TODAY, -5), "18:00") } });
+    if (accepted) await db.siteInductionAcceptance.create({ data: { shiftId: todayHarvest.id, volunteerId: a.id, acceptedAt: nzInstant(addDays(TODAY, -5), "18:00") } });
   }
   await db.shift.create({
     data: {

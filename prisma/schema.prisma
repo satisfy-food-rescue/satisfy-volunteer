@@ -154,6 +154,8 @@ enum EmailKind {
   MOJ_CHECK_RENEWAL_COORDINATOR
   DOCUMENT_UPDATED
   RESOURCE_ADDED
+  HARVEST_LEAD
+  SITE_INDUCTION_UPDATED
 }
 
 // PENDING: recorded, not yet handed to the mail or push provider (retried by
@@ -309,6 +311,8 @@ model Volunteer {
   acknowledgements  DocumentAcknowledgement[]
   editedTemplates   EmailTemplate[]
   rolePeriods       RolePeriod[]
+  ledShifts         Shift[]                   @relation("ShiftLead")
+  siteInductions    SiteInductionAcceptance[]
 }
 
 // When a volunteer held a role, so the profile and reports can say how long
@@ -502,30 +506,58 @@ model ShiftTemplate {
 }
 
 model Shift {
-  id            String         @id @default(cuid())
-  templateId    String
-  template      ShiftTemplate  @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  date          DateTime       @db.Date
-  startTime     String
-  endTime       String
-  capacity      Int
-  needed        Int
-  status        ShiftStatus    @default(SCHEDULED)
+  id                       String                    @id @default(cuid())
+  templateId               String
+  template                 ShiftTemplate             @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  date                     DateTime                  @db.Date
+  startTime                String
+  endTime                  String
+  capacity                 Int
+  needed                   Int
+  status                   ShiftStatus               @default(SCHEDULED)
   // Overrides the template's name and location for one-off shifts, e.g.
   // "Apple picking" at "Loburn orchard, 112 Hodgsons Road".
-  title         String?
-  location      String?
+  title                    String?
+  location                 String?
   // Details for volunteers from the coordinator, shown on the shift and in
   // the callout email.
-  notes         String?
-  publishedAt   DateTime?
-  assignments   Assignment[]
-  announcements Announcement[]
+  notes                    String?
+  publishedAt              DateTime?
+  // A harvest's lead supervises it on site and marks attendance from their
+  // phone. Picked per harvest by a coordinator; any harvest pool member.
+  leadId                   String?
+  lead                     Volunteer?                @relation("ShiftLead", fields: [leadId], references: [id], onDelete: SetNull)
+  // A harvest's own site induction: on-site health and safety, read and
+  // accepted before signing up, and kept for looking back over. Words, a
+  // link to a document, or both. Changing either sets siteInductionUpdatedAt,
+  // and acceptances from before then are asked again.
+  siteInduction            String?
+  siteInductionUrl         String?
+  siteInductionUpdatedAt   DateTime?
+  assignments              Assignment[]
+  announcements            Announcement[]
+  siteInductionAcceptances SiteInductionAcceptance[]
 
   // Not unique: ad hoc kinds can run twice on one day. Bulk scheduling skips
   // dates a template already has a shift on.
   @@index([templateId, date])
   @@index([date])
+  @@index([leadId])
+}
+
+// A volunteer read and accepted a harvest's site induction. acceptedAt moves
+// on when they accept again after it changes. Kept when they cancel, so
+// signing up again does not ask twice.
+model SiteInductionAcceptance {
+  id          String    @id @default(cuid())
+  shiftId     String
+  shift       Shift     @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  volunteerId String
+  volunteer   Volunteer @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  acceptedAt  DateTime  @default(now())
+
+  @@unique([shiftId, volunteerId])
+  @@index([volunteerId])
 }
 
 // A volunteer's standing weekly commitment.

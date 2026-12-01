@@ -1,14 +1,20 @@
 // Shift views for the native app. The action is worked out here so the app
 // never re-implements the booking rules.
-import type { CrewMember, ShiftAction, ShiftDetail, ShiftSummary } from "@satisfy/core/api";
+import type { CrewMember, ShiftAction, ShiftDetail, ShiftSummary, SiteInduction } from "@satisfy/core/api";
 import { crewNamesHidden, type VolunteerRole } from "@satisfy/core/domain";
+import { documentEmbedUrl, linkKind } from "@satisfy/core/documents";
+import { moduleParagraphs } from "@satisfy/core/training";
+import type { AccountRole } from "@/generated/prisma/client";
+import { instantToISO } from "../dates";
 import type { ShiftView } from "../roster";
+import { needsSiteInduction, siteInductionStatus } from "../site-induction";
+import { canSeeAttendance, leadsShift } from "../attendance";
 import { eligibilityFor, lockFix, type Eligibility, type ModuleStatus } from "../training";
 import type { Induction } from "../induction";
 
 /** Who is asking, and their training and induction, to work out each
  *  shift's action. */
-export type ShiftContext = { me: { id: string; roles: readonly VolunteerRole[] }; statuses: ModuleStatus[]; induction: Induction; today: string };
+export type ShiftContext = { me: { id: string; role: AccountRole; roles: readonly VolunteerRole[] }; statuses: ModuleStatus[]; induction: Induction; today: string };
 
 /** The same decision, in the same order, as src/components/app/shift-actions.tsx. */
 export function shiftAction(view: ShiftView, meId: string, elig: Eligibility, today: string): ShiftAction {
@@ -21,7 +27,7 @@ export function shiftAction(view: ShiftView, meId: string, elig: Eligibility, to
     return { kind: "BLOCKED", reason: elig.reason ?? "You are not eligible for this shift yet.", fix, moduleCode: fix === "training" ? (elig.blockers[0]?.module.code ?? null) : null };
   }
   if (view.isFull) return { kind: "FULL" };
-  return { kind: "BOOK", cover: view.isGap };
+  return { kind: "BOOK", cover: view.isGap, siteInduction: needsSiteInduction(view.shift, meId) };
 }
 
 export function shiftSummary(view: ShiftView, ctx: ShiftContext): ShiftSummary {
@@ -66,5 +72,21 @@ export function shiftDetail(view: ShiftView, ctx: ShiftContext, stops: string[])
     workingWith: view.shift.template.workingWith,
     volunteerDriven: view.shift.template.route?.isVolunteerDriven ?? false,
     stops,
+    siteInduction: siteInduction(view, ctx.me.id),
+    attendance: canSeeAttendance(ctx.me, view) ? { leading: leadsShift(ctx.me, view) } : null,
+  };
+}
+
+function siteInduction(view: ShiftView, meId: string): SiteInduction | null {
+  const status = siteInductionStatus(view.shift, meId);
+  if (!status) return null;
+  const url = view.shift.siteInductionUrl;
+  return {
+    paragraphs: moduleParagraphs(view.shift.siteInduction),
+    url,
+    viewUrl: url ? (documentEmbedUrl(url) ?? url) : null,
+    linkKind: url ? linkKind(url) : null,
+    acceptedISO: status.acceptedAt ? instantToISO(status.acceptedAt) : null,
+    current: status.current,
   };
 }

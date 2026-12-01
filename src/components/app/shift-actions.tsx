@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Ban, CalendarOff, CheckCircle2, HandHelping, Lock } from "lucide-react";
 import { bookShift, cancelBooking } from "@/app/app/actions";
 import { ActionButton } from "./action-button";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { LockFix } from "@/lib/training";
 
 export type ShiftActionState = {
@@ -21,6 +23,9 @@ export type ShiftActionState = {
   fix: LockFix | null;
   /** A harvest: the missing role is the harvest pool, which they join themselves. */
   harvest: boolean;
+  /** The harvest has a site induction they have not accepted as it stands:
+   *  signing up asks them to tick that they have read it. */
+  siteInductionNeeded?: boolean;
 };
 
 export function ShiftActions({ state, compact = false }: { state: ShiftActionState; compact?: boolean }) {
@@ -77,6 +82,7 @@ export function ShiftActions({ state, compact = false }: { state: ShiftActionSta
   if (state.isFull) {
     return <p className="font-semibold text-muted-foreground">This shift is full.</p>;
   }
+  if (state.siteInductionNeeded) return <SignUpWithInduction shiftId={state.shiftId} />;
   return (
     <ActionButton
       className={state.isGap ? "h-12 w-full bg-orange text-base text-ink hover:bg-orange-hover" : "h-12 w-full text-base"}
@@ -85,5 +91,24 @@ export function ShiftActions({ state, compact = false }: { state: ShiftActionSta
       {state.isGap && <HandHelping className="size-5" aria-hidden />}
       {state.isGap ? "I can cover this" : state.harvest ? "Sign me up" : "Book this shift"}
     </ActionButton>
+  );
+}
+
+/** Signing up for a harvest with a site induction: they tick that they have
+ *  read it (it is on the page) before the button works. */
+function SignUpWithInduction({ shiftId }: { shiftId: string }) {
+  const [accepted, setAccepted] = useState(false);
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-3 has-focus-visible:ring-2 has-focus-visible:ring-ring">
+        <Checkbox className="mt-0.5 size-5" checked={accepted} onCheckedChange={setAccepted} />
+        <span className="text-ink">
+          I have read the <a href="#site-induction" className="font-semibold text-teal underline-offset-2 hover:underline">site induction</a> and accept it.
+        </span>
+      </label>
+      <ActionButton className="h-12 w-full text-base" disabled={!accepted} action={() => bookShift(shiftId, { acceptSiteInduction: true })}>
+        Sign me up
+      </ActionButton>
+    </div>
   );
 }

@@ -9,6 +9,8 @@ import { inductionsFor } from "./induction-data";
 export const shiftInclude = {
   template: { include: { route: true } },
   assignments: { include: { volunteer: true, absence: true } },
+  lead: true,
+  siteInductionAcceptances: { select: { volunteerId: true, acceptedAt: true } },
 } satisfies Prisma.ShiftInclude;
 
 export type ShiftFull = Prisma.ShiftGetPayload<{ include: typeof shiftInclude }>;

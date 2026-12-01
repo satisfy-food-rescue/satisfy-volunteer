@@ -114,6 +114,7 @@ function HomeContent({ home, onlyHarvest }: { home: Home; onlyHarvest: boolean }
       {home.next ? <NextShift shift={home.next} today={home.today} /> : <NoShift home={home} />}
       {home.alert && <AlertCard alert={home.alert} />}
       <QuickActions onlyHarvest={onlyHarvest} />
+      {home.leading && <LeadingCard leading={home.leading} today={home.today} />}
       {home.sessions?.length > 0 && <BookedSessionsCard sessions={home.sessions} />}
       {home.cover.count > 0 && <CoverCard cover={home.cover} />}
       {home.harvest && <HarvestCard harvest={home.harvest} />}
@@ -323,6 +324,32 @@ function CoverCard({ cover }: { cover: Home["cover"] }) {
         )}
       </View>
       <Icon name="arrowRight" size={18} color={t.orangeText} />
+    </Pressable>
+  );
+}
+
+/** For a harvest's lead: the harvest on today, or one still to mark. */
+function LeadingCard({ leading, today }: { leading: NonNullable<Home["leading"]>; today: string }) {
+  const t = useTheme();
+  const title = leading.iso === today ? `You're leading ${leading.name} today` : `Finish marking ${leading.name}`;
+  const text = leading.toMark > 0 ? `${leading.toMark} of ${leading.crewCount} still to mark. Tap to mark who turned up.` : "Everyone is marked. Tap to see the crew.";
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: "/attendance/[id]", params: { id: leading.id } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${text}`}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: radius.card, borderCurve: "continuous", borderWidth: 1, borderColor: pressed ? t.tealText : t.tealTint, backgroundColor: t.card })}
+    >
+      <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: t.tealTint }}>
+        <Icon name="attendance" size={20} color={t.tealDeep} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text variant="bodyBold">{title}</Text>
+        <Text variant="small" tone="mutedText">
+          {text}
+        </Text>
+      </View>
+      <Icon name="arrowRight" size={18} color={t.tealText} />
     </Pressable>
   );
 }

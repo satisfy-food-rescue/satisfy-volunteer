@@ -1,19 +1,22 @@
-import { View } from "react-native";
+import { router } from "expo-router";
+import { Pressable, View } from "react-native";
 
-import type { ShiftDetail } from "@satisfy/core/api";
-import { formatDayLong, formatTimeRange, relativeDays } from "@satisfy/core/dates";
+import type { ShiftDetail, SiteInduction } from "@satisfy/core/api";
+import { formatDate, formatDayLong, formatTimeRange, relativeDays } from "@satisfy/core/dates";
 import { fullName } from "@satisfy/core/domain";
 import { Photo, shiftPhoto } from "@/components/photo";
 import { QueryScreen } from "@/components/screen";
 import { ShiftActions } from "@/components/shift/shift-actions";
+import { DocumentBody } from "@/components/document";
 import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Section } from "@/components/ui/section";
 import { EmptyLine } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
-import { useSession, useShift } from "@/lib/queries";
+import { actions, useAction, useSession, useShift } from "@/lib/queries";
 import { radius, useTheme } from "@/theme";
 
 export function ShiftDetailScreen({ id }: { id: string }) {
@@ -105,7 +108,27 @@ function Detail({ shift, today }: { shift: ShiftDetail; today: string }) {
         </View>
       )}
 
+      {shift.siteInduction && <SiteInductionCard shift={shift} induction={shift.siteInduction} />}
+
       <ShiftActions shift={shift} />
+
+      {shift.attendance && (
+        <Pressable
+          onPress={() => router.push({ pathname: "/attendance/[id]", params: { id: shift.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={`${shift.attendance.leading ? "You're leading this harvest" : "Harvest attendance"}. See the crew and mark who turned up.`}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: radius.card, borderCurve: "continuous", borderWidth: 1, borderColor: t.tealTint, backgroundColor: pressed ? t.tealTint : t.tealTintSoft })}
+        >
+          <Icon name="attendance" size={22} color={t.tealText} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="bodyBold">{shift.attendance.leading ? "You're leading this harvest" : "Harvest attendance"}</Text>
+            <Text variant="small" tone="inkSoft">
+              See the crew and mark who turned up.
+            </Text>
+          </View>
+          <Icon name="chevronRight" size={18} color={t.mutedText} />
+        </Pressable>
+      )}
 
       <Section title="Who's on">
         {shift.crewPrivate ? (
@@ -135,6 +158,47 @@ function Detail({ shift, today }: { shift: ShiftDetail; today: string }) {
         )}
       </Section>
     </>
+  );
+}
+
+/** A harvest's site induction: always there to look back over, with where
+ *  the volunteer stands and, once signed up, a button to accept it when they
+ *  have not (a coordinator put them on, or it changed since). */
+function SiteInductionCard({ shift, induction }: { shift: ShiftDetail; induction: SiteInduction }) {
+  const t = useTheme();
+  const accept = useAction(actions.acceptSiteInduction);
+  const signedUp = shift.action.kind === "MINE";
+  const upcoming = shift.action.kind !== "PAST" && shift.action.kind !== "CANCELLED";
+  return (
+    <Card style={{ gap: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Icon name="siteSafety" size={20} color={t.tealText} />
+        <Text variant="heading" accessibilityRole="header">
+          Site induction
+        </Text>
+      </View>
+      {induction.current ? (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Icon name="checkCircle" size={18} color={t.greenText} />
+          <Text variant="bodySemibold" tone="greenText" style={{ flex: 1 }}>
+            You accepted this on {formatDate(induction.acceptedISO!)}. It is here to look back over any time.
+          </Text>
+        </View>
+      ) : induction.acceptedISO ? (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Icon name="alert" size={18} color={t.orangeText} />
+          <Text variant="bodySemibold" tone="orangeText" style={{ flex: 1 }}>
+            This has changed since you accepted it on {formatDate(induction.acceptedISO)}. Please read it again.
+          </Text>
+        </View>
+      ) : (
+        <Text variant="body" tone="inkSoft">
+          Health and safety for this site. {signedUp ? "Please read it before the day and accept it." : "Read it, then tick that you accept it to sign up."}
+        </Text>
+      )}
+      <DocumentBody doc={induction} />
+      {signedUp && upcoming && !induction.current && <Button label="I have read it and accept it" block loading={accept.isPending} onPress={() => accept.mutate(shift.id)} />}
+    </Card>
   );
 }
 

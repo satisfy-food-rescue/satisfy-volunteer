@@ -7,7 +7,8 @@ test("a harvest-only volunteer gets the harvest view, with the crew kept private
   await signInAs(page, "emma");
   // The sidebar, at this width; the phone's tab bar is built from the same list.
   const nav = page.getByRole("navigation", { name: "Main" });
-  for (const tab of ["Home", "Harvest", "Training", "My profile"]) await expect(nav.getByRole("link", { name: new RegExp(`^${tab}`) })).toBeVisible();
+  // Emma leads today's harvest, so Harvest attendance is listed too.
+  for (const tab of ["Home", "Harvest", "Training", "My profile", "Harvest attendance"]) await expect(nav.getByRole("link", { name: new RegExp(`^${tab}(?! attendance)`) })).toBeVisible();
   for (const gone of [/^Shifts/, /^Cover/, /^Regular slot/]) await expect(nav.getByRole("link", { name: gone })).toHaveCount(0);
   await expect(page.getByText("Can't make one? Mark me away")).toHaveCount(0);
 

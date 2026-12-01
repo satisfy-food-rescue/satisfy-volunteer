@@ -9,8 +9,11 @@ import { NO_INDUCTION } from "@/lib/induction";
 const TODAY = "2026-10-09";
 const ME = "me";
 
-function view(over: { iso?: string; status?: string; kind?: string; confirmed?: { id: string; volunteerId: string; source: string }[]; isFull?: boolean; isGap?: boolean } = {}): ShiftView {
-  return { iso: over.iso ?? TODAY, kind: over.kind ?? "DRIVERS_ASSISTANT", shift: { status: over.status ?? "SCHEDULED" }, confirmed: over.confirmed ?? [], isFull: over.isFull ?? false, isGap: over.isGap ?? false } as unknown as ShiftView;
+type Induction = { siteInduction?: string; siteInductionUpdatedAt?: Date; siteInductionAcceptances?: { volunteerId: string; acceptedAt: Date }[] };
+
+function view(over: { iso?: string; status?: string; kind?: string; confirmed?: { id: string; volunteerId: string; source: string }[]; isFull?: boolean; isGap?: boolean } & Induction = {}): ShiftView {
+  const shift = { status: over.status ?? "SCHEDULED", siteInduction: over.siteInduction ?? null, siteInductionUrl: null, siteInductionUpdatedAt: over.siteInductionUpdatedAt ?? null, siteInductionAcceptances: over.siteInductionAcceptances ?? [] };
+  return { iso: over.iso ?? TODAY, kind: over.kind ?? "DRIVERS_ASSISTANT", shift, confirmed: over.confirmed ?? [], isFull: over.isFull ?? false, isGap: over.isGap ?? false } as unknown as ShiftView;
 }
 
 const eligible: Eligibility = { eligible: true, hasRole: true, trainee: false, induction: [], blockers: [], reason: null };
@@ -35,7 +38,7 @@ describe("shiftAction follows the web's ShiftActions order", () => {
   });
 
   it("today is not past", () => {
-    expect(shiftAction(view(), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: false });
+    expect(shiftAction(view(), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: false, siteInduction: false });
   });
 
   it("the volunteer's own assignment beats blocked and full", () => {
@@ -43,7 +46,7 @@ describe("shiftAction follows the web's ShiftActions order", () => {
   });
 
   it("someone else's assignment is not mine", () => {
-    expect(shiftAction(view({ confirmed: [{ ...mine, volunteerId: "other" }] }), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: false });
+    expect(shiftAction(view({ confirmed: [{ ...mine, volunteerId: "other" }] }), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: false, siteInduction: false });
   });
 
   it("blocked names the reason and the first blocking module", () => {
@@ -65,12 +68,21 @@ describe("shiftAction follows the web's ShiftActions order", () => {
   });
 
   it("a gap books as cover", () => {
-    expect(shiftAction(view({ isGap: true }), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: true });
+    expect(shiftAction(view({ isGap: true }), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: true, siteInduction: false });
+  });
+
+  it("asks for a harvest's site induction until it is accepted as it stands", () => {
+    const harvest = { kind: "HARVEST", siteInduction: "Ladders stay on flat ground.", siteInductionUpdatedAt: new Date("2026-10-05T00:00:00Z") };
+    expect(shiftAction(view(harvest), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: false, siteInduction: true });
+    const before = [{ volunteerId: ME, acceptedAt: new Date("2026-10-04T00:00:00Z") }];
+    expect(shiftAction(view({ ...harvest, siteInductionAcceptances: before }), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: false, siteInduction: true });
+    const since = [{ volunteerId: ME, acceptedAt: new Date("2026-10-06T00:00:00Z") }];
+    expect(shiftAction(view({ ...harvest, siteInductionAcceptances: since }), ME, eligible, TODAY)).toEqual({ kind: "BOOK", cover: false, siteInduction: false });
   });
 });
 
 describe("coverableGaps counts only gaps the volunteer could take", () => {
-  const me = { id: ME, roles: ["DRIVERS_ASSISTANT"] as const };
+  const me = { id: ME, role: "VOLUNTEER" as const, roles: ["DRIVERS_ASSISTANT"] as const };
   const gap = (id: string, over: Parameters<typeof view>[0] = {}) => ({ ...view({ isGap: true, ...over }), id });
   const gaps = [
     gap("open"),

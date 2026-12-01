@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { BookOpen, CalendarCheck, ClipboardCheck, FileSignature, KeyRound, LogOut, Sprout, ChevronRight } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, FileSignature, KeyRound, LogOut, Sprout, ChevronRight } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { inductionFor } from "@/lib/induction-data";
 import { isDemo } from "@/lib/env";
-import { formatDate, dateToISO } from "@/lib/dates";
+import { formatDate, dateToISO, todayISO } from "@/lib/dates";
+import { offersAttendance } from "@/lib/attendance";
 import { AGREEMENTS_TITLE, RESOURCES_TITLE, ROLE_LABEL, fullName, harvestOnly, inTraining } from "@/lib/domain";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
@@ -21,7 +22,7 @@ export const metadata = { title: "My profile" };
 export default async function ProfilePage() {
   const me = await requireVolunteer();
   const demo = isDemo();
-  const induction = await inductionFor(me);
+  const [induction, attendance] = await Promise.all([inductionFor(me), offersAttendance(me, todayISO())]);
   const counts: Record<string, number> = { "/app/induction": induction.outstanding };
   return (
     <AppPage>
@@ -59,6 +60,7 @@ export default async function ProfilePage() {
             {[
               // Harvest-only volunteers have Harvest as a tab and no regular slot.
               ...(harvestOnly(me) ? [] : [{ href: "/app/slot", label: "My regular slot and absences", icon: CalendarCheck }, { href: "/app/harvest", label: "Harvest", icon: Sprout }]),
+              ...(attendance ? [{ href: "/app/attendance", label: "Harvest attendance", icon: ClipboardList }] : []),
               { href: "/app/induction", label: "Induction", icon: ClipboardCheck },
               { href: "/app/agreements", label: AGREEMENTS_TITLE, icon: FileSignature },
               { href: "/app/resources", label: RESOURCES_TITLE, icon: BookOpen },

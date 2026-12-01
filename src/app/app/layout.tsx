@@ -3,6 +3,7 @@ import { dateToISO, formatMonth, todayISO } from "@/lib/dates";
 import { ORG } from "@/lib/brand";
 import { consentAnswered, harvestOnly } from "@/lib/domain";
 import { coverGaps, coverableGaps, trainingContext } from "@/lib/volunteer-data";
+import { offersAttendance } from "@/lib/attendance";
 import { BottomNav } from "@/components/app/bottom-nav";
 import { AppHeader } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireVolunteer();
   const today = todayISO();
-  const [gaps, training] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today)]);
+  const [gaps, training, attendance] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), offersAttendance(me, today)]);
   const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today });
   const attention = training.summary.overdue + training.summary.notStarted;
   // The photo and video question counts too, though it blocks nothing.
@@ -39,6 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         since={`Volunteer since ${formatMonth(dateToISO(me.joinedAt))}`}
         badges={badges}
         harvestOnly={onlyHarvest}
+        attendance={attendance}
         coordinatorEmail={ORG.coordinatorEmail}
         className="hidden lg:flex"
       />

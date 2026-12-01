@@ -51,7 +51,7 @@ describe("regular slots", () => {
     const tuesday = next(2);
     const ann = await makeVolunteer({ firstName: "Ann" });
     await db.regularSlot.create({ data: { volunteerId: ann.id, templateId: t.id, weekday: 2 } });
-    const form = { templateId: t.id, date: tuesday, startTime: "09:00", endTime: "12:00", title: "", location: "", notes: "", capacity: 4, needed: 2, callout: false };
+    const form = { templateId: t.id, date: tuesday, startTime: "09:00", endTime: "12:00", title: "", location: "", notes: "", siteInduction: "", siteInductionUrl: "", capacity: 4, needed: 2, callout: false };
 
     const draft = await saveShift({ ...form, publish: false });
     expect(await db.assignment.count({ where: { shiftId: draft.id } })).toBe(0);

@@ -9,6 +9,7 @@ import { inductionToDo, type Induction } from "./induction";
 import { INITIAL_VISIT_CODE, harvestOnly, inHarvestPool } from "./domain";
 import { coverGaps, coverableGaps, myUpcomingShifts, myYear, trainingContext, upcomingHarvests } from "./volunteer-data";
 import { myUpcomingSessions } from "./sessions";
+import { harvestToMark } from "./attendance";
 
 type Summary = { overdue: number; notStarted: number; dueSoon: number };
 /** The volunteer's booked initial visit, if any. */
@@ -59,7 +60,7 @@ export function homeEmpty(s: Summary, needsVisit: boolean, visit: Visit, inducti
 }
 
 export async function loadHome(me: Volunteer, today: string) {
-  const [upcoming, sessions, training, gaps, harvests, visitRsvp, year] = await Promise.all([
+  const [upcoming, sessions, training, gaps, harvests, visitRsvp, year, leading] = await Promise.all([
     myUpcomingShifts(me.id, today),
     myUpcomingSessions(me.id),
     trainingContext(me, today),
@@ -67,8 +68,11 @@ export async function loadHome(me: Volunteer, today: string) {
     inHarvestPool(me) ? upcomingHarvests(today) : Promise.resolve([]),
     db.sessionRsvp.findFirst({ where: { volunteerId: me.id, status: "GOING", session: { startsAt: { gte: new Date() }, module: { code: INITIAL_VISIT_CODE } } }, include: { session: true } }),
     myYear(me.id, today),
+    harvestToMark(me, today),
   ]);
   const visit = visitRsvp?.session ?? null;
+  // A harvest they lead has its own card.
+  const notLed = harvests.filter((h) => h.shift.id !== leading?.shift.id);
   const needsVisit = training.statuses.some((m) => m.module.code === INITIAL_VISIT_CODE && m.status === "NOT_STARTED");
   const onlyHarvest = harvestOnly(me);
   const alert = homeAlert(training.summary, needsVisit, visit, training.induction, onlyHarvest);
@@ -83,8 +87,10 @@ export async function loadHome(me: Volunteer, today: string) {
     /** Gaps the volunteer could take now, for the cover card. */
     coverable: coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today }),
     /** The next harvest, for pool members: their own if booked, else the
-     *  soonest with a place left. */
-    harvest: harvests.find((h) => h.confirmed.some((a) => a.volunteerId === me.id)) ?? harvests.find((h) => !h.isFull) ?? null,
+     *  soonest with a place left. Not the one in `leading`. */
+    harvest: notLed.find((h) => h.confirmed.some((a) => a.volunteerId === me.id)) ?? notLed.find((h) => !h.isFull) ?? null,
+    /** A harvest they lead that is on today or still has people to mark. */
+    leading,
     /** Training sessions booked, soonest first. */
     sessions: visitInAlert ? sessions.filter((v) => v.session.module.code !== INITIAL_VISIT_CODE) : sessions,
     alert,
