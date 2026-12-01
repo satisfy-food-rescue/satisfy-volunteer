@@ -108,7 +108,9 @@ async function main() {
   const cookies = new Map<string, string>();
   for (const p of personas) cookies.set(p.id, await webSession(p));
   const checks: Check[] = [
-    { path: "/", persona: null, expect: 307, location: "/sign-in" },
+    { path: "/", persona: null, expect: 200 },
+    { path: "/", persona: keyOf(volunteers[0]), cookie: cookies.get(volunteers[0].id), expect: 307, location: "/app" },
+    { path: "/", persona: keyOf(admins[0]), cookie: cookies.get(admins[0].id), expect: 307, location: "/admin" },
     { path: "/sign-in", persona: null, expect: 200 },
     { path: "/sign-up", persona: null, expect: 200 },
     { path: "/sign-up", persona: keyOf(volunteers[0]), cookie: cookies.get(volunteers[0].id), expect: 307, location: "/app" },
