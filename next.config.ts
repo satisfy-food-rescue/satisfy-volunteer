@@ -13,7 +13,8 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Frame-Options", value: "DENY" },
+          // Only this site and Awhina Tech's may show it in a frame.
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self' https://awhinatech.nz https://*.awhinatech.nz" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
         ],

@@ -1,6 +1,6 @@
 # Demo walkthrough (about 15 minutes)
 
-Use the demo deployment, or run it locally with `DEMO_MODE=1` in `.env` (see the README for setup) and open http://localhost:3000. Have the browser at desktop width for admin and use responsive mode at 375px (or a phone) for the volunteer app. Everything below is generated relative to today, so the dates you see will match the calendar. Nothing in the demo sends email.
+Use the demo deployment, or run it locally with `DEMO_MODE=1` in `.env` (see the README for setup) and open http://localhost:3000: the front page, whose Sign in opens the persona picker. Have the browser at desktop width for admin and use responsive mode at 375px (or a phone) for the volunteer app. Everything below is generated relative to today, so the dates you see will match the calendar. Nothing in the demo sends email.
 
 ## 1. Coordinator view (Phillipa) - 2 min
 

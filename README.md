@@ -1,6 +1,6 @@
 # Satisfy Volunteers
 
-Volunteer management for Satisfy Food Rescue (Rangiora, North Canterbury), built by Awhina Tech. Three surfaces: a volunteer web app (`/app`) that works from a phone to a desktop, a desktop coordinator admin (`/admin`), and the native volunteer app in `mobile/` (Expo), which talks to the same server. Volunteers book shifts and cover gaps, keep their training current and mark themselves away; coordinators run the roster, training, harvests, applications and communication.
+Volunteer management for Satisfy Food Rescue (Rangiora, North Canterbury), built by Awhina Tech. Three surfaces: a volunteer web app (`/app`) that works from a phone to a desktop, a desktop coordinator admin (`/admin`), and the native volunteer app in `mobile/` (Expo), which talks to the same server. Signed-out visitors land on a public front page (`/`) that explains the volunteer roles and leads to signing up or signing in. Volunteers book shifts and cover gaps, keep their training current and mark themselves away; coordinators run the roster, training, harvests, applications and communication.
 
 The same code runs production and the sales demo. `DEMO_MODE=1` turns on the persona picker, regenerates demo data every day and sends no email. See [DEMO.md](DEMO.md) for the walkthrough and [DEPLOY.md](DEPLOY.md) for running it on Coolify.
 
