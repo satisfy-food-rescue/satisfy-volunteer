@@ -47,7 +47,7 @@ function Profile({ session }: { session: MobileSession }) {
         </View>
       </View>
       <Roles me={me} />
-      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} />
+      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} />
       <NotificationsRow />
       {!session.demo && <SignInSecurity />}
       <ProfileForm me={me} />
@@ -107,14 +107,16 @@ const NOT_FOR_HARVEST_ONLY = new Set<Href>(["/slot", "/harvest"]);
 const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: MobileSession["badges"]) => number }[] = [
   { href: "/slot", label: "My regular slot and absences", icon: "calendarCheck" },
   { href: "/harvest", label: "Harvest", icon: "leaf" },
+  { href: "/attendance", label: "Harvest attendance", icon: "attendance" },
   { href: "/induction", label: "Induction", icon: "induction", count: (b) => b.induction },
   { href: "/agreements", label: AGREEMENTS_TITLE, icon: "signature" },
   { href: "/resources", label: RESOURCES_TITLE, icon: "book" },
 ];
 
-function Links({ badges, onlyHarvest }: { badges: MobileSession["badges"]; onlyHarvest: boolean }) {
+/** Harvest attendance is for a harvest's lead, and coordinators. */
+function Links({ badges, onlyHarvest, attendance }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean }) {
   const t = useTheme();
-  const links = onlyHarvest ? LINKS.filter((l) => !NOT_FOR_HARVEST_ONLY.has(l.href)) : LINKS;
+  const links = LINKS.filter((l) => !(onlyHarvest && NOT_FOR_HARVEST_ONLY.has(l.href)) && (attendance || l.href !== "/attendance"));
   return (
     <Card padded={false}>
       {links.map((l, i) => {

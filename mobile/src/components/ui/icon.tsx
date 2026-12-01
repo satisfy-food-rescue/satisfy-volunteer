@@ -57,6 +57,9 @@ const ICONS = {
   inDevelopment: ["hammer.fill", "construction"],
   helpingHand: ["heart.fill", "favorite"],
   basket: ["basket.fill", "shopping_basket"],
+  siteSafety: ["cross.case.fill", "health_and_safety"],
+  attendance: ["checklist", "fact_check"],
+  xCircle: ["xmark.circle.fill", "cancel"],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
 
 export type IconName = keyof typeof ICONS;

@@ -27,6 +27,9 @@ describe("routeForWebPath", () => {
 
   it("maps a new resource's notification to that resource", () => {
     expect(routeForWebPath("/app/resources/cm456")).toEqual({ pathname: "/resources/[id]", params: { id: "cm456" } });
+    // A harvest lead's email links to the harvest's attendance.
+    expect(routeForWebPath("/app/attendance")).toBe("/attendance");
+    expect(routeForWebPath("/app/attendance/cm789")).toEqual({ pathname: "/attendance/[id]", params: { id: "cm789" } });
     expect(routeForWebPath("/app/agreements/cm789")).toEqual({ pathname: "/agreements/[id]", params: { id: "cm789" } });
   });
 

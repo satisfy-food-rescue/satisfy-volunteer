@@ -5,6 +5,7 @@ import { dateToISO, todayISO } from "../dates";
 import { consentAnswered, inHarvestPool, sortRoles } from "../domain";
 import { isDemo } from "../env";
 import { coverGaps, coverableGaps, trainingContext } from "../volunteer-data";
+import { offersAttendance } from "../attendance";
 
 export function meView(v: Volunteer): Me {
   return {
@@ -29,7 +30,7 @@ export function meView(v: Volunteer): Me {
 /** Badges count exactly what the web tab bar does (src/app/app/layout.tsx). */
 export async function mobileSession(me: Volunteer): Promise<MobileSession> {
   const today = todayISO();
-  const [gaps, training] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today)]);
+  const [gaps, training, attendance] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), offersAttendance(me, today)]);
   const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today });
   return {
     me: meView(me),
@@ -41,5 +42,6 @@ export async function mobileSession(me: Volunteer): Promise<MobileSession> {
       induction: training.induction.outstanding + (consentAnswered(me) ? 0 : 1),
       policies: 0,
     },
+    attendance,
   };
 }

@@ -1,6 +1,6 @@
 # Satisfy Volunteers: native app
 
-The volunteer app for iOS and Android, built with Expo SDK 58 and Expo Router. It covers everything a volunteer does on the web app (`/app`): Home, booking and cancelling shifts, covering gaps, training (online modules and in-person sessions), the regular slot and Mark me away, the harvest pool and the profile. Coordinator tools stay on the web.
+The volunteer app for iOS and Android, built with Expo SDK 58 and Expo Router. It covers everything a volunteer does on the web app (`/app`): Home, booking and cancelling shifts, covering gaps, training (online modules and in-person sessions), the regular slot and Mark me away, the harvest pool, harvest site inductions and the profile. Coordinator tools stay on the web, except Harvest attendance, which a harvest's lead and coordinators use from the orchard.
 
 It talks to the Next.js app at the repo root through `/api/mobile/*`. The contract both sides compile against is `packages/core/src/api.ts`; see "Native app API" in the root README.
 
@@ -57,7 +57,7 @@ src/app                  routes only (Expo Router)
   sign-in.tsx            password, Google, Apple and passkey sign-in; the persona picker on the demo
   (tabs)/_layout.tsx     native tab bar with badges
   (tabs)/(home,shifts,cover,training,me,harvest)/   one stack per tab, sharing shift/[id], module/[code],
-                                                    slot, harvest, induction, agreements, resources. Harvest is a tab
+                                                    slot, harvest, induction, agreements, resources, attendance. Harvest is a tab
                                                     only for harvest-only volunteers, in place of Shifts
                                                     and Cover
   mark-away.tsx, role-request.tsx           form sheets

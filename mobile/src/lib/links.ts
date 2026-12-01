@@ -42,6 +42,8 @@ export function routeForWebPath(url: string | undefined | null): Href {
     // Policies became resources; older emails still link there.
     case "policies":
       return id ? { pathname: "/resources/[id]", params: { id } } : "/resources";
+    case "attendance":
+      return id ? { pathname: "/attendance/[id]", params: { id } } : "/attendance";
     case "profile":
       return TAB.me;
     default:

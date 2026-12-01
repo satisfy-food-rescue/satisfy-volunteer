@@ -13,6 +13,7 @@ import { grantAdminAccess, revokeAdminAccess, setCoordinatorType, setCoordinator
 import { approveSignUp } from "@/lib/applications";
 import { shiftById } from "@/lib/roster";
 import { sendShiftCallout } from "@/lib/callouts";
+import { LEAD_CANDIDATES, tellLead, tellSiteInductionChanged } from "@/lib/harvest-admin";
 import { announcementSchema, audienceSchema, resolveAudience, sendAnnouncement, type AnnouncementInput, type AudienceInput } from "@/lib/announcements";
 import { moduleStatuses } from "@/lib/training";
 import { runMojReminders, runReminders, runShiftReminders } from "@/lib/reminders";
@@ -129,6 +130,9 @@ const shiftFormSchema = z.object({
   title: z.string().trim().max(80),
   location: z.string().trim().max(160),
   notes: z.string().trim().max(1000),
+  /** A harvest's site induction: the words, a link to a document, or both. */
+  siteInduction: z.string().trim().max(6000),
+  siteInductionUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, error: "The link must start with https://" }).max(500)]),
   capacity: z.number().int().min(1).max(60),
   needed: z.number().int().min(1).max(60),
   /** Save as a draft (false) or make it visible and bookable (true). */
@@ -143,7 +147,10 @@ export type ShiftFormResult = ActionResult & { id?: string; field?: keyof ShiftF
 export async function saveShift(input: ShiftFormInput): Promise<ShiftFormResult> {
   await requireAdmin();
   const parsed = shiftFormSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Please check the shift details." };
+  if (!parsed.success) {
+    const link = parsed.error.issues.find((i) => i.path[0] === "siteInductionUrl");
+    return link ? { ok: false, error: "The link must start with https://", field: "siteInductionUrl" } : { ok: false, error: "Please check the shift details." };
+  }
   const d = parsed.data;
   if (d.endTime <= d.startTime) return { ok: false, error: "End time must be after the start time.", field: "endTime" };
   if (d.needed > d.capacity) return { ok: false, error: "Pickers needed cannot be more than the maximum.", field: "needed" };
@@ -159,7 +166,14 @@ export async function saveShift(input: ShiftFormInput): Promise<ShiftFormResult>
   if (before && before.shift.status === "SCHEDULED" && !d.publish) return { ok: false, error: "A published shift cannot go back to draft. Cancel it instead." };
 
   const publishing = d.publish && before?.shift.status !== "SCHEDULED";
+  // Only harvests have a site induction. Changing it asks again.
+  const harvest = template.kind === "HARVEST";
+  const induction = { siteInduction: (harvest && d.siteInduction) || null, siteInductionUrl: (harvest && d.siteInductionUrl) || null };
+  const inductionChanged = induction.siteInduction !== (before?.shift.siteInduction ?? null) || induction.siteInductionUrl !== (before?.shift.siteInductionUrl ?? null);
+  const hasInduction = Boolean(induction.siteInduction || induction.siteInductionUrl);
   const data = {
+    ...induction,
+    ...(inductionChanged ? { siteInductionUpdatedAt: hasInduction ? new Date() : null } : {}),
     templateId: d.templateId,
     date: isoToDate(d.date),
     startTime: d.startTime,
@@ -177,18 +191,23 @@ export async function saveShift(input: ShiftFormInput): Promise<ShiftFormResult>
   // gives them, once it is published.
   const regulars = publishing ? (await db.$transaction((tx) => rosterRegulars(tx, shift.id))).added : 0;
   let told = 0;
-  if (publishing && d.callout) {
-    const view = await shiftById(shift.id);
-    if (view) told = await sendShiftCallout(view);
+  let reread = 0;
+  const after = d.publish ? await shiftById(shift.id) : null;
+  if (after) {
+    if (publishing && d.callout) told = await sendShiftCallout(after);
+    if (publishing) await tellLead(after);
+    if (inductionChanged && hasInduction && !publishing) reread = await tellSiteInductionChanged(after);
   }
   revalidateAll();
   const message = !d.publish
     ? "Saved as a draft. Only coordinators can see it."
     : publishing
       ? `Published.${regularsNote(regulars)}${d.callout ? ` ${told} ${told === 1 ? "volunteer has" : "volunteers have"} been emailed, with a push notification for anyone using the app.` : " Volunteers can now see and book it."}`
-      : before && before.confirmedCount > 0
-        ? "Saved. Use Message crew to tell the people booked on it what changed."
-        : "Saved.";
+      : reread > 0
+        ? `Saved. ${reread} ${reread === 1 ? "person signed up has" : "people signed up have"} been asked to read the site induction again.`
+        : before && before.confirmedCount > 0
+          ? "Saved. Use Message crew to tell the people booked on it what changed."
+          : "Saved.";
   return { ok: true, message, id: shift.id };
 }
 
@@ -208,12 +227,35 @@ export async function publishShift(shiftId: string, callout: boolean): Promise<A
   if (count === 0) return { ok: false, error: "That shift is already published." };
   const regulars = (await db.$transaction((tx) => rosterRegulars(tx, shiftId))).added;
   let told = 0;
-  if (callout) {
-    const published = await shiftById(shiftId);
-    if (published) told = await sendShiftCallout(published);
+  const published = await shiftById(shiftId);
+  if (published) {
+    if (callout) told = await sendShiftCallout(published);
+    await tellLead(published);
   }
   revalidateAll();
   return { ok: true, message: callout ? `Published.${regularsNote(regulars)} ${told} ${told === 1 ? "volunteer has" : "volunteers have"} been emailed, with a push notification for anyone using the app.` : `Published.${regularsNote(regulars)} Volunteers can now see and book it.` };
+}
+
+/** Picks who leads a harvest on site: anyone in the harvest pool, or a
+ *  coordinator. They are told, and can mark attendance from their phone on
+ *  the day. Null takes the lead off. */
+export async function setHarvestLead(shiftId: string, volunteerId: string | null): Promise<ActionResult> {
+  await requireAdmin();
+  const view = await shiftById(shiftId, { drafts: true });
+  if (!view || view.kind !== "HARVEST") return { ok: false, error: "That harvest no longer exists." };
+  if (view.shift.status === "CANCELLED") return { ok: false, error: "That harvest is cancelled." };
+  if (volunteerId === view.shift.leadId) return { ok: true, message: "No change." };
+  if (volunteerId) {
+    const lead = await db.volunteer.findFirst({ where: { id: volunteerId, ...LEAD_CANDIDATES }, select: { firstName: true } });
+    if (!lead) return { ok: false, error: "Only someone in the harvest pool, or a coordinator, can lead a harvest." };
+  }
+  await db.shift.update({ where: { id: shiftId }, data: { leadId: volunteerId } });
+  const after = volunteerId ? await shiftById(shiftId, { drafts: true }) : null;
+  const told = after ? await tellLead(after) : false;
+  revalidateAll();
+  if (!after?.shift.lead) return { ok: true, message: "Lead removed." };
+  const name = after.shift.lead.firstName;
+  return { ok: true, message: told ? `${name} is leading this harvest and has been told.` : view.isDraft ? `${name} will lead this harvest, and is told when it is published.` : `${name} is leading this harvest again.` };
 }
 
 export async function deleteDraftShift(shiftId: string): Promise<ActionResult> {

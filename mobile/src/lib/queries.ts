@@ -5,6 +5,9 @@ import { useCallback, useRef } from "react";
 
 import type {
   AgreementList,
+  AttendanceDetail,
+  AttendanceInput,
+  AttendanceList,
   AuthConfig,
   AwayInput,
   ConsentInput,
@@ -47,6 +50,8 @@ export const keys = {
   agreement: (id: string) => ["agreement", id],
   resources: ["resources"],
   resource: (id: string) => ["resource", id],
+  attendance: ["attendance"],
+  attendanceShift: (id: string) => ["attendance", id],
   authConfig: ["auth-config"],
   security: ["security"],
 } as const;
@@ -70,6 +75,8 @@ export const useAgreements = () => useQuery({ queryKey: keys.agreements, queryFn
 export const useAgreement = (id: string) => useQuery({ queryKey: keys.agreement(id), queryFn: () => api<DocumentItem>(`/agreements/${encodeURIComponent(id)}`) });
 export const useResources = () => useQuery({ queryKey: keys.resources, queryFn: () => api<ResourceList>("/resources") });
 export const useResource = (id: string) => useQuery({ queryKey: keys.resource(id), queryFn: () => api<ResourceItem>(`/resources/${encodeURIComponent(id)}`) });
+export const useAttendance = () => useQuery({ queryKey: keys.attendance, queryFn: () => api<AttendanceList>("/attendance") });
+export const useAttendanceShift = (id: string) => useQuery({ queryKey: keys.attendanceShift(id), queryFn: () => api<AttendanceDetail>(`/attendance/${encodeURIComponent(id)}`) });
 /** Which sign-in methods the server offers. Read before signing in. */
 export const useAuthConfig = () => useQuery({ queryKey: keys.authConfig, queryFn: () => api<AuthConfig>("/auth/config"), staleTime: 5 * 60_000 });
 export const useSecurity = () => useQuery({ queryKey: keys.security, queryFn: () => api<SecurityOverview>("/security") });
@@ -121,6 +128,10 @@ export function useAction<TInput = void>(
 
 export const actions = {
   book: (shiftId: string) => api<MutationOk>(`/shifts/${encodeURIComponent(shiftId)}/book`, { method: "POST" }),
+  /** Signs up having ticked that they read and accept the site induction. */
+  bookAccepting: (shiftId: string) => api<MutationOk>(`/shifts/${encodeURIComponent(shiftId)}/book`, { method: "POST", body: { acceptSiteInduction: true } }),
+  acceptSiteInduction: (shiftId: string) => api<MutationOk>(`/shifts/${encodeURIComponent(shiftId)}/site-induction`, { method: "POST" }),
+  markAttendance: ({ shiftId, ...input }: AttendanceInput & { shiftId: string }) => api<MutationOk>(`/attendance/${encodeURIComponent(shiftId)}`, { method: "POST", body: input }),
   cancel: (assignmentId: string) => api<MutationOk>(`/assignments/${encodeURIComponent(assignmentId)}/cancel`, { method: "POST" }),
   markAway: (input: AwayInput) => api<MutationOk>("/absences", { method: "POST", body: input }),
   removeAbsence: (id: string) => api<MutationOk>(`/absences/${encodeURIComponent(id)}`, { method: "DELETE" }),

@@ -18,7 +18,7 @@ import type * as Api from "@satisfy/core/api";
 import { addDays, isoToDate, todayISO } from "../src/lib/dates";
 import { SESSION_COOKIE } from "../src/lib/auth-shared";
 import { PERSONAS } from "../src/lib/personas";
-import { harvestOnly } from "@satisfy/core/domain";
+import { ATTENDANCE_DAYS_AFTER, harvestOnly } from "@satisfy/core/domain";
 import { TEMPLATES } from "../src/lib/email-templates";
 
 const base = process.env.BASE_URL ?? "http://localhost:3000";
@@ -74,7 +74,17 @@ async function resolvers(): Promise<Record<string, string[]>> {
     // Older emails link here; each one redirects to its new page.
     "/app/policies/[id]": ids(await db.document.findMany({ where: { archived: false }, select: { id: true } })),
     "/admin/emails/[key]": TEMPLATES.map((t) => t.key),
+    // Harvests with a lead, whose attendance only the lead (and coordinators)
+    // can open.
+    "/app/attendance/[id]": ids(await db.shift.findMany({ where: { leadId: { not: null }, status: "SCHEDULED", date: { gte: isoToDate(addDays(today, -ATTENDANCE_DAYS_AFTER)) } }, select: { id: true } })),
   };
+}
+
+/** Harvest attendance is only for a harvest's lead (and coordinators, who
+ *  are not volunteer personas here): who leads which harvest. */
+async function leads(): Promise<Map<string, string>> {
+  const shifts = await db.shift.findMany({ where: { leadId: { not: null } }, select: { id: true, leadId: true } });
+  return new Map(shifts.map((s) => [s.id, s.leadId!]));
 }
 
 function routes() {
@@ -100,6 +110,8 @@ function movedTo(route: string, path: string, agreementIds: Set<string>): string
 async function main() {
   const values = await resolvers();
   const agreementIds = new Set(values["/app/agreements/[id]"]);
+  const leadOf = await leads();
+  const leaders = new Set(values["/app/attendance/[id]"].map((id) => leadOf.get(id)));
   const personas = await db.volunteer.findMany({ where: { email: { in: PERSONAS.map((p) => p.email) } } });
   const admins = personas.filter((p) => p.role === "ADMIN");
   const volunteers = personas.filter((p) => p.role !== "ADMIN");
@@ -132,7 +144,9 @@ async function main() {
       const away = area === volunteers && harvestOnly(p) ? HARVEST_ONLY_REDIRECTS[route] : undefined;
       for (const path of paths) {
         const location = movedTo(route, path, agreementIds) ?? away;
-        checks.push({ path, persona: keyOf(p), cookie: cookies.get(p.id), expect: location ? 307 : 200, location, secrets });
+        // Someone who leads no harvest gets a 404 for attendance.
+        const hidden = (route === "/app/attendance" && !leaders.has(p.id)) || (route === "/app/attendance/[id]" && leadOf.get(decodeURIComponent(path.split("/").at(-1)!)) !== p.id);
+        checks.push({ path, persona: keyOf(p), cookie: cookies.get(p.id), expect: location ? 307 : hidden ? 404 : 200, location, secrets });
       }
     }
   }
@@ -158,7 +172,7 @@ async function main() {
     }),
   );
 
-  const apiChecks = await mobileApiChecks(admins, volunteers, values, failures);
+  const apiChecks = await mobileApiChecks(admins, volunteers, values, leadOf, failures);
   const total = checks.length + apiChecks;
 
   if (failures.length) {
@@ -180,7 +194,7 @@ const shiftOk = (s: Api.ShiftSummary) => isStr(s.id) && isStr(s.iso) && isStr(s.
 
 /** Every read endpoint as every volunteer persona, plus the auth edges.
  *  Returns how many calls were made; problems go into `failures`. */
-async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], values: Record<string, string[]>, failures: string[]) {
+async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], values: Record<string, string[]>, leadOf: Map<string, string>, failures: string[]) {
   let calls = 0;
   async function call<T>(who: string, method: string, path: string, opts: { token?: string; body?: unknown; expect?: number; check?: (body: T) => boolean } = {}) {
     calls++;
@@ -222,12 +236,12 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
       if (!token) return;
       const today = todayISO();
       const get = <T>(path: string, check: (b: T) => boolean) => call<T>(who, "GET", path, { token, check });
-      await get<Api.MobileSession>("/session", (b) => b.me.id === v.id && b.today === today && isNum(b.badges.cover) && isNum(b.badges.training) && isNum(b.badges.induction) && b.badges.policies === 0);
-      await get<Api.Home>("/home", (b) => b.today === today && isStr(b.empty.cta) && isNum(b.impact.meals) && (b.next === null || shiftOk(b.next)));
+      await get<Api.MobileSession>("/session", (b) => b.me.id === v.id && b.today === today && isNum(b.badges.cover) && isNum(b.badges.training) && isNum(b.badges.induction) && b.badges.policies === 0 && typeof b.attendance === "boolean");
+      await get<Api.Home>("/home", (b) => b.today === today && isStr(b.empty.cta) && isNum(b.impact.meals) && (b.next === null || shiftOk(b.next)) && (b.leading === null || isNum(b.leading.toMark)));
       for (const week of ["", `?week=${addDays(today, 7)}`]) {
         await get<Api.ShiftsWeek>(`/shifts${week}`, (b) => b.days.length === 5 && b.days.every((d) => isArr(d.shifts) && d.shifts.every(shiftOk)));
       }
-      for (const id of shiftIds) await get<Api.ShiftDetail>(`/shifts/${id}`, (b) => b.id === id && shiftOk(b) && isArr(b.stops));
+      for (const id of shiftIds) await get<Api.ShiftDetail>(`/shifts/${id}`, (b) => b.id === id && shiftOk(b) && isArr(b.stops) && (b.siteInduction === null || (isArr(b.siteInduction.paragraphs) && typeof b.siteInduction.current === "boolean")));
       await get<Api.CoverList>("/cover", (b) => b.shifts.every((s) => shiftOk(s) && s.isGap));
       await get<Api.TrainingOverview>("/training", (b) => b.required.length > 0 && isNum(b.summary.current) && isArr(b.sessions) && isArr(b.comingSoon) && typeof b.induction.complete === "boolean");
       await get<Api.InductionOverview>("/induction", (b) => b.today === today && isStr(b.moj.status) && isStr(b.moj.requestUrl) && b.agreements.every((a) => a.kind === "AGREEMENT" && isNum(a.version)));
@@ -237,6 +251,14 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
       for (const id of resourceIds) await get<Api.ResourceItem>(`/resources/${id}`, (b) => b.id === id && isArr(b.paragraphs));
       // App builds up to 1.0.3: agreements and policies, none to tick.
       await get<Api.PolicyList>("/policies", (b) => b.documents.length === agreementIds.length + policyCount && b.documents.every((d) => d.kind === "AGREEMENT" || !d.needsAction));
+      // Harvest attendance: only for the lead of a harvest.
+      const leading = values["/app/attendance/[id]"].filter((id) => leadOf.get(id) === v.id);
+      if (leading.length > 0) {
+        await get<Api.AttendanceList>("/attendance", (b) => b.today === today && leading.every((id) => b.shifts.some((s) => s.id === id && s.leading)));
+        for (const id of leading) await get<Api.AttendanceDetail>(`/attendance/${id}`, (b) => b.id === id && b.crew.every((c) => isStr(c.assignmentId) && isStr(c.status)));
+      } else {
+        await call(who, "GET", "/attendance", { token, expect: 404 });
+      }
       for (const code of moduleCodes) await get<Api.TrainingModuleDetail>(`/training/modules/${code}`, (b) => b.module.code === code && isArr(b.paragraphs) && isArr(b.links));
       await get<Api.SlotOverview>("/slot", (b) => isArr(b.slots) && isArr(b.absences) && isArr(b.upcoming));
       await get<Api.SecurityOverview>("/security", (b) => typeof b.hasPassword === "boolean" && typeof b.appleAvailable === "boolean" && isArr(b.passkeys) && isStr(b.manageUrl));

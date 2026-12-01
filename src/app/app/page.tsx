@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, CalendarOff, ChevronRight, GraduationCap, HandHelping, MapPin, Repeat, Sprout } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarOff, ChevronRight, ClipboardCheck, GraduationCap, HandHelping, MapPin, Repeat, Sprout } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { WEEKDAY_SHORT, formatDay, formatTimeRange, isoToDate, relativeDays, todayISO, formatDayLong, weekdayOf } from "@/lib/dates";
 import { loadHome } from "@/lib/home";
+import { unmarked } from "@/lib/attendance";
 import { crewNamesHidden, harvestOnly } from "@/lib/domain";
 import { IMPACT, compactCount, formatCount } from "@/lib/brand";
 import type { ShiftView } from "@/lib/roster";
@@ -65,7 +66,7 @@ function AgendaRow({ view, meId }: { view: ShiftView; meId: string }) {
 export default async function HomePage() {
   const me = await requireVolunteer();
   const today = todayISO();
-  const { next, later, year, coverable, harvest, alert, empty, sessions } = await loadHome(me, today);
+  const { next, later, year, coverable, harvest, alert, empty, sessions, leading } = await loadHome(me, today);
   const others = next && !crewNamesHidden(next.kind) ? next.confirmed.filter((a) => a.volunteerId !== me.id) : [];
   const onlyHarvest = harvestOnly(me);
   // Before a first shift, the getting-started alert says what the empty
@@ -92,6 +93,20 @@ export default async function HomePage() {
           <span className="mt-0.5 block text-sm leading-snug opacity-90">{alert.text}</span>
         </span>
         <ArrowRight className="mt-1 size-5 shrink-0" aria-hidden />
+      </Link>
+    ),
+    leading && (
+      <Link key="leading" href={`/app/attendance/${leading.shift.id}`} className="flex items-center gap-3 rounded-2xl border border-teal/40 bg-card p-4 shadow-sm transition-colors hover:border-teal">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-teal-tint text-teal-deep">
+          <ClipboardCheck className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold text-ink">{leading.iso === today ? `You're leading ${leading.name} today` : `Finish marking ${leading.name}`}</span>
+          <span className="block text-sm text-muted-foreground">
+            {unmarked(leading) > 0 ? `${unmarked(leading)} of ${leading.confirmedCount} still to mark. Tap to mark who turned up.` : "Everyone is marked. Tap to see the crew."}
+          </span>
+        </span>
+        <ArrowRight className="size-5 shrink-0 text-teal" aria-hidden />
       </Link>
     ),
     sessions.length > 0 && (

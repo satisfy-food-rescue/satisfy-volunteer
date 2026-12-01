@@ -8,8 +8,22 @@ import * as A from "@/lib/volunteer-actions";
 import type { ActionResult } from "@/lib/volunteer-actions";
 import type { z } from "zod";
 
-export async function bookShift(shiftId: string): Promise<ActionResult> {
-  return A.bookShift(await requireVolunteer(), shiftId);
+export async function bookShift(shiftId: string, input: z.infer<typeof A.bookSchema> = {}): Promise<ActionResult> {
+  const me = await requireVolunteer();
+  const parsed = A.bookSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Please try again." };
+  return A.bookShift(me, shiftId, parsed.data);
+}
+
+export async function acceptSiteInduction(shiftId: string): Promise<ActionResult> {
+  return A.acceptSiteInduction(await requireVolunteer(), shiftId);
+}
+
+export async function markAttendance(input: z.infer<typeof A.attendanceSchema>): Promise<ActionResult> {
+  const me = await requireVolunteer();
+  const parsed = A.attendanceSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Please try again." };
+  return A.markAttendance(me, parsed.data);
 }
 
 export async function cancelBooking(assignmentId: string): Promise<ActionResult> {

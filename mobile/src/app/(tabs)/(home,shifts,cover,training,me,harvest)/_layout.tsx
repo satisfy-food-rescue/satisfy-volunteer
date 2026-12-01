@@ -68,6 +68,8 @@ export default function TabStackLayout({ segment }: { segment: string }) {
       <Stack.Screen name="agreements/[id]" options={{ title: "" }} />
       <Stack.Screen name="resources/index" options={{ title: RESOURCES_TITLE }} />
       <Stack.Screen name="resources/[id]" options={{ title: "" }} />
+      <Stack.Screen name="attendance/index" options={{ title: "Harvest attendance" }} />
+      <Stack.Screen name="attendance/[id]" options={{ title: "" }} />
     </Stack>
   );
 }

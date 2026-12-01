@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, UserMinus, UserPlus, X, Ban, HandHelping, Loader2, Phone, Zap, Send, Trash2, Megaphone } from "lucide-react";
-import { addToShift, cancelShift, deleteDraftShift, publishShift, removeFromShift, setAttendance } from "@/app/admin/actions";
+import { addToShift, cancelShift, deleteDraftShift, publishShift, removeFromShift, setAttendance, setHarvestLead } from "@/app/admin/actions";
+import { OptionSelect } from "@/components/shared/option-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { calloutAudience } from "@/components/admin/shift-form";
 import { ActionButton } from "@/components/app/action-button";
@@ -222,4 +223,42 @@ export function SourceChip({ source }: { source: string }) {
   if (source === "REGULAR") return <span className="text-xs text-muted-foreground">Regular</span>;
   if (source === "ADMIN") return <span className="text-xs text-muted-foreground">Added by coordinator</span>;
   return <span className="text-xs text-muted-foreground">Booked</span>;
+}
+
+export type LeadOption = { id: string; name: string; coordinator: boolean };
+
+/** Picks who leads a harvest on site and marks attendance from their phone. */
+export function HarvestLeadPicker({ shiftId, leadId, options }: { shiftId: string; leadId: string | null; options: LeadOption[] }) {
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const choose = (id: string | null) =>
+    start(async () => {
+      const r = await setHarvestLead(shiftId, id);
+      if (r.ok) {
+        toast.success(r.message);
+        router.refresh();
+      } else toast.error(r.error);
+    });
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="harvest-lead">Harvest lead</Label>
+      <div className="flex items-center gap-2">
+        <OptionSelect
+          id="harvest-lead"
+          value={leadId ?? ""}
+          placeholder="Pick who leads it on site"
+          onValueChange={(id) => choose(id)}
+          options={options.map((o) => ({ value: o.id, label: o.coordinator ? `${o.name} (coordinator)` : o.name }))}
+          aria-describedby="harvest-lead-hint"
+        />
+        {pending && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Saving" />}
+        {leadId && !pending && (
+          <Button variant="ghost" size="sm" className="h-11 shrink-0 text-muted-foreground" onClick={() => choose(null)}>
+            Remove
+          </Button>
+        )}
+      </div>
+      <p id="harvest-lead-hint" className="text-xs text-muted-foreground">Anyone in the harvest pool, or a coordinator. They are told, see the crew with phone numbers, and mark attendance from their phone on the day.</p>
+    </div>
+  );
 }

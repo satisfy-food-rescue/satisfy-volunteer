@@ -1,8 +1,10 @@
 import { router } from "expo-router";
+import { useState } from "react";
 import { Alert, View } from "react-native";
 
 import type { ShiftSummary } from "@satisfy/core/api";
 import { Button } from "@/components/ui/button";
+import { CheckRow } from "@/components/ui/check-row";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { TAB } from "@/lib/links";
@@ -97,6 +99,8 @@ export function ShiftActions({ shift, compact = false }: { shift: ShiftSummary; 
         </Text>
       );
     case "BOOK":
+      // From a list, open the harvest so its site induction can be read.
+      if (a.siteInduction) return compact ? <Button label="Read the site induction to sign up" variant="outline" block onPress={() => router.push({ pathname: "/shift/[id]", params: { id: shift.id } })} /> : <SignUpWithInduction shiftId={shift.id} />;
       return (
         <Button
           label={a.cover ? "I can cover this" : shift.kind === "HARVEST" ? "Sign me up" : "Book this shift"}
@@ -108,4 +112,19 @@ export function ShiftActions({ shift, compact = false }: { shift: ShiftSummary; 
         />
       );
   }
+}
+
+/** Signing up for a harvest with a site induction: they tick that they have
+ *  read it (it is on the screen above) before the button works. */
+function SignUpWithInduction({ shiftId }: { shiftId: string }) {
+  const [accepted, setAccepted] = useState(false);
+  const book = useAction(actions.bookAccepting);
+  return (
+    <View style={{ gap: 12 }}>
+      <CheckRow checked={accepted} onToggle={() => setAccepted(!accepted)}>
+        I have read the site induction above and accept it.
+      </CheckRow>
+      <Button label="Sign me up" block disabled={!accepted} loading={book.isPending} onPress={() => book.mutate(shiftId)} />
+    </View>
+  );
 }

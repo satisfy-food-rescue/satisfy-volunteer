@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { Clock, HandHelping, MapPin, MessageSquareText, Store, UserRound, Users, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, ClipboardCheck, Clock, HandHelping, MapPin, MessageSquareText, Store, UserRound, Users, type LucideIcon } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { formatDay, formatDayLong, formatTimeRange, relativeDays, todayISO } from "@/lib/dates";
 import { shiftById } from "@/lib/roster";
@@ -13,6 +14,9 @@ import { ShiftActions } from "@/components/app/shift-actions";
 import { Photo, shiftPhoto } from "@/components/shared/photo";
 import { AppPage, AppPageHeader, BackLink } from "@/components/app/app-page-header";
 import { crewNamesHidden, fullName } from "@/lib/domain";
+import { siteInductionStatus } from "@/lib/site-induction";
+import { canSeeAttendance, leadsShift } from "@/lib/attendance";
+import { SiteInduction } from "@/components/app/site-induction";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Shift" };
@@ -47,10 +51,13 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
   const mine = view.confirmed.find((a) => a.volunteerId === me.id) ?? null;
   const blocker = elig.blockers[0]?.module.code ?? null;
   const harvest = view.kind === "HARVEST";
+  const induction = siteInductionStatus(view.shift, me.id);
+  const leading = leadsShift(me, view);
+  const attendance = canSeeAttendance(me, view);
 
   const actions = (
     <ShiftActions
-      state={{ shiftId: view.shift.id, mine: mine ? { id: mine.id, source: mine.source } : null, isPast: view.iso < today, isCancelled: view.shift.status === "CANCELLED", isFull: view.isFull, isGap: view.isGap, eligible: elig.eligible, reason: elig.reason, blockerModuleCode: blocker, fix: elig.eligible ? null : lockFix(elig, view.kind), harvest }}
+      state={{ shiftId: view.shift.id, mine: mine ? { id: mine.id, source: mine.source } : null, isPast: view.iso < today, isCancelled: view.shift.status === "CANCELLED", isFull: view.isFull, isGap: view.isGap, eligible: elig.eligible, reason: elig.reason, blockerModuleCode: blocker, fix: elig.eligible ? null : lockFix(elig, view.kind), harvest, siteInductionNeeded: Boolean(induction && !induction.current) }}
     />
   );
 
@@ -107,6 +114,10 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
               <p className="mt-2 max-w-prose whitespace-pre-line text-ink">{view.shift.notes}</p>
             </section>
           )}
+
+          {induction && (
+            <SiteInduction shiftId={view.shift.id} title={view.name} url={view.shift.siteInductionUrl} body={view.shift.siteInduction} status={induction} signedUp={Boolean(mine)} upcoming={view.iso >= today && view.shift.status === "SCHEDULED"} />
+          )}
         </div>
 
         <div className="flex flex-col gap-6 @4xl/app:sticky @4xl/app:top-8 @4xl/app:col-span-5 @6xl/app:col-span-4">
@@ -135,6 +146,17 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
               {actions}
             </div>
           ) : null}
+
+          {attendance && (
+            <Link href={`/app/attendance/${view.shift.id}`} className="flex min-h-14 items-center gap-3 rounded-2xl border border-teal/40 bg-teal-tint-soft px-4 py-3 text-ink hover:border-teal">
+              <ClipboardCheck className="size-5 shrink-0 text-teal" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold">{leading ? "You're leading this harvest" : "Harvest attendance"}</span>
+                <span className="block text-sm text-ink-soft">See the crew and mark who turned up.</span>
+              </span>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+            </Link>
+          )}
 
           <section aria-labelledby="crew">
             <h2 id="crew" className="mb-2 text-xl text-ink">Who&apos;s on</h2>

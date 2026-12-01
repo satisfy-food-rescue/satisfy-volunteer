@@ -81,6 +81,13 @@ export function crewNamesHidden(kind: ShiftKind): boolean {
   return kind === HARVEST_ROLE;
 }
 
+/** A harvest's lead, and coordinators, mark who turned up from their phone,
+ *  from the day of the harvest until this many days after it. Coordinators
+ *  can always change it in the admin. */
+export const ATTENDANCE_DAYS_AFTER = 7;
+/** Harvests a lead sees ahead of the day, to know their crew. */
+export const LEAD_DAYS_AHEAD = 28;
+
 export type AccountRole = "ADMIN" | "VOLUNTEER";
 
 /** Which coordinator emails an admin gets. Every coordinator sees the whole
@@ -189,7 +196,9 @@ export type EmailKind =
   | "MOJ_CHECK_RENEWAL"
   | "MOJ_CHECK_RENEWAL_COORDINATOR"
   | "DOCUMENT_UPDATED"
-  | "RESOURCE_ADDED";
+  | "RESOURCE_ADDED"
+  | "HARVEST_LEAD"
+  | "SITE_INDUCTION_UPDATED";
 
 export const EMAIL_KIND_LABEL: Record<EmailKind, string> = {
   TRAINING_DUE_SOON: "Training due soon",
@@ -225,6 +234,8 @@ export const EMAIL_KIND_LABEL: Record<EmailKind, string> = {
   MOJ_CHECK_RENEWAL_COORDINATOR: "MOJ check renewal (coordinator)",
   DOCUMENT_UPDATED: "Agreement updated",
   RESOURCE_ADDED: "New resource",
+  HARVEST_LEAD: "Harvest lead",
+  SITE_INDUCTION_UPDATED: "Site induction updated",
 };
 
 export type Channel = "EMAIL" | "PUSH";

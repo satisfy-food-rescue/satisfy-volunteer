@@ -869,6 +869,95 @@ export function shiftAddedPush(p: ShiftAddedParams): EmailDraft {
   return build(SHIFT_ADDED_PUSH, addedValues(p), { kind: p.covering ? "COVER_CONFIRMED" : "SHIFT_ADDED", ctaHref: `/app/shifts/${p.shiftId}` });
 }
 
+// ---------------------------------------------------------------------------
+// Harvest leads and site inductions
+// ---------------------------------------------------------------------------
+
+const HARVEST_PLACEHOLDERS = { firstName: FIRST_NAME, shiftName: "The harvest, e.g. Apple picking at Loburn", day: DAY, date: LONG_DATE, time: TIME, location: "Where it is" };
+const HARVEST_SAMPLE = { firstName: "Emma", shiftName: "Apple picking at Loburn", day: "Sat 12 Dec", date: "Saturday 12 December", time: "9am - 12pm", location: "Loburn orchard, 112 Hodgsons Road" };
+
+const HARVEST_LEAD = spec({
+  key: "harvest-lead",
+  kind: "HARVEST_LEAD",
+  channel: "EMAIL",
+  name: "Harvest lead",
+  audience: "volunteer",
+  when: "When you make someone the lead for a harvest.",
+  placeholders: HARVEST_PLACEHOLDERS,
+  sample: HARVEST_SAMPLE,
+  subject: "You're leading {shiftName}, {day}",
+  preview: "Mark who turns up from your phone on the day.",
+  body: `Kia ora {firstName},\n\nThank you for leading {shiftName} on {date}, {time}, at {location}.\n\nYou can see the crew and their phone numbers under Harvest attendance in the app or on the website. On the day, mark who turned up and who didn't, right there on your phone.\n\nIf you can no longer lead it, reply to this email so we can find someone else.\n\n${SIGN_OFF}`,
+  ctaLabel: "See the crew",
+});
+
+const HARVEST_LEAD_PUSH = spec({
+  key: "harvest-lead-push",
+  kind: "HARVEST_LEAD",
+  channel: "PUSH",
+  name: "Harvest lead (push)",
+  audience: "volunteer",
+  when: "With the email, to volunteers with the app on their phone.",
+  placeholders: HARVEST_PLACEHOLDERS,
+  sample: HARVEST_SAMPLE,
+  subject: "You're leading {shiftName}",
+  preview: "{day}, {time}. Tap to see the crew.",
+  body: "You're the lead for {shiftName} on {date}, {time}. Tap to see the crew; on the day, mark who turned up.",
+  ctaLabel: "See the crew",
+});
+
+const SITE_INDUCTION_UPDATED = spec({
+  key: "site-induction-updated",
+  kind: "SITE_INDUCTION_UPDATED",
+  channel: "EMAIL",
+  name: "Site induction updated",
+  audience: "volunteer",
+  when: "When you change the site induction of a harvest people are signed up for.",
+  placeholders: HARVEST_PLACEHOLDERS,
+  sample: HARVEST_SAMPLE,
+  subject: "Site induction updated: {shiftName}, {day}",
+  preview: "Please read it again and tick that you accept it.",
+  body: `Kia ora {firstName},\n\nThe site induction for {shiftName} on {date}, {time}, at {location} has changed.\n\nIt covers health and safety on site, so please read it again and tick that you accept it before the day. You are still signed up.\n\n${SIGN_OFF}`,
+  ctaLabel: "Read the site induction",
+});
+
+const SITE_INDUCTION_UPDATED_PUSH = spec({
+  key: "site-induction-updated-push",
+  kind: "SITE_INDUCTION_UPDATED",
+  channel: "PUSH",
+  name: "Site induction updated (push)",
+  audience: "volunteer",
+  when: "With the email, to volunteers with the app on their phone.",
+  placeholders: HARVEST_PLACEHOLDERS,
+  sample: HARVEST_SAMPLE,
+  subject: "Site induction updated",
+  preview: "{shiftName}, {day}. Please read it again.",
+  body: "The site induction for {shiftName} on {date} has changed. Please read it again and tick that you accept it.",
+  ctaLabel: "Read it",
+});
+
+type HarvestParams = { firstName: string; shiftName: string; dateISO: string; start: string; end: string; location: string; shiftId: string };
+
+function harvestValues(p: HarvestParams) {
+  return { firstName: p.firstName, shiftName: p.shiftName, day: formatDay(p.dateISO), date: formatDayLong(p.dateISO), time: formatTimeRange(p.start, p.end), location: p.location };
+}
+
+export function harvestLead(p: HarvestParams): EmailDraft {
+  return build(HARVEST_LEAD, harvestValues(p), { ctaHref: `/app/attendance/${p.shiftId}` });
+}
+
+export function harvestLeadPush(p: HarvestParams): EmailDraft {
+  return build(HARVEST_LEAD_PUSH, harvestValues(p), { ctaHref: `/app/attendance/${p.shiftId}` });
+}
+
+export function siteInductionUpdated(p: HarvestParams): EmailDraft {
+  return build(SITE_INDUCTION_UPDATED, harvestValues(p), { ctaHref: `/app/shifts/${p.shiftId}` });
+}
+
+export function siteInductionUpdatedPush(p: HarvestParams): EmailDraft {
+  return build(SITE_INDUCTION_UPDATED_PUSH, harvestValues(p), { ctaHref: `/app/shifts/${p.shiftId}` });
+}
+
 const LAST_MINUTE_CALLOUT = spec({
   key: "last-minute-callout",
   kind: "LAST_MINUTE_CALLOUT",
@@ -1350,6 +1439,10 @@ export const TEMPLATES = [
   LAST_MINUTE_CALLOUT,
   SHIFT_ADDED,
   SHIFT_ADDED_PUSH,
+  HARVEST_LEAD,
+  HARVEST_LEAD_PUSH,
+  SITE_INDUCTION_UPDATED,
+  SITE_INDUCTION_UPDATED_PUSH,
   SHIFT_CANCELLED,
   SHIFT_CANCELLED_PUSH,
   SHIFT_PUBLISHED,

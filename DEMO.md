@@ -68,6 +68,7 @@ As **Phillipa**:
 
 - **Harvests** in the sidebar: pool size, how many have finished harvest training, a published lemon and grapefruit harvest with three pickers, and a rhubarb harvest still in **Draft** (only coordinators see drafts). Open the draft: **Publish** offers to send the callout to the whole harvest pool by email and push notification.
 - **Plan a harvest** opens the one-off shift form: what's being picked, where, pickers needed and details for volunteers. **Save as draft** or **Publish and send callout**. The same form (**New shift** on the Roster) adds a one-off sorting morning.
+- Open the lemon and grapefruit harvest: **Harvest lead** is Fiona, and **Site induction** shows what volunteers read and that 2 of the 3 signed up have accepted it (Sione was added by a coordinator, so his says "Induction not accepted"). **Edit shift** has the site induction, with **Start from an earlier harvest** to copy one; changing it asks everyone signed up to read it again.
 - On a published harvest, **Message crew** opens **Announcements** with that crew picked. Announcements also go to everyone or to chosen roles, with a live recipient count and an email preview.
 - **Add** someone to a shift and they get an email and a push notification saying who added them (Outbox, **Added to a shift**).
 - **Training > Modules > Edit module**: content and video links are edited here, and **Add a module** creates new ones (ladders, sun safety) as the SOPs arrive.
@@ -76,7 +77,7 @@ As **Phillipa**:
 
 Switch to **Margaret** at phone width: **Me > Harvest**, **Count me in for harvests**. Her Manual Handling and Slips, Trips and Falls are current, but Ladders and Sun Safety is harvest-only training, so the harvests stay locked until she does it under Training. Then tap one and **Sign me up**.
 
-Switch to **Emma**, who is in the harvest pool only: the app has just Home, Harvest, Training and Me, with no Book a shift or Mark me away. Her lemon picking says "You and 2 other pickers": names stay private on harvests. **Me > Ask to help regularly** emails the coordinators a request; her roles do not change until a coordinator changes them.
+Switch to **Emma**, who is in the harvest pool only: the app has just Home, Harvest, Training and Me, with no Book a shift or Mark me away. Her lemon picking says "You and 2 other pickers": names stay private on harvests, and its **Site induction** shows when she accepted it. She is leading today's orange picking: Home says **You're leading Orange picking today**, which opens the crew with phone numbers and **Attended** and **No-show** buttons, the way a lead marks attendance from the orchard (also under **Me > Harvest attendance**). **Me > Ask to help regularly** emails the coordinators a request; her roles do not change until a coordinator changes them.
 
 ## 8. Rebrand-ready and Infoodle - 1 min
 

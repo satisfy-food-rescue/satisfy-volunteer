@@ -177,6 +177,9 @@ export type MobileSession = {
      *  1.0.3, which add it to the Me badge. */
     policies: number;
   };
+  /** Offer Harvest attendance under Me: for coordinators, and for a
+   *  volunteer while they lead a harvest. Read from app 1.0.5. */
+  attendance: boolean;
 };
 
 // Shifts --------------------------------------------------------------------
@@ -203,7 +206,11 @@ export type ShiftAction =
    *  harvest, joining the harvest pool (which they do themselves). */
   | { kind: "BLOCKED"; reason: string; fix: "induction" | "training" | "role" | "harvestPool"; moduleCode: string | null }
   | { kind: "FULL" }
-  | { kind: "BOOK"; cover: boolean };
+  /** `siteInduction`: a harvest with a site induction they have not
+   *  accepted as it stands. Signing up then needs them to tick that they
+   *  have read it (BookInput), so open the shift rather than book from a
+   *  list. */
+  | { kind: "BOOK"; cover: boolean; siteInduction: boolean };
 
 export type ShiftSummary = {
   id: string;
@@ -239,7 +246,38 @@ export type ShiftDetail = ShiftSummary & {
   volunteerDriven: boolean;
   /** Donor stops for route shifts. */
   stops: string[];
+  /** A harvest's own site induction, or null. Always shown, to look back
+   *  over. */
+  siteInduction: SiteInduction | null;
+  /** Set when the volunteer can open this harvest's attendance: they lead
+   *  it, or they are a coordinator. */
+  attendance: { leading: boolean } | null;
 };
+
+/** On-site health and safety for one harvest, read and accepted before
+ *  signing up. */
+export type SiteInduction = {
+  /** Words from the coordinator, paragraphs in order. */
+  paragraphs: string[];
+  /** A linked document as given, and what to open in the in-app browser:
+   *  Google's viewer for a Drive document, else the link itself. */
+  url: string | null;
+  viewUrl: string | null;
+  linkKind: LinkKind | null;
+  /** When they last accepted it, even if it changed since. */
+  acceptedISO: string | null;
+  /** Accepted, and unchanged since. */
+  current: boolean;
+};
+
+/** POST /api/mobile/shifts/:id/book. Builds up to 1.0.4 send no body. */
+export type BookInput = {
+  /** They ticked "I have read and accept the site induction". */
+  acceptSiteInduction?: boolean;
+};
+
+/** POST /api/mobile/shifts/:id/site-induction accepts it once signed up
+ *  (a coordinator put them on, or it changed since). Returns MutationOk. */
 
 /** GET /api/mobile/shifts?week=YYYY-MM-DD (any day in the week; defaults to
  *  this week). Monday to Friday. */
@@ -299,6 +337,9 @@ export type Home = {
   harvest: { id: string; title: string; iso: string; going: boolean } | null;
   /** Training sessions the volunteer is booked into, soonest first. */
   sessions: BookedSession[];
+  /** A harvest they lead that is on today or still has people to mark.
+   *  Read from app 1.0.5. */
+  leading: { id: string; name: string; iso: string; crewCount: number; toMark: number } | null;
   impact: {
     kgRescued: number;
     meals: number;
@@ -618,3 +659,55 @@ export type PushTokenInput = {
 /** The `data` on every push the server sends. `url` is a web app path such as
  *  "/app/shifts/abc"; the app maps it to its own screen. */
 export type PushData = { url?: string; kind: string };
+
+// Harvest attendance ---------------------------------------------------------
+//
+// A harvest's lead, and coordinators, see the crew with phone numbers and
+// mark who turned up, from the day of the harvest until ATTENDANCE_DAYS_AFTER
+// days later.
+
+/** "before": the crew can be seen, not marked yet. "closed": too long ago;
+ *  a coordinator changes it in the admin. */
+export type AttendanceStage = "before" | "open" | "closed";
+
+export type AttendanceShift = {
+  id: string;
+  name: string;
+  iso: string;
+  startTime: string;
+  endTime: string;
+  location: string;
+  crewCount: number;
+  /** On the crew and not marked yet. */
+  toMark: number;
+  /** The volunteer leads it (otherwise they see it as a coordinator). */
+  leading: boolean;
+  stage: AttendanceStage;
+};
+
+/** GET /api/mobile/attendance: soonest first, from a week ago to four weeks
+ *  ahead. 404 for anyone who neither leads a harvest nor coordinates. */
+export type AttendanceList = { today: string; shifts: AttendanceShift[] };
+
+export type AttendancePerson = {
+  assignmentId: string;
+  firstName: string;
+  lastName: string | null;
+  phone: string | null;
+  status: "CONFIRMED" | "ATTENDED" | "NO_SHOW";
+  /** Null when the harvest has no site induction. */
+  siteInductionAccepted: boolean | null;
+  isMe: boolean;
+};
+
+/** GET /api/mobile/attendance/:id. */
+export type AttendanceDetail = AttendanceShift & {
+  capacity: number;
+  /** For coordinators: who leads it. */
+  leadName: string | null;
+  crew: AttendancePerson[];
+};
+
+/** POST /api/mobile/attendance/:id. CONFIRMED clears a mark. Returns
+ *  MutationOk. */
+export type AttendanceInput = { assignmentId: string; status: "ATTENDED" | "NO_SHOW" | "CONFIRMED" };
