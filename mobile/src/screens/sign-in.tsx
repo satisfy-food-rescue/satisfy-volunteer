@@ -243,7 +243,7 @@ function DemoPersonaList() {
           Kia ora. Your roster, training and cover in one place.
         </Text>
         <Text variant="body" tone="white" style={{ opacity: 0.85 }}>
-          Demo build for Satisfy Food Rescue. Pick a volunteer to explore. Nothing here sends real email or touches Infoodle.
+          Demo build for Satisfy Food Rescue. Pick someone to explore as. Nothing here sends real email or touches Infoodle.
         </Text>
       </View>
       <Photo photo="team" style={{ aspectRatio: 2, borderRadius: radius.card, borderCurve: "continuous" }} />

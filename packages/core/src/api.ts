@@ -23,6 +23,7 @@ import type {
   ShiftKind,
   TrainingStatus,
   VolunteerRole,
+  VolunteerStatus,
 } from "./domain";
 
 export type MutationOk = { message: string };
@@ -118,8 +119,8 @@ export type SignUpInput = {
 };
 export type SignUpField = keyof SignUpInput;
 
-/** GET /api/mobile/auth/personas (demo only). The volunteer personas a
- *  demo user can sign in as. The coordinator persona is web-only. */
+/** GET /api/mobile/auth/personas (demo only). The personas a demo user can
+ *  sign in as, the coordinator first. */
 export type DemoPersona = {
   key: string;
   firstName: string;
@@ -180,6 +181,11 @@ export type MobileSession = {
   /** Offer Harvest attendance under Me: for coordinators, and for a
    *  volunteer while they lead a harvest. Read from app 1.0.5. */
   attendance: boolean;
+  /** Set for a coordinator: the app adds the coordinator screens (see
+   *  "Coordinators" below). `alsoVolunteers`: they are in the volunteer pool
+   *  too, so keep the volunteer tabs. `applications`: sign-ups waiting for
+   *  review, for a badge. Read from app 1.0.6. */
+  coordinator: { alsoVolunteers: boolean; applications: number } | null;
 };
 
 // Shifts --------------------------------------------------------------------
@@ -711,3 +717,344 @@ export type AttendanceDetail = AttendanceShift & {
 /** POST /api/mobile/attendance/:id. CONFIRMED clears a mark. Returns
  *  MutationOk. */
 export type AttendanceInput = { assignmentId: string; status: "ATTENDED" | "NO_SHOW" | "CONFIRMED" };
+
+// Coordinators ----------------------------------------------------------------
+//
+// The coordinator's day-to-day work, for the phone: the roster, filling and
+// cancelling shifts, harvest leads and attendance, volunteers, applications,
+// absences, training sessions and announcements. Set-up (shift types,
+// agreements, resources, email wording, settings) and reports stay on the
+// website: `webUrl` fields open the matching admin page there.
+//
+// Every route below is under /api/mobile/admin and answers 403 for anyone who
+// is not a coordinator (MobileSession.coordinator is null).
+
+/** A shift as coordinators see it: drafts and cancelled shifts included,
+ *  with why it is short. */
+export type AdminShiftSummary = {
+  id: string;
+  iso: string;
+  kind: ShiftKind;
+  name: string;
+  startTime: string;
+  endTime: string;
+  location: string;
+  status: "DRAFT" | "SCHEDULED" | "CANCELLED";
+  capacity: number;
+  needed: number;
+  confirmedCount: number;
+  /** Published and below its minimum crew. */
+  isShort: boolean;
+  /** Short on a weekly shift, so volunteers are asked to cover it. */
+  isGap: boolean;
+  shortBy: number;
+  /** Why it is short, with the reason, e.g. "Brian Tweedie away (holiday)". */
+  causes: string[];
+  /** A harvest's lead. */
+  leadName: string | null;
+  /** On the crew and not marked yet, once the day has come. */
+  toMark: number;
+};
+
+/** A training session on the coordinator's roster. */
+export type AdminSessionSummary = {
+  id: string;
+  moduleName: string;
+  iso: string;
+  /** "Wed 21 Oct, 10am - 11:30am" */
+  whenLabel: string;
+  /** "10am - 11:30am" */
+  timeLabel: string;
+  /** "HH:MM" in NZ time, to sort beside shifts. */
+  startTime: string;
+  location: string;
+  capacity: number;
+  going: number;
+  /** Booked in and not marked yet, once it has started. */
+  toMark: number;
+};
+
+/** A sign-up waiting for review, in the Today list. */
+export type AdminApplicationSummary = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  suburb: string | null;
+  submittedISO: string;
+  /** "Website" or "App" */
+  sourceLabel: string;
+};
+
+/** GET /api/mobile/admin: the coordinator's Today. */
+export type AdminToday = {
+  today: string;
+  /** Today's published shifts and training sessions. */
+  shifts: AdminShiftSummary[];
+  sessions: AdminSessionSummary[];
+  /** Gaps in the next 14 days, soonest first. */
+  gaps: AdminShiftSummary[];
+  /** The next three harvests, drafts included. */
+  harvests: AdminShiftSummary[];
+  applications: AdminApplicationSummary[];
+  /** The next three training sessions. */
+  upcomingSessions: AdminSessionSummary[];
+  /** Active volunteers whose required training is current, as a whole
+   *  percentage, and how many need attention (overdue, due soon or not
+   *  started). */
+  training: { percentCurrent: number; attention: number };
+  /** Volunteers away today. */
+  awayToday: number;
+};
+
+/** GET /api/mobile/admin/roster?week=YYYY-MM-DD (any day in the week;
+ *  defaults to this week). Monday to Sunday; the app hides an empty weekend. */
+export type AdminWeek = {
+  today: string;
+  monday: string;
+  days: { iso: string; shifts: AdminShiftSummary[]; sessions: AdminSessionSummary[] }[];
+};
+
+/** GET /api/mobile/admin/harvests: from today on (drafts included), and the
+ *  last 60 days. */
+export type AdminHarvests = {
+  today: string;
+  upcoming: AdminShiftSummary[];
+  past: AdminShiftSummary[];
+  /** Active volunteers in the harvest pool, and how many of them have every
+   *  harvest module current. */
+  pool: number;
+  trained: number;
+};
+
+export type AdminCrewMember = {
+  assignmentId: string;
+  volunteerId: string;
+  firstName: string;
+  lastName: string | null;
+  phone: string | null;
+  source: AssignmentSource;
+  status: "CONFIRMED" | "ATTENDED" | "NO_SHOW";
+  /** For a harvest with a site induction: accepted as it stands, accepted
+   *  before it changed, or not yet. Null otherwise. */
+  siteInduction: "ACCEPTED" | "CHANGED" | "NOT_ACCEPTED" | null;
+};
+
+/** Someone who could be added: holds the role, training current, not away,
+ *  and not on another shift that day. */
+export type AdminCandidate = {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  phone: string | null;
+  lastMinuteOk: boolean;
+  /** Gaps they have covered before. */
+  coversBefore: number;
+};
+
+/** GET /api/mobile/admin/shifts/:id */
+export type AdminShiftDetail = AdminShiftSummary & {
+  notes: string | null;
+  workingWith: string | null;
+  /** Donor stops for route shifts. */
+  stops: string[];
+  crew: AdminCrewMember[];
+  /** Taken off by an absence: "away (holiday, 3 - 7 Dec)". */
+  released: { volunteerId: string; firstName: string; lastName: string | null; away: string }[];
+  /** Attended and No-show can be marked: published, and the day has come. */
+  canMark: boolean;
+  /** People can be added or removed: published and still to come. */
+  canChangeCrew: boolean;
+  candidates: AdminCandidate[];
+  /** A draft still to come: publishing opens it for bookings. `holders` is
+   *  how many active volunteers hold the role, for the callout. */
+  publish: { holders: number; roleLabel: string } | null;
+  canCancel: boolean;
+  /** For a harvest. `options` is null once it can no longer change. */
+  lead: { id: string; name: string } | null;
+  leadOptions: { id: string; name: string; coordinator: boolean }[] | null;
+  /** A harvest's site induction, with how many of those signed up have
+   *  accepted it as it stands. Null without one. */
+  siteInduction: { paragraphs: string[]; url: string | null; viewUrl: string | null; linkKind: LinkKind | null; accepted: number; signedUp: number } | null;
+  /** What has been sent about this shift: the callout, a last-minute push,
+   *  the cancellation. */
+  notices: string[];
+  /** Editing the shift and its site induction is done on the website. */
+  webUrl: string;
+};
+
+/** POST /api/mobile/admin/shifts/:id/publish */
+export type PublishShiftInput = { callout: boolean };
+/** POST /api/mobile/admin/shifts/:id/cancel. Everyone booked is emailed and
+ *  sent a push, with the reason. */
+export type CancelShiftInput = { reason: string };
+/** PUT /api/mobile/admin/shifts/:id/lead. Null takes the lead off. */
+export type HarvestLeadInput = { volunteerId: string | null };
+/** POST /api/mobile/admin/shifts/:id/crew adds someone; they are emailed
+ *  and sent a push. */
+export type AddToShiftInput = { volunteerId: string };
+/** DELETE /api/mobile/admin/assignments/:id takes someone off a shift.
+ *  POST /api/mobile/admin/assignments/:id/attendance marks them;
+ *  CONFIRMED clears it. */
+export type AdminAttendanceInput = { status: "ATTENDED" | "NO_SHOW" | "CONFIRMED" };
+
+/** A volunteer in the coordinator's list. */
+export type AdminVolunteerRow = {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  email: string;
+  phone: string | null;
+  suburb: string | null;
+  roles: VolunteerRole[];
+  status: "ACTIVE" | "INACTIVE";
+  /** Their worst required training status. */
+  training: TrainingStatus;
+  isRegular: boolean;
+  inHarvestPool: boolean;
+  /** Holds the In training role. */
+  inTraining: boolean;
+};
+
+/** GET /api/mobile/admin/volunteers: everyone in the pool except deleted
+ *  accounts, by first name. The app searches and filters it. */
+export type AdminVolunteerList = { volunteers: AdminVolunteerRow[] };
+
+export type AdminTrainingRow = {
+  moduleId: string;
+  name: string;
+  delivery: Delivery;
+  status: TrainingStatus;
+  required: boolean;
+  notApplicable: boolean;
+  completedISO: string | null;
+  expiresISO: string | null;
+  /** The coordinator's comment on the record. */
+  comment: string | null;
+  /** A coordinator can record it as done here (not still in development,
+   *  and any earlier stage done). */
+  canRecord: boolean;
+};
+
+/** GET /api/mobile/admin/volunteers/:id */
+export type AdminVolunteerDetail = {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  email: string;
+  phone: string | null;
+  suburb: string | null;
+  age: number | null;
+  emergencyName: string | null;
+  emergencyPhone: string | null;
+  availabilityNote: string | null;
+  lastMinuteOk: boolean;
+  status: VolunteerStatus;
+  /** A coordinator who also volunteers. */
+  coordinator: boolean;
+  roles: VolunteerRole[];
+  /** Role start dates, for length of service. */
+  roleStarts: Partial<Record<VolunteerRole, string>>;
+  joinedISO: string;
+  /** The coordinators' private notes. */
+  notes: string | null;
+  photoConsent: boolean | null;
+  videoConsent: boolean | null;
+  /** Induction: what is still needed, as a phrase; empty when complete. */
+  induction: { complete: boolean; toDo: string; moj: string };
+  trainingStatus: TrainingStatus;
+  training: AdminTrainingRow[];
+  /** Their next confirmed shifts. */
+  upcoming: { shiftId: string; iso: string; name: string; startTime: string; endTime: string }[];
+  /** Absences that have not ended. */
+  absences: { id: string; startISO: string; endISO: string; reason: AbsenceReason; note: string | null }[];
+  slots: { weekday: number; name: string }[];
+  stats: { attended: number; noShows: number; hours: number };
+  /** The latest calls, notes and changes on their contact timeline. */
+  contact: { id: string; kind: string; summary: string; whenLabel: string; author: string | null }[];
+  webUrl: string;
+};
+
+/** PUT /api/mobile/admin/volunteers/:id/roles */
+export type RolesInput = { roles: VolunteerRole[] };
+/** PUT /api/mobile/admin/volunteers/:id/notes */
+export type NotesInput = { notes: string };
+/** POST /api/mobile/admin/volunteers/:id/absences marks them away; shifts in
+ *  the dates are released for cover and they are emailed. */
+export type AdminAwayInput = AwayInput;
+/** POST /api/mobile/admin/volunteers/:id/contact logs a call or a note. */
+export type ContactInput = { kind: "CALL" | "NOTE"; summary: string };
+/** POST /api/mobile/admin/volunteers/:id/training records a module as done
+ *  on the day it happened (not in the future). */
+export type RecordTrainingInput = { moduleId: string; completedISO: string; comment?: string };
+
+/** GET /api/mobile/admin/applications: sign-ups waiting, newest first. */
+export type AdminApplication = AdminApplicationSummary & {
+  email: string;
+  phone: string | null;
+  age: number | null;
+  interests: VolunteerRole[];
+  /** The roles approving gives them. */
+  startingRoles: VolunteerRole[];
+  availability: string;
+  emergencyName: string | null;
+  emergencyPhone: string | null;
+  message: string | null;
+  /** They already have an account. ACTIVE cannot be approved (decline it
+   *  and update their profile); INACTIVE and COORDINATOR (a former one) are
+   *  brought back as a volunteer, with their history and training. */
+  existing: "ACTIVE" | "INACTIVE" | "COORDINATOR" | null;
+};
+export type AdminApplications = { pending: AdminApplication[] };
+/** POST /api/mobile/admin/applications/:id/approve creates the account and
+ *  emails an invite. POST .../decline with DeclineInput. */
+export type DeclineInput = { note: string };
+
+/** GET /api/mobile/admin/absences: absences that have not ended, from this
+ *  Monday to four weeks ahead, soonest first. */
+export type AdminAbsence = {
+  id: string;
+  volunteerId: string;
+  firstName: string;
+  lastName: string | null;
+  startISO: string;
+  endISO: string;
+  reason: AbsenceReason;
+  note: string | null;
+  /** The shifts it released, and whether each is covered again. */
+  released: { shiftId: string; iso: string; name: string; covered: boolean }[];
+};
+export type AdminAbsences = { today: string; absences: AdminAbsence[] };
+
+/** GET /api/mobile/admin/training/sessions: to come, and the last 14 days. */
+export type AdminSessions = { today: string; upcoming: AdminSessionSummary[]; recent: AdminSessionSummary[] };
+
+/** GET /api/mobile/admin/training/sessions/:id */
+export type AdminSessionDetail = AdminSessionSummary & {
+  notes: string | null;
+  /** Attendance can be marked once it has started. */
+  started: boolean;
+  /** When attending makes it due again. */
+  nextDueISO: string | null;
+  people: { rsvpId: string; volunteerId: string; firstName: string; lastName: string | null; phone: string | null; attended: boolean }[];
+  declined: number;
+  webUrl: string;
+};
+/** POST /api/mobile/admin/training/rsvps/:id/attendance records the module
+ *  for them, or clears it. */
+export type SessionAttendanceInput = { attended: boolean };
+
+/** Who an announcement goes to. A shift's crew is reached from its page. */
+export type AudienceInput =
+  | { audience: "ALL" }
+  | { audience: "ROLES"; roles: VolunteerRole[] }
+  | { audience: "SHIFT"; shiftId: string }
+  | { audience: "SHIFT_TYPE"; templateId: string };
+
+/** GET /api/mobile/admin/announcements: the shift types an announcement
+ *  can go to. */
+export type AnnouncementOptions = { shiftTypes: { id: string; name: string }[] };
+/** POST /api/mobile/admin/announcements/audience */
+export type AudiencePreview = { label: string; count: number; names: string[] };
+/** POST /api/mobile/admin/announcements sends it by email and, with `push`,
+ *  to their phones. */
+export type AnnouncementInput = { subject: string; body: string; push: boolean; target: AudienceInput };

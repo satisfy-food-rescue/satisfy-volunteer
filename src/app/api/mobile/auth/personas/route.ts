@@ -6,10 +6,11 @@ import { PERSONAS } from "@/lib/personas";
 
 export const dynamic = "force-dynamic";
 
-// The coordinator persona is web-only, so only volunteers are listed.
+// Every persona, the coordinator included: the app has the coordinator's
+// day-to-day screens.
 export const GET = apiHandler(async () => {
   if (!isDemo()) return failure(404, "Not found.");
-  const people = await db.volunteer.findMany({ where: { email: { in: PERSONAS.map((p) => p.email) }, role: "VOLUNTEER", status: "ACTIVE" } });
+  const people = await db.volunteer.findMany({ where: { email: { in: PERSONAS.map((p) => p.email) }, status: "ACTIVE" } });
   const byEmail = new Map(people.map((p) => [p.email, p]));
   return json<DemoPersonas>({
     personas: PERSONAS.flatMap((p) => {

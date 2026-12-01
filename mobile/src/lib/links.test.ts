@@ -33,6 +33,17 @@ describe("routeForWebPath", () => {
     expect(routeForWebPath("/app/agreements/cm789")).toEqual({ pathname: "/agreements/[id]", params: { id: "cm789" } });
   });
 
+  it("maps a coordinator's admin links to the coordinator screens", () => {
+    expect(routeForWebPath("/admin")).toBe("/admin");
+    expect(routeForWebPath("https://volunteers.example.org/admin/roster/cm1")).toEqual({ pathname: "/admin/shift/[id]", params: { id: "cm1" } });
+    expect(routeForWebPath("/admin/roster/bulk")).toBe("/admin/roster");
+    expect(routeForWebPath("/admin/volunteers/cm2")).toEqual({ pathname: "/admin/volunteers/[id]", params: { id: "cm2" } });
+    expect(routeForWebPath("/admin/applications#cm3")).toBe("/admin/applications");
+    expect(routeForWebPath("/admin/training/sessions/cm4")).toEqual({ pathname: "/admin/sessions/[id]", params: { id: "cm4" } });
+    // Set-up is only on the website.
+    expect(routeForWebPath("/admin/shift-types")).toBe("/admin");
+  });
+
   it("sends an older email's policy link to Resources", () => {
     expect(routeForWebPath("/app/policies")).toBe("/resources");
     expect(routeForWebPath("/app/policies/cm456")).toEqual({ pathname: "/resources/[id]", params: { id: "cm456" } });
@@ -41,7 +52,7 @@ describe("routeForWebPath", () => {
   it("sends anything else home", () => {
     expect(routeForWebPath(undefined)).toBe(TAB.home);
     expect(routeForWebPath("")).toBe(TAB.home);
-    expect(routeForWebPath("/admin/roster")).toBe(TAB.home);
+    expect(routeForWebPath("/about")).toBe(TAB.home);
     expect(routeForWebPath("/app/unknown")).toBe(TAB.home);
   });
 });

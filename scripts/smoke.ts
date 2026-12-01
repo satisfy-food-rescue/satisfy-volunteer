@@ -194,8 +194,9 @@ const isArr = Array.isArray;
 const ACTIONS: string[] = Object.keys({ PAST: true, CANCELLED: true, MINE: true, BLOCKED: true, FULL: true, BOOK: true } satisfies Record<Api.ShiftAction["kind"], true>);
 const shiftOk = (s: Api.ShiftSummary) => isStr(s.id) && isStr(s.iso) && isStr(s.name) && isArr(s.crew) && ACTIONS.includes(s.action?.kind);
 
-/** Every read endpoint as every volunteer persona, plus the auth edges.
- *  Returns how many calls were made; problems go into `failures`. */
+/** Every read endpoint as every persona (the coordinator's under /admin
+ *  too), plus the auth edges. Returns how many calls were made; problems go
+ *  into `failures`. */
 async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], values: Record<string, string[]>, leadOf: Map<string, string>, failures: string[]) {
   let calls = 0;
   async function call<T>(who: string, method: string, path: string, opts: { token?: string; body?: unknown; expect?: number; check?: (body: T) => boolean } = {}) {
@@ -218,10 +219,9 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
   await call("signed out", "GET", "/session", { token: "not-a-real-token", expect: 401 });
   await call("signed out", "GET", "/no-such-endpoint", { expect: 404 });
   await call<Api.DemoPersonas>("signed out", "GET", "/auth/personas", {
-    check: (b) => volunteers.every((v) => b.personas.some((p) => p.key === keyOf(v))) && !b.personas.some((p) => admins.some((a) => keyOf(a) === p.key)),
+    check: (b) => [...admins, ...volunteers].every((v) => b.personas.some((p) => p.key === keyOf(v))),
   });
   await call<Api.AuthConfig>("signed out", "GET", "/auth/config", { check: (b) => b.demo === true && b.google === false && b.apple === false && isStr(b.webUrl) });
-  for (const a of admins) await call(keyOf(a), "POST", "/auth/demo", { body: { personaKey: keyOf(a) }, expect: 403 });
   // An empty sign-up is refused field by field, and nothing is recorded.
   await call<Api.ApiFailure>("signed out", "POST", "/apply", { body: { privacy: false }, expect: 400, check: (b) => isStr(b.fields?.firstName) && isStr(b.fields?.privacy) });
 
@@ -238,7 +238,8 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
       if (!token) return;
       const today = todayISO();
       const get = <T>(path: string, check: (b: T) => boolean) => call<T>(who, "GET", path, { token, check });
-      await get<Api.MobileSession>("/session", (b) => b.me.id === v.id && b.today === today && isNum(b.badges.cover) && isNum(b.badges.training) && isNum(b.badges.induction) && b.badges.policies === 0 && typeof b.attendance === "boolean");
+      await get<Api.MobileSession>("/session", (b) => b.me.id === v.id && b.today === today && isNum(b.badges.cover) && isNum(b.badges.training) && isNum(b.badges.induction) && b.badges.policies === 0 && typeof b.attendance === "boolean" && b.coordinator === null);
+      await call(who, "GET", "/admin", { token, expect: 403 });
       await get<Api.Home>("/home", (b) => b.today === today && isStr(b.empty.cta) && isNum(b.impact.meals) && (b.next === null || shiftOk(b.next)) && (b.leading === null || isNum(b.leading.toMark)));
       for (const week of ["", `?week=${addDays(today, 7)}`]) {
         await get<Api.ShiftsWeek>(`/shifts${week}`, (b) => b.days.length === 5 && b.days.every((d) => isArr(d.shifts) && d.shifts.every(shiftOk)));
@@ -271,6 +272,36 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
       await call(who, "GET", "/session", { token, expect: 401 });
     }),
   );
+
+  // The coordinator's screens.
+  const adminShiftIds = values["/admin/roster/[id]"];
+  const sessionIds = values["/admin/training/sessions/[id]"];
+  const profileIds = (await db.volunteer.findMany({ where: { status: { not: "DELETED" } }, select: { id: true } })).map((v) => v.id);
+  const adminShiftOk = (s: Api.AdminShiftSummary) => isStr(s.id) && isStr(s.iso) && isStr(s.name) && isStr(s.status) && isNum(s.toMark) && isArr(s.causes);
+  for (const a of admins) {
+    const who = keyOf(a);
+    const signIn = await call<Api.SignInResult>(who, "POST", "/auth/demo", { body: { personaKey: who }, check: (b) => isStr(b.token) && b.session.me.id === a.id });
+    const token = signIn?.token;
+    if (!token) continue;
+    const today = todayISO();
+    const get = <T>(path: string, check: (b: T) => boolean) => call<T>(who, "GET", path, { token, check });
+    await get<Api.MobileSession>("/session", (b) => b.me.id === a.id && b.coordinator !== null && isNum(b.coordinator.applications));
+    await get<Api.AdminToday>("/admin", (b) => b.today === today && b.shifts.every(adminShiftOk) && b.gaps.every((s) => adminShiftOk(s) && s.isGap) && isArr(b.applications) && isNum(b.training.percentCurrent));
+    for (const week of ["", `?week=${addDays(today, 7)}`]) {
+      await get<Api.AdminWeek>(`/admin/roster${week}`, (b) => b.days.length === 7 && b.days.every((d) => d.shifts.every(adminShiftOk) && isArr(d.sessions)));
+    }
+    await get<Api.AdminHarvests>("/admin/harvests", (b) => isNum(b.pool) && [...b.upcoming, ...b.past].every((s) => adminShiftOk(s) && s.kind === "HARVEST"));
+    for (const id of adminShiftIds) await get<Api.AdminShiftDetail>(`/admin/shifts/${id}`, (b) => b.id === id && adminShiftOk(b) && isArr(b.crew) && isArr(b.candidates) && isStr(b.webUrl));
+    await get<Api.AdminVolunteerList>("/admin/volunteers", (b) => b.volunteers.length > 0 && b.volunteers.every((v) => isStr(v.id) && isStr(v.training)));
+    for (const id of profileIds) await get<Api.AdminVolunteerDetail>(`/admin/volunteers/${id}`, (b) => b.id === id && isArr(b.training) && isArr(b.contact) && isStr(b.webUrl));
+    await get<Api.AdminApplications>("/admin/applications", (b) => b.pending.every((p) => isStr(p.id) && isArr(p.startingRoles)));
+    await get<Api.AdminAbsences>("/admin/absences", (b) => b.today === today && b.absences.every((x) => isStr(x.startISO) && isArr(x.released)));
+    await get<Api.AdminSessions>("/admin/training/sessions", (b) => isArr(b.upcoming) && isArr(b.recent));
+    for (const id of sessionIds) await get<Api.AdminSessionDetail>(`/admin/training/sessions/${id}`, (b) => b.id === id && isArr(b.people));
+    await get<Api.AnnouncementOptions>("/admin/announcements", (b) => b.shiftTypes.length > 0);
+    await call<Api.AudiencePreview>(who, "POST", "/admin/announcements/audience", { token, body: { audience: "ALL" }, check: (b) => b.count > 0 && isStr(b.label) });
+    await call<Api.MutationOk>(who, "DELETE", "/auth/session", { token, body: {}, check: (b) => isStr(b.message) });
+  }
   return calls;
 }
 

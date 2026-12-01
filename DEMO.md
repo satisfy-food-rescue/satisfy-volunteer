@@ -79,6 +79,16 @@ Switch to **Margaret** at phone width: **Me > Harvest**, **Count me in for harve
 
 Switch to **Emma**, who is in the harvest pool only: the app has just Home, Harvest, Training and Me, with no Book a shift or Mark me away. Her lemon picking says "You and 2 other pickers": names stay private on harvests, and its **Site induction** shows when she accepted it. She is leading today's orange picking: Home says **You're leading Orange picking today**, which opens the crew with phone numbers and **Attended** and **No-show** buttons, the way a lead marks attendance from the orchard (also under **Me > Harvest attendance**). **Me > Ask to help regularly** emails the coordinators a request; her roles do not change until a coordinator changes them.
 
+## 7b. The coordinator on a phone - 2 min
+
+In the app (or Expo Go), sign in as **Phillipa**. A coordinator who does not volunteer gets **Today**, **Roster**, **Volunteers** and **Me**.
+
+- **Today**: who is on, the gaps for the next fortnight with why each is short, applications waiting (also a badge on the tab), harvests and upcoming training, then everything else: Harvests, Absences, Training sessions, Send an announcement, and a link to the admin on the website for set-up.
+- Open a gap: the crew with **Call** buttons, then **Find cover**, which lists only who can do it. **Add** someone: they are emailed and pushed, and the gap closes. On the day, each person has **Attended** and **No-show**.
+- **Harvests**, then the lemon and grapefruit harvest: **Harvest lead** with **Change**, the site induction with who has accepted it, and **Message the crew**. The rhubarb draft has **Publish**, offering the callout.
+- **Volunteers**: search, or filter to Training to do, Regulars, Harvest pool. Open Tony: **Call**, **Text**, **Email**, his training with **Record as done**, **Change roles**, **Mark Tony away**, notes and **Log a call**.
+- **Today > Applications**: approve or decline from the phone.
+
 ## 8. Rebrand-ready and Infoodle - 1 min
 
 - **Settings**. First card: the logo, colours, tints, footer and font from the 2026 brand refresh, all theme tokens in one file. Second card: the Infoodle import, a one-off bring-across of existing volunteers at go-live (no ongoing sync; new volunteers come through the sign-up form). Third: the automatic emails, each with its wording editable here.

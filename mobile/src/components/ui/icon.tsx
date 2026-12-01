@@ -60,6 +60,18 @@ const ICONS = {
   siteSafety: ["cross.case.fill", "health_and_safety"],
   attendance: ["checklist", "fact_check"],
   xCircle: ["xmark.circle.fill", "cancel"],
+  dashboard: ["square.grid.2x2.fill", "dashboard"],
+  megaphone: ["megaphone.fill", "campaign"],
+  inbox: ["tray.full.fill", "inbox"],
+  message: ["message.fill", "sms"],
+  plus: ["plus", "add"],
+  pencil: ["pencil", "edit"],
+  personAdd: ["person.fill.badge.plus", "person_add"],
+  personRemove: ["person.fill.xmark", "person_remove"],
+  search: ["magnifyingglass", "search"],
+  draft: ["pencil.line", "edit_note"],
+  web: ["safari.fill", "language"],
+  note: ["note.text", "sticky_note_2"],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
 
 export type IconName = keyof typeof ICONS;
