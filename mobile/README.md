@@ -1,6 +1,8 @@
 # Satisfy Volunteers: native app
 
-The volunteer app for iOS and Android, built with Expo SDK 58 and Expo Router. It covers everything a volunteer does on the web app (`/app`): Home, booking and cancelling shifts, covering gaps, training (online modules and in-person sessions), the regular slot and Mark me away, the harvest pool, harvest site inductions and the profile. Coordinator tools stay on the web, except Harvest attendance, which a harvest's lead and coordinators use from the orchard.
+The volunteer app for iOS and Android, built with Expo SDK 58 and Expo Router. It covers everything a volunteer does on the web app (`/app`): Home, booking and cancelling shifts, covering gaps, training (online modules and in-person sessions), the regular slot and Mark me away, the harvest pool, harvest site inductions, Harvest attendance for a harvest's lead, and the profile.
+
+Coordinators also get their day-to-day work: Today (who is on, gaps, applications), the roster week by week with drafts, a shift's crew (add, take off, call, mark attended or no-show), publishing and cancelling, harvest leads, volunteers with their profiles (roles, marking away, recording training, notes and a call log), applications, absences, training session attendance and announcements. A coordinator who does not volunteer gets Today, Roster, Volunteers and Me as tabs; one who also volunteers keeps the volunteer tabs, with Admin in place of Cover. Set-up (shift types, agreements, resources, email wording, settings), planning and editing shifts, and reports stay on the website, which each screen links to.
 
 It talks to the Next.js app at the repo root through `/api/mobile/*`. The contract both sides compile against is `packages/core/src/api.ts`; see "Native app API" in the root README.
 
@@ -18,7 +20,7 @@ cd mobile && pnpm install && pnpm start
 
 Press `i` for the iOS simulator or `a` for an Android emulator, or scan the QR code with Expo Go on a phone on the same network. In development the app finds the API on the machine running Metro, port 3000, so a simulator, an emulator and a real phone all work without configuration (`src/lib/config.ts`). On an Android emulator that cannot reach your LAN address, run `adb reverse tcp:8081 tcp:8081 && adb reverse tcp:3000 tcp:3000` and open `exp://localhost:8081`.
 
-Sign in with a demo volunteer's email and the password `kai-rescue-demo` (see the root README), or start the web app with `DEMO_MODE=1` to get the persona picker instead. Coordinators use the website.
+Sign in with a demo volunteer's email and the password `kai-rescue-demo` (see the root README), or start the web app with `DEMO_MODE=1` to get the persona picker instead. Sign in as Phillipa for the coordinator screens.
 
 Volunteers sign in the same ways as on the website: a password, Google, Apple, or a passkey. The app asks the server which are on (`GET /api/mobile/auth/config`) and shows only those. Google opens the website's sign-in in the system browser, which hands back to `satisfy://auth`; in development that only works in a simulator on the machine running the web app, with `APP_URL` matching the address the app uses. Apple signs in natively on iOS (`expo-apple-authentication`, with the Sign in with Apple capability from `usesAppleSignIn`) and through the system browser on Android, like Google; on iOS it needs a development or release build, since in Expo Go Apple vouches for Expo Go rather than Satisfy, so the button is hidden there (see DEPLOY.md, step 5). Passkeys need a development or release build (`react-native-passkeys` is native, so Expo Go hides the button) and an HTTPS server that vouches for the app (see DEPLOY.md, step 4).
 
@@ -56,12 +58,15 @@ src/app                  routes only (Expo Router)
   _layout.tsx            fonts, splash, auth gate, notification taps
   sign-in.tsx            password, Google, Apple and passkey sign-in; the persona picker on the demo
   (tabs)/_layout.tsx     native tab bar with badges
-  (tabs)/(home,shifts,cover,training,me,harvest)/   one stack per tab, sharing shift/[id], module/[code],
-                                                    slot, harvest, induction, agreements, resources, attendance. Harvest is a tab
-                                                    only for harvest-only volunteers, in place of Shifts
-                                                    and Cover
+  (tabs)/(home,shifts,cover,training,me,harvest,admin,roster,people)/
+                         one stack per tab, sharing shift/[id], module/[code], slot, harvest, induction,
+                         agreements, resources, attendance and the coordinator screens under admin/.
+                         Harvest is a tab only for harvest-only volunteers, in place of Shifts and Cover;
+                         Admin, Roster and Volunteers are tabs only for coordinators
   mark-away.tsx, role-request.tsx           form sheets
-src/screens              screen bodies the routes render
+  manage/                coordinator form sheets: away, roles, training, contact, notes, cancel-shift,
+                         lead, decline
+src/screens              screen bodies the routes render (coordinator screens in admin/)
 src/components           UI primitives (ui/), shift cards and actions, brand graphics
 src/lib                  API client, auth, queries, push, deep links
 src/theme.ts             design tokens

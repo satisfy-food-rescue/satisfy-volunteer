@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import type { ShiftsWeek } from "@satisfy/core/api";
-import { addDays, formatDayShort, formatMonth, WEEKDAY_LONG, weekdayOf, weekMonday } from "@satisfy/core/dates";
+import { formatDayShort, WEEKDAY_LONG, weekdayOf, weekMonday } from "@satisfy/core/dates";
 import { QueryScreen } from "@/components/screen";
+import { TodayPill, WeekSwitcher } from "@/components/week-switcher";
 import { LockBanner } from "@/components/shift/lock-banner";
 import { BookedSessionCard } from "@/components/booked-session";
 import { ShiftCard } from "@/components/shift/shift-card";
@@ -14,7 +15,7 @@ import { EmptyLine } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { locksOf } from "@/lib/locks";
 import { useShiftsWeek } from "@/lib/queries";
-import { radius, TAP, useTheme } from "@/theme";
+import { useTheme } from "@/theme";
 
 type WeekDay = ShiftsWeek["days"][number];
 
@@ -32,7 +33,7 @@ export function ShiftsScreen() {
         const earlier = week.monday === weekMonday(week.today) ? week.days.filter((d) => d.iso < week.today) : [];
         return (
           <>
-            <WeekSwitcher week={week} loading={query.isPlaceholderData} onChange={setMonday} />
+            <WeekSwitcher monday={week.monday} today={week.today} lastISO={week.days[4].iso} loading={query.isPlaceholderData} onChange={setMonday} />
             {locks.length > 0 && <LockBanner locks={locks} />}
             {earlier.length > 0 && <Earlier key={week.monday} days={earlier} today={week.today} />}
             {week.days.slice(earlier.length).map((day) => (
@@ -73,50 +74,6 @@ function Earlier({ days, today }: { days: WeekDay[]; today: string }) {
         </View>
       )}
     </Card>
-  );
-}
-
-function WeekSwitcher({ week, loading, onChange }: { week: ShiftsWeek; loading: boolean; onChange: (monday: string) => void }) {
-  const t = useTheme();
-  const thisWeek = weekMonday(week.today);
-  const label = week.monday === thisWeek ? "This week" : week.monday === addDays(thisWeek, 7) ? "Next week" : formatMonth(week.monday);
-  const arrow = (direction: -1 | 1) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={direction < 0 ? "Previous week" : "Next week"}
-      onPress={() => onChange(addDays(week.monday, direction * 7))}
-      style={({ pressed }) => ({ width: TAP + 4, height: TAP + 4, borderRadius: radius.lg, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? t.muted : "transparent" })}
-    >
-      <Icon name={direction < 0 ? "chevronLeft" : "chevronRight"} size={20} color={t.ink} />
-    </Pressable>
-  );
-  return (
-    <Card padded={false} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 4 }}>
-      {arrow(-1)}
-      <View style={{ alignItems: "center" }} accessibilityLiveRegion="polite">
-        <Text variant="bodyBold" tabular>
-          {formatDayShort(week.days[0].iso)} - {formatDayShort(week.days[4].iso)}
-        </Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Text variant="eyebrow" tone="mutedText" style={{ letterSpacing: 0.8 }}>
-            {label}
-          </Text>
-          {loading && <ActivityIndicator size="small" color={t.mutedText} style={{ transform: [{ scale: 0.7 }] }} />}
-        </View>
-      </View>
-      {arrow(1)}
-    </Card>
-  );
-}
-
-function TodayPill() {
-  const t = useTheme();
-  return (
-    <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: t.primary }}>
-      <Text variant="labelBold" tone="white">
-        Today
-      </Text>
-    </View>
   );
 }
 

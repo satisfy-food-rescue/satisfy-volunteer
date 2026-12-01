@@ -35,6 +35,9 @@ export function MeScreen() {
 
 function Profile({ session }: { session: MobileSession }) {
   const { me } = session;
+  // A coordinator who does not volunteer has no roles, shifts or induction
+  // of their own here.
+  const volunteers = !session.coordinator || session.coordinator.alsoVolunteers;
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
@@ -42,19 +45,21 @@ function Profile({ session }: { session: MobileSession }) {
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="title">{fullName(me)}</Text>
           <Text variant="small" tone="mutedText">
-            Volunteer since {formatDate(me.joinedISO)}
+            {session.coordinator ? (volunteers ? `Coordinator, volunteering since ${formatDate(me.joinedISO)}` : "Coordinator") : `Volunteer since ${formatDate(me.joinedISO)}`}
           </Text>
         </View>
       </View>
-      <Roles me={me} />
-      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} />
-      <NotificationsRow />
+      {volunteers && <Roles me={me} />}
+      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} coordinator={session.coordinator} />
+      {volunteers && <NotificationsRow />}
       {!session.demo && <SignInSecurity />}
-      <ProfileForm me={me} />
-      <Card style={{ gap: 12 }}>
-        <Text variant="title">Photos and video</Text>
-        <ConsentForm key={`${me.photoConsent}-${me.videoConsent}`} photo={me.photoConsent} video={me.videoConsent} inProfile />
-      </Card>
+      <ProfileForm me={me} volunteers={volunteers} coordinator={!!session.coordinator} />
+      {volunteers && (
+        <Card style={{ gap: 12 }}>
+          <Text variant="title">Photos and video</Text>
+          <ConsentForm key={`${me.photoConsent}-${me.videoConsent}`} photo={me.photoConsent} video={me.videoConsent} inProfile />
+        </Card>
+      )}
       <SignOut demo={session.demo} />
       <LegalLinks />
       {!session.demo && <DeleteAccountLink />}
@@ -104,7 +109,12 @@ function HelpRegularly() {
 /** Harvest-only volunteers have Harvest as a tab and no regular slot. */
 const NOT_FOR_HARVEST_ONLY = new Set<Href>(["/slot", "/harvest"]);
 
+/** A coordinator who does not volunteer only has these. */
+const COORDINATOR_ONLY = new Set<Href>(["/resources"]);
+
 const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: MobileSession["badges"]) => number }[] = [
+  // Coordinators have Admin in place of the Cover tab.
+  { href: "/cover", label: "Shifts needing cover", icon: "cover", count: (b) => b.cover },
   { href: "/slot", label: "My regular slot and absences", icon: "calendarCheck" },
   { href: "/harvest", label: "Harvest", icon: "leaf" },
   { href: "/attendance", label: "Harvest attendance", icon: "attendance" },
@@ -113,10 +123,17 @@ const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: Mobil
   { href: "/resources", label: RESOURCES_TITLE, icon: "book" },
 ];
 
-/** Harvest attendance is for a harvest's lead, and coordinators. */
-function Links({ badges, onlyHarvest, attendance }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean }) {
+/** Harvest attendance is for a harvest's lead, and coordinators (who also
+ *  have it in the admin, so it is only listed for a lead). Cover is a tab
+ *  for everyone but coordinators. */
+function Links({ badges, onlyHarvest, attendance, coordinator }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean; coordinator: MobileSession["coordinator"] }) {
   const t = useTheme();
-  const links = LINKS.filter((l) => !(onlyHarvest && NOT_FOR_HARVEST_ONLY.has(l.href)) && (attendance || l.href !== "/attendance"));
+  const links = LINKS.filter((l) => {
+    if (coordinator && !coordinator.alsoVolunteers) return COORDINATOR_ONLY.has(l.href);
+    if (l.href === "/cover") return !!coordinator && !onlyHarvest;
+    if (l.href === "/attendance") return attendance && !coordinator;
+    return !(onlyHarvest && NOT_FOR_HARVEST_ONLY.has(l.href));
+  });
   return (
     <Card padded={false}>
       {links.map((l, i) => {
@@ -323,7 +340,7 @@ function toDraft(me: Me): Draft {
   };
 }
 
-function ProfileForm({ me }: { me: Me }) {
+function ProfileForm({ me, volunteers, coordinator }: { me: Me; volunteers: boolean; coordinator: boolean }) {
   const saved = toDraft(me);
   const savedKey = JSON.stringify(saved);
   const [draft, setDraft] = useState(saved);
@@ -343,7 +360,7 @@ function ProfileForm({ me }: { me: Me }) {
   return (
     <View style={{ gap: 20 }}>
       <FieldGroup title="Contact">
-        <Field label="Email" value={me.email} editable={false} hint="This is the email you sign in with. Ask the coordinator to change it." />
+        <Field label="Email" value={me.email} editable={false} hint={coordinator ? "This is the email you sign in with." : "This is the email you sign in with. Ask the coordinator to change it."} />
         <Field label="Mobile" value={draft.phone} onChangeText={set("phone")} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" maxLength={30} />
         <Field label="Suburb or town" value={draft.suburb} onChangeText={set("suburb")} textContentType="addressCity" autoComplete="postal-address-locality" maxLength={60} />
       </FieldGroup>
@@ -351,10 +368,12 @@ function ProfileForm({ me }: { me: Me }) {
         <Field label="Name and relationship" value={draft.emergencyName} onChangeText={set("emergencyName")} placeholder="e.g. Sam, partner" maxLength={80} />
         <Field label="Phone" value={draft.emergencyPhone} onChangeText={set("emergencyPhone")} keyboardType="phone-pad" maxLength={30} />
       </FieldGroup>
-      <FieldGroup title="Availability">
-        <Field label="When can you usually help?" value={draft.availabilityNote} onChangeText={set("availabilityNote")} placeholder="e.g. Most weekday mornings, not Fridays" multiline maxLength={300} />
-        <LastMinuteSwitch me={me} />
-      </FieldGroup>
+      {volunteers && (
+        <FieldGroup title="Availability">
+          <Field label="When can you usually help?" value={draft.availabilityNote} onChangeText={set("availabilityNote")} placeholder="e.g. Most weekday mornings, not Fridays" multiline maxLength={300} />
+          <LastMinuteSwitch me={me} />
+        </FieldGroup>
+      )}
       <Button label="Save changes" icon="check" block disabled={!dirty} loading={save.isPending} onPress={() => save.mutate({ ...draft, lastMinuteOk: me.lastMinuteOk })} />
     </View>
   );

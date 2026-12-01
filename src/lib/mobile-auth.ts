@@ -159,3 +159,14 @@ export function mobileHandler<P = Record<string, never>>(
     return fn(me, request, ctx);
   });
 }
+
+/** mobileHandler for the coordinator routes under /api/mobile/admin: anyone
+ *  else is a 403. */
+export function adminHandler<P = Record<string, never>>(
+  fn: (admin: Volunteer, request: NextRequest, ctx: Context<P>) => Promise<Response>,
+): Handler<P> {
+  return mobileHandler<P>(async (me, request, ctx) => {
+    if (me.role !== "ADMIN") return failure(403, "Only coordinators can do that.");
+    return fn(me, request, ctx);
+  });
+}

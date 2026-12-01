@@ -23,6 +23,17 @@ SplashScreen.preventAutoHideAsync();
 // the tabs underneath it, so there is always a way back.
 export const unstable_settings = { anchor: "(tabs)" };
 
+const MANAGE_SHEETS = [
+  { name: "manage/away", list: false },
+  { name: "manage/roles", list: false },
+  { name: "manage/training", list: false },
+  { name: "manage/contact", list: false },
+  { name: "manage/notes", list: false },
+  { name: "manage/cancel-shift", list: false },
+  { name: "manage/lead", list: true },
+  { name: "manage/decline", list: false },
+] as const;
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Montserrat_400Regular, Montserrat_500Medium, Montserrat_600SemiBold, Montserrat_700Bold });
   return (
@@ -93,6 +104,22 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
               contentStyle: { backgroundColor: t.background },
             }}
           />
+          {/* Coordinator forms, opened from the admin screens. */}
+          {MANAGE_SHEETS.map(({ name, list }) => (
+            <Stack.Screen
+              key={name}
+              name={name}
+              options={{
+                presentation: "formSheet",
+                sheetGrabberVisible: true,
+                // A list to pick from opens tall and can go full height.
+                sheetAllowedDetents: list ? [0.7, 1] : "fitToContents",
+                sheetCornerRadius: 28,
+                headerShown: false,
+                contentStyle: { backgroundColor: t.background },
+              }}
+            />
+          ))}
           <Stack.Screen
             name="delete-account"
             options={{

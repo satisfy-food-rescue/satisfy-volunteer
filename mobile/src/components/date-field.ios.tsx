@@ -14,7 +14,7 @@ import { Text } from "./ui/text";
 /** A bordered date field, like the text fields, that opens the system
  *  calendar under it, as Calendar does for an event's dates. Picking a day
  *  closes it. */
-export function DateField({ label, value, min, onChange }: DateFieldProps) {
+export function DateField({ label, value, min, max, onChange }: DateFieldProps) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
   return (
@@ -26,7 +26,7 @@ export function DateField({ label, value, min, onChange }: DateFieldProps) {
           <DatePicker
             title={label}
             selection={isoToLocalDate(value)}
-            range={min ? { start: isoToLocalDate(min) } : undefined}
+            range={min || max ? { start: min ? isoToLocalDate(min) : undefined, end: max ? isoToLocalDate(max) : undefined } : undefined}
             displayedComponents={["date"]}
             onDateChange={(date) => {
               onChange(localDateToISO(date));

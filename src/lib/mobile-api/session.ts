@@ -6,6 +6,8 @@ import { consentAnswered, inHarvestPool, sortRoles } from "../domain";
 import { isDemo } from "../env";
 import { coverGaps, coverableGaps, trainingContext } from "../volunteer-data";
 import { offersAttendance } from "../attendance";
+import { db } from "../db";
+import { inVolunteerPool } from "../pool";
 
 export function meView(v: Volunteer): Me {
   return {
@@ -30,18 +32,28 @@ export function meView(v: Volunteer): Me {
 /** Badges count exactly what the web tab bar does (src/app/app/layout.tsx). */
 export async function mobileSession(me: Volunteer): Promise<MobileSession> {
   const today = todayISO();
-  const [gaps, training, attendance] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), offersAttendance(me, today)]);
+  const coordinator = me.role === "ADMIN";
+  const [gaps, training, attendance, applications] = await Promise.all([
+    coverGaps(me.id, today),
+    trainingContext(me, today),
+    offersAttendance(me, today),
+    coordinator ? db.application.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
+  ]);
   const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today });
+  // A coordinator who does not volunteer has no shifts, training or
+  // induction of their own to badge.
+  const volunteering = inVolunteerPool(me);
   return {
     me: meView(me),
     today,
     demo: isDemo(),
     badges: {
-      cover: coverable.length,
-      training: training.summary.overdue + training.summary.notStarted,
-      induction: training.induction.outstanding + (consentAnswered(me) ? 0 : 1),
+      cover: volunteering ? coverable.length : 0,
+      training: volunteering ? training.summary.overdue + training.summary.notStarted : 0,
+      induction: volunteering ? training.induction.outstanding + (consentAnswered(me) ? 0 : 1) : 0,
       policies: 0,
     },
     attendance,
+    coordinator: coordinator ? { alsoVolunteers: volunteering, applications } : null,
   };
 }
