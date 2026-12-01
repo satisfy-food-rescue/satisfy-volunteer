@@ -1,15 +1,16 @@
-// Policies and agreements as a volunteer sees them. Shared by the web pages
+// Agreements and resources as a volunteer sees them. Shared by the web pages
 // and the native app's API so both say the same.
 import type { Document, Volunteer } from "@/generated/prisma/client";
+import { addDays, todayISO } from "./dates";
 import { db } from "./db";
+import { RESOURCE_KINDS, RESOURCE_NEW_DAYS } from "./domain";
 
 export type VolunteerDocument = {
   document: Document;
   /** The latest version they signed or confirmed reading, and when. */
   readVersion: number | null;
   readAt: Date | null;
-  /** A policy with a version they have not confirmed, or an agreement they
-   *  need to sign (again). */
+  /** An agreement they need to sign or read (again). */
   needsAction: boolean;
 };
 
@@ -18,13 +19,12 @@ export function documentIsFor(doc: Pick<Document, "roles">, roles: readonly stri
   return doc.roles.length === 0 || doc.roles.some((r) => roles.includes(r));
 }
 
-/** The policies and agreements in force that are for this volunteer, in
- *  display order: agreements first. */
-export async function documentsFor(me: Pick<Volunteer, "id" | "roles">): Promise<VolunteerDocument[]> {
+/** The agreements in force that are for this volunteer, in display order. */
+export async function agreementsFor(me: Pick<Volunteer, "id" | "roles">): Promise<VolunteerDocument[]> {
   const docs = await db.document.findMany({
-    where: { archived: false },
+    where: { archived: false, kind: "AGREEMENT" },
     include: { acknowledgements: { where: { volunteerId: me.id }, orderBy: { version: "desc" }, take: 1 } },
-    orderBy: [{ kind: "asc" }, { order: "asc" }, { createdAt: "asc" }],
+    orderBy: [{ order: "asc" }, { createdAt: "asc" }],
   });
   return docs
     .filter((d) => documentIsFor(d, me.roles))
@@ -32,4 +32,30 @@ export async function documentsFor(me: Pick<Volunteer, "id" | "roles">): Promise
       const read = acknowledgements[0] ?? null;
       return { document, readVersion: read?.version ?? null, readAt: read?.createdAt ?? null, needsAction: (read?.version ?? 0) < document.version };
     });
+}
+
+export type VolunteerResource = {
+  document: Document;
+  /** Added in the last RESOURCE_NEW_DAYS days. */
+  isNew: boolean;
+};
+
+/** Whether a resource added at this moment still shows as new today. */
+export function resourceIsNew(createdAt: Date, today = todayISO()): boolean {
+  return todayISO(createdAt) > addDays(today, -RESOURCE_NEW_DAYS);
+}
+
+/** The resources in use that are for this volunteer: policies, then guides
+ *  and videos, then the rest, each in the coordinator's order. */
+export async function resourcesFor(me: Pick<Volunteer, "roles">): Promise<VolunteerResource[]> {
+  const docs = await db.document.findMany({
+    where: { archived: false, kind: { in: [...RESOURCE_KINDS] } },
+    orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+  });
+  const today = todayISO();
+  const section = (d: Document) => (RESOURCE_KINDS as readonly string[]).indexOf(d.kind);
+  return docs
+    .filter((d) => documentIsFor(d, me.roles))
+    .sort((a, b) => section(a) - section(b))
+    .map((document) => ({ document, isNew: resourceIsNew(document.createdAt, today) }));
 }

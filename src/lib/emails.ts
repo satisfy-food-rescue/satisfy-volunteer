@@ -154,6 +154,14 @@ export async function queueEmailAndPush(to: Recipient, email: EmailDraft, push: 
   await queueEmail(to, push, ref);
 }
 
+/** One notification, for news that does not need to be in writing: a push
+ *  to the volunteer's phones, or the email when they have not signed in to
+ *  the app on one. */
+export async function queuePushOrEmail(to: Recipient, email: EmailDraft, push: EmailDraft, ref?: string) {
+  const phones = seeding() ? 0 : await db.pushToken.count({ where: { volunteerId: to.id } });
+  await queueEmail(to, phones > 0 ? push : email, ref);
+}
+
 /** Sends a sign-in link (invite or password reset) straight away. The link is
  *  never stored: the logged row has no call to action, so a failed send can
  *  only be fixed by sending a new link. Returns whether it was handed over. */

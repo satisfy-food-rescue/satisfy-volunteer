@@ -4,7 +4,7 @@ import * as Haptics from "expo-haptics";
 import { useCallback, useRef } from "react";
 
 import type {
-  AcknowledgeInput,
+  AgreementList,
   AuthConfig,
   AwayInput,
   ConsentInput,
@@ -15,8 +15,9 @@ import type {
   InductionOverview,
   MobileSession,
   MutationOk,
-  PolicyList,
   ProfileInput,
+  ResourceItem,
+  ResourceList,
   SecurityOverview,
   ShiftDetail,
   ShiftsWeek,
@@ -42,8 +43,10 @@ export const keys = {
   slot: ["slot"],
   harvest: ["harvest"],
   induction: ["induction"],
-  policies: ["policies"],
-  policy: (id: string) => ["policy", id],
+  agreements: ["agreements"],
+  agreement: (id: string) => ["agreement", id],
+  resources: ["resources"],
+  resource: (id: string) => ["resource", id],
   authConfig: ["auth-config"],
   security: ["security"],
 } as const;
@@ -63,8 +66,10 @@ export const useModule = (code: string) => useQuery({ queryKey: keys.module(code
 export const useSlot = () => useQuery({ queryKey: keys.slot, queryFn: () => api<SlotOverview>("/slot") });
 export const useHarvest = () => useQuery({ queryKey: keys.harvest, queryFn: () => api<HarvestOverview>("/harvest") });
 export const useInduction = () => useQuery({ queryKey: keys.induction, queryFn: () => api<InductionOverview>("/induction") });
-export const usePolicies = () => useQuery({ queryKey: keys.policies, queryFn: () => api<PolicyList>("/policies") });
-export const usePolicy = (id: string) => useQuery({ queryKey: keys.policy(id), queryFn: () => api<DocumentItem>(`/policies/${encodeURIComponent(id)}`) });
+export const useAgreements = () => useQuery({ queryKey: keys.agreements, queryFn: () => api<AgreementList>("/agreements") });
+export const useAgreement = (id: string) => useQuery({ queryKey: keys.agreement(id), queryFn: () => api<DocumentItem>(`/agreements/${encodeURIComponent(id)}`) });
+export const useResources = () => useQuery({ queryKey: keys.resources, queryFn: () => api<ResourceList>("/resources") });
+export const useResource = (id: string) => useQuery({ queryKey: keys.resource(id), queryFn: () => api<ResourceItem>(`/resources/${encodeURIComponent(id)}`) });
 /** Which sign-in methods the server offers. Read before signing in. */
 export const useAuthConfig = () => useQuery({ queryKey: keys.authConfig, queryFn: () => api<AuthConfig>("/auth/config"), staleTime: 5 * 60_000 });
 export const useSecurity = () => useQuery({ queryKey: keys.security, queryFn: () => api<SecurityOverview>("/security") });
@@ -123,8 +128,6 @@ export const actions = {
   rsvpSession: ({ id, going }: { id: string; going: boolean }) => api<MutationOk>(`/training/sessions/${encodeURIComponent(id)}/rsvp`, { method: "POST", body: { going } }),
   /** Signs every agreement at the version the volunteer read, together. */
   signAgreements: (input: SignAgreementsInput) => api<MutationOk>("/induction/agreements", { method: "POST", body: input }),
-  acknowledgePolicy: ({ id, version }: { id: string } & AcknowledgeInput) =>
-    api<MutationOk>(`/policies/${encodeURIComponent(id)}/acknowledge`, { method: "POST", body: { version } satisfies AcknowledgeInput }),
   setHarvestPool: (inPool: boolean) => api<MutationOk>("/harvest/pool", { method: "PUT", body: { inPool } }),
   setConsent: (input: ConsentInput) => api<MutationOk>("/profile/consent", { method: "PUT", body: input }),
   updateProfile: (input: ProfileInput) => api<MutationOk>("/profile", { method: "PATCH", body: input }),

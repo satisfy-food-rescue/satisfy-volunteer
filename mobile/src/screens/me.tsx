@@ -6,7 +6,7 @@ import { Alert, AppState, Linking, Platform, Pressable, View } from "react-nativ
 
 import type { Me, MobileSession, ProfileInput, SecurityOverview } from "@satisfy/core/api";
 import { formatDate } from "@satisfy/core/dates";
-import { DOCUMENTS_TITLE, fullName, harvestOnly, inTraining, ROLE_LABEL } from "@satisfy/core/domain";
+import { AGREEMENTS_TITLE, RESOURCES_TITLE, fullName, harvestOnly, inTraining, ROLE_LABEL } from "@satisfy/core/domain";
 import { AppleMark } from "@/components/brand/apple-mark";
 import { ConsentForm } from "@/components/consent";
 import { LegalLinks } from "@/components/legal-links";
@@ -108,7 +108,8 @@ const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: Mobil
   { href: "/slot", label: "My regular slot and absences", icon: "calendarCheck" },
   { href: "/harvest", label: "Harvest", icon: "leaf" },
   { href: "/induction", label: "Induction", icon: "induction", count: (b) => b.induction },
-  { href: "/policies", label: DOCUMENTS_TITLE, icon: "document", count: (b) => b.policies },
+  { href: "/agreements", label: AGREEMENTS_TITLE, icon: "signature" },
+  { href: "/resources", label: RESOURCES_TITLE, icon: "book" },
 ];
 
 function Links({ badges, onlyHarvest }: { badges: MobileSession["badges"]; onlyHarvest: boolean }) {

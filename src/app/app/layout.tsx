@@ -3,7 +3,6 @@ import { dateToISO, formatMonth, todayISO } from "@/lib/dates";
 import { ORG } from "@/lib/brand";
 import { consentAnswered, harvestOnly } from "@/lib/domain";
 import { coverGaps, coverableGaps, trainingContext } from "@/lib/volunteer-data";
-import { documentsFor } from "@/lib/documents";
 import { BottomNav } from "@/components/app/bottom-nav";
 import { AppHeader } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
@@ -17,20 +16,17 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireVolunteer();
   const today = todayISO();
-  const [gaps, training, documents] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), documentsFor(me)]);
+  const [gaps, training] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today)]);
   const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today });
   const attention = training.summary.overdue + training.summary.notStarted;
-  // Agreements are counted under Induction, where they are signed.
-  const toRead = documents.filter((d) => d.needsAction && d.document.kind === "POLICY").length;
   // The photo and video question counts too, though it blocks nothing.
   const inductionSteps = training.induction.outstanding + (consentAnswered(me) ? 0 : 1);
   const badges = {
     "/app/gaps": coverable.length || undefined,
     "/app/training": attention || undefined,
     "/app/induction": inductionSteps || undefined,
-    "/app/policies": toRead || undefined,
-    // On a phone those two sit behind the Me tab.
-    "/app/profile": inductionSteps + toRead || undefined,
+    // Agreements to sign count here too. On a phone it sits behind the Me tab.
+    "/app/profile": inductionSteps || undefined,
   };
   // Only what the chrome shows: a client component's props are sent to the
   // browser whole, and the full record holds the coordinator's notes.

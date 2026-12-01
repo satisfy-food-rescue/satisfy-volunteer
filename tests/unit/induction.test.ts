@@ -3,7 +3,7 @@ import type { Document, TrainingModule } from "@/generated/prisma/client";
 import { isoToDate } from "@/lib/dates";
 import { inductionBlockers, inductionStatus, inductionToDo, mojRenewsISO, mojStatus, trainingLock } from "@/lib/induction";
 import { moduleStatuses } from "@/lib/training";
-import { documentEmbedUrl, documentSiteLabel } from "@satisfy/core/documents";
+import { documentEmbedUrl, documentSiteLabel, linkKind, videoEmbedUrl } from "@satisfy/core/documents";
 
 const TODAY = "2026-11-05";
 const CHECK_ROLES = ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"] as const;
@@ -103,5 +103,31 @@ describe("documents in Google Drive", () => {
     expect(documentEmbedUrl("not a url")).toBeNull();
     expect(documentSiteLabel("https://docs.google.com/document/d/1")).toBe("Google Docs");
     expect(documentSiteLabel("https://www.worksafe.govt.nz/x")).toBe("worksafe.govt.nz");
+  });
+});
+
+describe("resource links", () => {
+  it("plays YouTube, Vimeo and Loom videos in the page", () => {
+    expect(videoEmbedUrl("https://www.youtube.com/watch?v=Dcf9bT9DK94&t=30s")).toBe("https://www.youtube-nocookie.com/embed/Dcf9bT9DK94");
+    expect(videoEmbedUrl("https://youtu.be/Dcf9bT9DK94?si=x")).toBe("https://www.youtube-nocookie.com/embed/Dcf9bT9DK94");
+    expect(videoEmbedUrl("https://m.youtube.com/shorts/abc_1-2")).toBe("https://www.youtube-nocookie.com/embed/abc_1-2");
+    expect(videoEmbedUrl("https://vimeo.com/123456")).toBe("https://player.vimeo.com/video/123456");
+    expect(videoEmbedUrl("https://vimeo.com/123456/ab12cd")).toBe("https://player.vimeo.com/video/123456?h=ab12cd");
+    expect(videoEmbedUrl("https://www.loom.com/share/0123abcd?sid=1")).toBe("https://www.loom.com/embed/0123abcd");
+  });
+
+  it("leaves anything else, and look-alikes, as a link", () => {
+    expect(videoEmbedUrl("https://www.youtube.com/channel/UC123")).toBeNull();
+    expect(videoEmbedUrl("http://www.youtube.com/watch?v=abc")).toBeNull();
+    expect(videoEmbedUrl("https://notyoutube.com/watch?v=abc")).toBeNull();
+    expect(videoEmbedUrl("https://vimeo.com/channels/staffpicks")).toBeNull();
+    expect(videoEmbedUrl("not a url")).toBeNull();
+  });
+
+  it("says what a link opens", () => {
+    expect(linkKind("https://docs.google.com/document/d/1XyZ/edit")).toBe("DOCUMENT");
+    expect(linkKind("https://youtu.be/abc")).toBe("VIDEO");
+    expect(linkKind("https://www.satisfyfoodrescue.org.nz/annual-report")).toBe("PAGE");
+    expect(documentSiteLabel("https://youtu.be/abc")).toBe("YouTube");
   });
 });

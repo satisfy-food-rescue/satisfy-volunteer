@@ -5,7 +5,7 @@ import { Linking, Pressable, View } from "react-native";
 
 import type { DocumentItem, InductionOverview } from "@satisfy/core/api";
 import { formatDate } from "@satisfy/core/dates";
-import { MOJ_RENEWAL_DAYS, DOCUMENTS_TITLE } from "@satisfy/core/domain";
+import { MOJ_RENEWAL_DAYS, AGREEMENTS_TITLE } from "@satisfy/core/domain";
 import { ConsentForm } from "@/components/consent";
 import { agreementState, ChangeNote, DocumentBody } from "@/components/document";
 import { QueryScreen } from "@/components/screen";
@@ -73,7 +73,7 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
           >
             <Text variant="body" tone="inkSoft">
               {toSign.length === 0
-                ? `Thank you. You can read ${agreements.length === 1 ? "it" : "them"} again at any time under ${DOCUMENTS_TITLE}.`
+                ? `Thank you. You can read ${agreements.length === 1 ? "it" : "them"} again at any time under ${AGREEMENTS_TITLE}.`
                 : agreements.length === 1
                   ? "Please read it before you come onto the premises, even for training."
                   : allRead

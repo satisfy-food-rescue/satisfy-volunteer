@@ -67,7 +67,11 @@ async function resolvers(): Promise<Record<string, string[]>> {
     "/admin/volunteers/[id]": ids(await db.volunteer.findMany({ select: { id: true } })),
     "/admin/outbox/[id]": ids(await db.email.findMany({ select: { id: true } })),
     "/admin/training/sessions/[id]": ids(await db.trainingSession.findMany({ select: { id: true } })),
-    // The demo's documents are for every role, so every persona can open them.
+    // The demo's agreements and resources are for every role, so every
+    // persona can open them.
+    "/app/agreements/[id]": ids(await db.document.findMany({ where: { archived: false, kind: "AGREEMENT" }, select: { id: true } })),
+    "/app/resources/[id]": ids(await db.document.findMany({ where: { archived: false, kind: { not: "AGREEMENT" } }, select: { id: true } })),
+    // Older emails link here; each one redirects to its new page.
     "/app/policies/[id]": ids(await db.document.findMany({ where: { archived: false }, select: { id: true } })),
     "/admin/emails/[key]": TEMPLATES.map((t) => t.key),
   };
@@ -82,8 +86,20 @@ function routes() {
 
 const HARVEST_ONLY_REDIRECTS: Record<string, string> = { "/app/shifts": "/app/harvest", "/app/gaps": "/app/harvest", "/app/slot": "/app/profile" };
 
+/** Pages that moved and only redirect, for everyone: where each path goes. */
+function movedTo(route: string, path: string, agreementIds: Set<string>): string | undefined {
+  if (route === "/app/policies") return "/app/resources";
+  if (route === "/admin/policies") return "/admin/agreements";
+  if (route === "/app/policies/[id]") {
+    const id = decodeURIComponent(path.split("/").at(-1)!);
+    return agreementIds.has(id) ? `/app/agreements/${id}` : `/app/resources/${id}`;
+  }
+  return undefined;
+}
+
 async function main() {
   const values = await resolvers();
+  const agreementIds = new Set(values["/app/agreements/[id]"]);
   const personas = await db.volunteer.findMany({ where: { email: { in: PERSONAS.map((p) => p.email) } } });
   const admins = personas.filter((p) => p.role === "ADMIN");
   const volunteers = personas.filter((p) => p.role !== "ADMIN");
@@ -114,7 +130,10 @@ async function main() {
       const secrets = area === volunteers && p.notes ? [p.notes] : [];
       // Harvest-only volunteers have no Shifts, Cover or regular slot pages.
       const away = area === volunteers && harvestOnly(p) ? HARVEST_ONLY_REDIRECTS[route] : undefined;
-      for (const path of paths) checks.push({ path, persona: keyOf(p), cookie: cookies.get(p.id), expect: away ? 307 : 200, location: away, secrets });
+      for (const path of paths) {
+        const location = movedTo(route, path, agreementIds) ?? away;
+        checks.push({ path, persona: keyOf(p), cookie: cookies.get(p.id), expect: location ? 307 : 200, location, secrets });
+      }
     }
   }
 
@@ -192,7 +211,9 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
 
   const shiftIds = values["/app/shifts/[id]"];
   const moduleCodes = values["/app/training/[code]"];
-  const documentIds = values["/app/policies/[id]"];
+  const agreementIds = values["/app/agreements/[id]"];
+  const resourceIds = values["/app/resources/[id]"];
+  const policyCount = await db.document.count({ where: { archived: false, kind: "POLICY" } });
   await Promise.all(
     volunteers.map(async (v) => {
       const who = keyOf(v);
@@ -201,7 +222,7 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
       if (!token) return;
       const today = todayISO();
       const get = <T>(path: string, check: (b: T) => boolean) => call<T>(who, "GET", path, { token, check });
-      await get<Api.MobileSession>("/session", (b) => b.me.id === v.id && b.today === today && isNum(b.badges.cover) && isNum(b.badges.training) && isNum(b.badges.induction) && isNum(b.badges.policies));
+      await get<Api.MobileSession>("/session", (b) => b.me.id === v.id && b.today === today && isNum(b.badges.cover) && isNum(b.badges.training) && isNum(b.badges.induction) && b.badges.policies === 0);
       await get<Api.Home>("/home", (b) => b.today === today && isStr(b.empty.cta) && isNum(b.impact.meals) && (b.next === null || shiftOk(b.next)));
       for (const week of ["", `?week=${addDays(today, 7)}`]) {
         await get<Api.ShiftsWeek>(`/shifts${week}`, (b) => b.days.length === 5 && b.days.every((d) => isArr(d.shifts) && d.shifts.every(shiftOk)));
@@ -210,8 +231,12 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
       await get<Api.CoverList>("/cover", (b) => b.shifts.every((s) => shiftOk(s) && s.isGap));
       await get<Api.TrainingOverview>("/training", (b) => b.required.length > 0 && isNum(b.summary.current) && isArr(b.sessions) && isArr(b.comingSoon) && typeof b.induction.complete === "boolean");
       await get<Api.InductionOverview>("/induction", (b) => b.today === today && isStr(b.moj.status) && isStr(b.moj.requestUrl) && b.agreements.every((a) => a.kind === "AGREEMENT" && isNum(a.version)));
-      await get<Api.PolicyList>("/policies", (b) => b.documents.length === documentIds.length);
-      for (const id of documentIds) await get<Api.DocumentItem>(`/policies/${id}`, (b) => b.id === id && isArr(b.paragraphs));
+      await get<Api.AgreementList>("/agreements", (b) => b.agreements.length === agreementIds.length && b.agreements.every((a) => a.kind === "AGREEMENT"));
+      for (const id of agreementIds) await get<Api.DocumentItem>(`/agreements/${id}`, (b) => b.id === id && isArr(b.paragraphs));
+      await get<Api.ResourceList>("/resources", (b) => b.resources.length === resourceIds.length && b.resources.every((r) => isStr(r.addedISO) && typeof r.isNew === "boolean"));
+      for (const id of resourceIds) await get<Api.ResourceItem>(`/resources/${id}`, (b) => b.id === id && isArr(b.paragraphs));
+      // App builds up to 1.0.3: agreements and policies, none to tick.
+      await get<Api.PolicyList>("/policies", (b) => b.documents.length === agreementIds.length + policyCount && b.documents.every((d) => d.kind === "AGREEMENT" || !d.needsAction));
       for (const code of moduleCodes) await get<Api.TrainingModuleDetail>(`/training/modules/${code}`, (b) => b.module.code === code && isArr(b.paragraphs) && isArr(b.links));
       await get<Api.SlotOverview>("/slot", (b) => isArr(b.slots) && isArr(b.absences) && isArr(b.upcoming));
       await get<Api.SecurityOverview>("/security", (b) => typeof b.hasPassword === "boolean" && typeof b.appleAvailable === "boolean" && isArr(b.passkeys) && isStr(b.manageUrl));

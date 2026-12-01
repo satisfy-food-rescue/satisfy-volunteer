@@ -188,7 +188,8 @@ export type EmailKind =
   | "MOJ_CHECK_RECORDED"
   | "MOJ_CHECK_RENEWAL"
   | "MOJ_CHECK_RENEWAL_COORDINATOR"
-  | "DOCUMENT_UPDATED";
+  | "DOCUMENT_UPDATED"
+  | "RESOURCE_ADDED";
 
 export const EMAIL_KIND_LABEL: Record<EmailKind, string> = {
   TRAINING_DUE_SOON: "Training due soon",
@@ -222,7 +223,8 @@ export const EMAIL_KIND_LABEL: Record<EmailKind, string> = {
   MOJ_CHECK_RECORDED: "MOJ check recorded",
   MOJ_CHECK_RENEWAL: "MOJ check renewal",
   MOJ_CHECK_RENEWAL_COORDINATOR: "MOJ check renewal (coordinator)",
-  DOCUMENT_UPDATED: "Policy or agreement updated",
+  DOCUMENT_UPDATED: "Agreement updated",
+  RESOURCE_ADDED: "New resource",
 };
 
 export type Channel = "EMAIL" | "PUSH";
@@ -268,12 +270,27 @@ export const CONTACT_LOG_LABEL: Record<ContactLogKind, string> = {
   AGREEMENT_SIGNED: "Agreements signed",
 };
 
-/** An agreement is accepted during induction; a policy is read at any time. */
-export type DocumentKind = "AGREEMENT" | "POLICY";
+/** An agreement is accepted during induction. Everything else is a
+ *  resource: there to look at whenever a volunteer likes, never ticked. */
+export type DocumentKind = "AGREEMENT" | "POLICY" | "GUIDE" | "OTHER";
 export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
   AGREEMENT: "Agreement",
   POLICY: "Policy",
+  GUIDE: "Guide or video",
+  OTHER: "More from Satisfy",
 };
+
+export type ResourceKind = Exclude<DocumentKind, "AGREEMENT">;
+/** The sections of the Resources page, in order. */
+export const RESOURCE_KINDS = ["POLICY", "GUIDE", "OTHER"] as const satisfies readonly ResourceKind[];
+export const RESOURCE_SECTION: Record<ResourceKind, { title: string; hint: string }> = {
+  POLICY: { title: "Policies", hint: "Health and safety, conduct and how we work." },
+  GUIDE: { title: "Guides and videos", hint: "How to use the volunteer app and website, and how-tos." },
+  OTHER: { title: "More from Satisfy", hint: "The annual report, newsletters and more." },
+};
+export const isResourceKind = (kind: DocumentKind): kind is ResourceKind => kind !== "AGREEMENT";
+/** A resource shows as new for this many days after it is added. */
+export const RESOURCE_NEW_DAYS = 14;
 
 /** How an induction document is accepted: signed ("I agree"), like the
  *  volunteer agreement, or read and understood, like the job description,
@@ -284,8 +301,10 @@ export const DOCUMENT_ACCEPTANCE_LABEL: Record<DocumentAcceptance, string> = {
   READ: "Read and understood",
 };
 
-/** Where volunteers find the agreements and policies, on the web and in the app. */
-export const DOCUMENTS_TITLE = "Agreements and policies";
+/** Where volunteers find what they accepted during induction, and what they
+ *  can look at any time, on the web and in the app. */
+export const AGREEMENTS_TITLE = "Agreements";
+export const RESOURCES_TITLE = "Resources";
 
 /** A Ministry of Justice check is renewed this often. */
 export const MOJ_CHECK_YEARS = 3;

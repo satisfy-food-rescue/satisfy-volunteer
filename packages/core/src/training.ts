@@ -30,6 +30,7 @@ const VIDEO_SITES = new Map([
   ["youtube-nocookie.com", "YouTube"],
   ["vimeo.com", "Vimeo"],
   ["player.vimeo.com", "Vimeo"],
+  ["loom.com", "Loom"],
 ]);
 
 function host(url: string): string | null {

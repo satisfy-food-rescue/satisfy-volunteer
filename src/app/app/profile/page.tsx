@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { CalendarCheck, ClipboardCheck, FileText, KeyRound, LogOut, Sprout, ChevronRight } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, FileSignature, KeyRound, LogOut, Sprout, ChevronRight } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { inductionFor } from "@/lib/induction-data";
-import { documentsFor } from "@/lib/documents";
 import { isDemo } from "@/lib/env";
 import { formatDate, dateToISO } from "@/lib/dates";
-import { DOCUMENTS_TITLE, ROLE_LABEL, fullName, harvestOnly, inTraining } from "@/lib/domain";
+import { AGREEMENTS_TITLE, RESOURCES_TITLE, ROLE_LABEL, fullName, harvestOnly, inTraining } from "@/lib/domain";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { ProfileForm } from "@/components/app/profile-form";
@@ -22,11 +21,8 @@ export const metadata = { title: "My profile" };
 export default async function ProfilePage() {
   const me = await requireVolunteer();
   const demo = isDemo();
-  const [induction, documents] = await Promise.all([inductionFor(me), documentsFor(me)]);
-  const counts: Record<string, number> = {
-    "/app/induction": induction.outstanding,
-    "/app/policies": documents.filter((d) => d.needsAction && d.document.kind === "POLICY").length,
-  };
+  const induction = await inductionFor(me);
+  const counts: Record<string, number> = { "/app/induction": induction.outstanding };
   return (
     <AppPage>
       <header className="flex items-center gap-4 @3xl/app:gap-6">
@@ -64,7 +60,8 @@ export default async function ProfilePage() {
               // Harvest-only volunteers have Harvest as a tab and no regular slot.
               ...(harvestOnly(me) ? [] : [{ href: "/app/slot", label: "My regular slot and absences", icon: CalendarCheck }, { href: "/app/harvest", label: "Harvest", icon: Sprout }]),
               { href: "/app/induction", label: "Induction", icon: ClipboardCheck },
-              { href: "/app/policies", label: DOCUMENTS_TITLE, icon: FileText },
+              { href: "/app/agreements", label: AGREEMENTS_TITLE, icon: FileSignature },
+              { href: "/app/resources", label: RESOURCES_TITLE, icon: BookOpen },
               { href: "/app/security", label: "Sign-in and security", icon: KeyRound },
             ].map((l) => (
               <Link key={l.href} href={l.href} className="flex min-h-14 items-center gap-3 border-b border-border px-4 last:border-b-0 hover:bg-muted">

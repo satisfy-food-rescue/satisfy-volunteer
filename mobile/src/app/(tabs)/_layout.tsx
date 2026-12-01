@@ -12,8 +12,8 @@ function badge(n: number | undefined) {
 export default function TabsLayout() {
   const t = useTheme();
   const { data } = useSession();
-  // Me leads to the induction and policies, so it carries what is to do there.
-  const toDo = (data?.badges.induction ?? 0) + (data?.badges.policies ?? 0);
+  // Me leads to the induction, so it carries what is to do there.
+  const toDo = data?.badges.induction ?? 0;
   // Harvest-only volunteers never book warehouse or driver shifts or cover,
   // so Harvest takes the place of Shifts and Cover (as on the website).
   const onlyHarvest = data ? harvestOnly(data.me) : false;
