@@ -177,6 +177,11 @@ function ModuleRow({ module: m, today }: { module: ModuleSummary; today: string 
       <Text variant="small" tone="inkSoft" tabular>
         {statusLine(m, today)}
       </Text>
+      {m.graceUntilISO && (
+        <Text variant="smallSemibold" tone="orangeText">
+          New training: complete it by {date(m.graceUntilISO)} to keep booking.
+        </Text>
+      )}
       {locked && (
         <View style={{ flexDirection: "row", gap: 6 }}>
           <View style={{ paddingTop: 3 }}>

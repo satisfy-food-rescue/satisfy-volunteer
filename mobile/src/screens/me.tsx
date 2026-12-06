@@ -57,7 +57,7 @@ function Profile({ session }: { session: MobileSession }) {
       {volunteers && (
         <Card style={{ gap: 12 }}>
           <Text variant="title">Photos and video</Text>
-          <ConsentForm key={`${me.photoConsent}-${me.videoConsent}`} photo={me.photoConsent} video={me.videoConsent} inProfile />
+          <ConsentForm key={`${me.photoConsent}-${me.videoConsent}`} photo={me.photoConsent} video={me.videoConsent} />
         </Card>
       )}
       <SignOut demo={session.demo} />

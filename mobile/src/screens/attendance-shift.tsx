@@ -38,12 +38,13 @@ function Detail({ d }: { d: AttendanceDetail }) {
           </Text>
         </View>
       )}
+      {d.onTheDay && d.stage === "open" && d.crewCount > 0 && <HeadCount crew={d.crew} />}
       <Section title={`Crew, ${d.crewCount} of ${d.capacity}`}>
         {d.crew.length === 0 ? (
           <EmptyLine text="Nobody signed up yet." />
         ) : (
           <Card padded={false}>
-            {d.crew.map((p, i) => <Person key={p.assignmentId} p={p} shiftId={d.id} open={d.stage === "open"} first={i === 0} />)}
+            {d.crew.map((p, i) => <Person key={p.assignmentId} p={p} shiftId={d.id} open={d.stage === "open"} onTheDay={d.onTheDay} first={i === 0} />)}
           </Card>
         )}
       </Section>
@@ -51,7 +52,24 @@ function Detail({ d }: { d: AttendanceDetail }) {
   );
 }
 
-function Person({ p, shiftId, open, first }: { p: AttendancePerson; shiftId: string; open: boolean; first: boolean }) {
+/** Who is still on site, for an emergency. */
+function HeadCount({ crew }: { crew: AttendancePerson[] }) {
+  const onSite = crew.filter((p) => p.status === "ATTENDED" && !p.signedOutTime).length;
+  const signedOut = crew.filter((p) => p.signedOutTime).length;
+  const toMark = crew.filter((p) => p.status === "CONFIRMED").length;
+  return (
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      {([["On site", onSite], ["Signed out", signedOut], ["Not marked", toMark]] as const).map(([label, n]) => (
+        <Card key={label} style={{ flex: 1, alignItems: "center", gap: 2 }}>
+          <Text variant="display" tabular>{n}</Text>
+          <Text variant="caption" tone="mutedText">{label}</Text>
+        </Card>
+      ))}
+    </View>
+  );
+}
+
+function Person({ p, shiftId, open, onTheDay, first }: { p: AttendancePerson; shiftId: string; open: boolean; onTheDay: boolean; first: boolean }) {
   const t = useTheme();
   const mark = useAction(actions.markAttendance);
   const name = fullName(p);
@@ -62,6 +80,11 @@ function Person({ p, shiftId, open, first }: { p: AttendancePerson; shiftId: str
         <Avatar person={p} size="sm" />
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="bodyBold">{p.isMe ? `${name} (you)` : name}</Text>
+          {p.signedInTime && (
+            <Text variant="small" tone="inkSoft" tabular>
+              In {p.signedInTime}{p.signedOutTime ? `, out ${p.signedOutTime}` : ""}
+            </Text>
+          )}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {/* While it can be marked, the pressed button says it. */}
             {!open && p.status === "ATTENDED" && <Chip tone="good" small label="Attended" />}
@@ -73,9 +96,18 @@ function Person({ p, shiftId, open, first }: { p: AttendancePerson; shiftId: str
       </View>
       {open && (
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <View style={{ flex: 1 }}><Button label="Attended" variant={p.status === "ATTENDED" ? "primary" : "outline"} block loading={mark.isPending && mark.variables?.status !== "NO_SHOW"} onPress={() => set("ATTENDED")} /></View>
+          <View style={{ flex: 1 }}><Button label={onTheDay ? (p.status === "ATTENDED" ? "Signed in" : "Sign in") : "Attended"} variant={p.status === "ATTENDED" ? "primary" : "outline"} block loading={mark.isPending && mark.variables?.status !== "NO_SHOW"} onPress={() => set("ATTENDED")} /></View>
           <View style={{ flex: 1 }}><Button label="No-show" variant={p.status === "NO_SHOW" ? "primary" : "outline"} block loading={mark.isPending && mark.variables?.status === "NO_SHOW"} onPress={() => set("NO_SHOW")} /></View>
         </View>
+      )}
+      {open && onTheDay && p.status === "ATTENDED" && (
+        <Button
+          label={p.signedOutTime ? "Signed out" : "Sign out"}
+          variant={p.signedOutTime ? "primary" : "outline"}
+          block
+          loading={mark.isPending && mark.variables?.status === "SIGNED_OUT"}
+          onPress={() => mark.mutate({ shiftId, assignmentId: p.assignmentId, status: p.signedOutTime ? "ATTENDED" : "SIGNED_OUT" })}
+        />
       )}
     </View>
   );

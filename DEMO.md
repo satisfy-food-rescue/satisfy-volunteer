@@ -73,11 +73,11 @@ As **Phillipa**:
 - **Add** someone to a shift and they get an email and a push notification saying who added them (Outbox, **Added to a shift**).
 - **Training > Modules > Edit module**: content and video links are edited here, and **Add a module** creates new ones (ladders, sun safety) as the SOPs arrive.
 
-- **Set-up > Coordinators**: each coordinator is a Global, Harvest or Volunteer coordinator. All see the whole admin; the type decides which emails and alerts they get. A harvest short of pickers alerts the harvest coordinators when someone drops out, and again a day before if it is still short.
+- **Set-up > Coordinators**: each coordinator is a Global, Harvest or Supervisor coordinator. All see the whole admin; the type decides which emails and alerts they get. A harvest short of pickers alerts the harvest coordinators when someone drops out, and again a day before if it is still short.
 
 Switch to **Margaret** at phone width: **Me > Harvest**, **Count me in for harvests**. Her Manual Handling and Slips, Trips and Falls are current, but Ladders and Sun Safety is harvest-only training, so the harvests stay locked until she does it under Training. Then tap one and **Sign me up**.
 
-Switch to **Emma**, who is in the harvest pool only: the app has just Home, Harvest, Training and Me, with no Book a shift or Mark me away. Her lemon picking says "You and 2 other pickers": names stay private on harvests, and its **Site induction** shows when she accepted it. She is leading today's orange picking: Home says **You're leading Orange picking today**, which opens the crew with phone numbers and **Attended** and **No-show** buttons, the way a lead marks attendance from the orchard (also under **Me > Harvest attendance**). **Me > Ask to help regularly** emails the coordinators a request; her roles do not change until a coordinator changes them.
+Switch to **Emma**, who is in the harvest pool only: the app has just Home, Harvest, Training and Me, with no Book a shift or Mark me away. Her lemon picking says "You and 2 other pickers": names stay private on harvests, and its **Site induction** shows when she accepted it. She is leading today's orange picking: Home says **You're leading Orange picking today**, which opens the crew with phone numbers, an on-site head count and **Sign in**, **Sign out** and **No-show** buttons, the way a lead marks attendance from the orchard (also under **Me > Harvest attendance**). **Me > Ask to help regularly** emails the coordinators a request; her roles do not change until a coordinator changes them.
 
 ## 7b. The coordinator on a phone - 2 min
 

@@ -23,8 +23,8 @@ describe("push notifications", () => {
     const v = await makeVolunteer();
     await db.pushToken.create({ data: { token: TOKEN, volunteerId: v.id, platform: "ios" } });
     const row = await queueEmail(v, push());
-    expect(row.channel).toBe("PUSH");
-    expect(await settled(row.id)).toMatchObject({ status: "SENT", providerId: "ticket-1", channel: "PUSH" });
+    expect(row!.channel).toBe("PUSH");
+    expect(await settled(row!.id)).toMatchObject({ status: "SENT", providerId: "ticket-1", channel: "PUSH" });
     expect(send.mock.calls[0][0]).toEqual([TOKEN]);
     expect(send.mock.calls[0][1]).toMatchObject({ data: { url: "/app/shifts/s1", kind: "SHIFT_ADDED" } });
   });
@@ -33,9 +33,9 @@ describe("push notifications", () => {
     const send = vi.spyOn(mailer, "sendEmail").mockResolvedValue("re_1");
     const v = await makeVolunteer({ firstName: "Fiona" });
     const row = await queueEmail(v, push());
-    expect(row.channel).toBe("EMAIL");
-    expect(row.body).toMatch(/^Kia ora Fiona,\n\n/);
-    expect(await settled(row.id)).toMatchObject({ status: "SENT", providerId: "re_1" });
+    expect(row!.channel).toBe("EMAIL");
+    expect(row!.body).toMatch(/^Kia ora Fiona,\n\n/);
+    expect(await settled(row!.id)).toMatchObject({ status: "SENT", providerId: "re_1" });
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -45,7 +45,7 @@ describe("push notifications", () => {
     const v = await makeVolunteer({ firstName: "Fiona" });
     await db.pushToken.create({ data: { token: TOKEN, volunteerId: v.id, platform: "android" } });
     const row = await queueEmail(v, push());
-    expect(await settled(row.id)).toMatchObject({ status: "SENT", channel: "EMAIL", providerId: "re_2" });
+    expect(await settled(row!.id)).toMatchObject({ status: "SENT", channel: "EMAIL", providerId: "re_2" });
     expect(send).toHaveBeenCalledTimes(1);
     expect(await db.pushToken.count()).toBe(0);
   });
@@ -73,7 +73,7 @@ describe("push notifications", () => {
     const v = await makeVolunteer();
     await db.pushToken.create({ data: { token: TOKEN, volunteerId: v.id, platform: "ios" } });
     const row = await queueEmail(v, push());
-    expect(await settled(row.id)).toMatchObject({ status: "FAILED", channel: "PUSH" });
+    expect(await settled(row!.id)).toMatchObject({ status: "FAILED", channel: "PUSH" });
   });
 
   it("are only recorded while the demo seed runs", async () => {

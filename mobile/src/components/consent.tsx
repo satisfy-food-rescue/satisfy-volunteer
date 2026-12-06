@@ -1,3 +1,4 @@
+import { CONSENT_LOCKED, consentLabel } from "@satisfy/core/domain";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -14,13 +15,25 @@ const QUESTIONS = [
   { key: "video", label: "Are you happy to appear in videos?", hint: "Short clips for social media, and training videos we film ourselves." },
 ] as const;
 
-/** The photo and video question, asked in the induction and changed from Me,
- *  word for word as on the web. Two separate yes/no answers; either is fine. */
-export function ConsentForm({ photo, video, inProfile = false }: { photo: Answer; video: Answer; inProfile?: boolean }) {
+/** The photo and video question, asked in the induction (or Me, if not
+ *  answered yet) and read-only once answered, word for word as on the web. */
+export function ConsentForm({ photo, video }: { photo: Answer; video: Answer }) {
   const t = useTheme();
   const [v, setV] = useState<{ photo: Answer; video: Answer }>({ photo, video });
   const save = useAction(actions.setConsent);
   const changed = v.photo !== photo || v.video !== video;
+  // Answered once: from then on a coordinator makes any change.
+  if (photo !== null && video !== null) {
+    return (
+      <View style={{ gap: 8 }}>
+        <Text variant="body">Photos: {consentLabel(photo)}</Text>
+        <Text variant="body">Videos: {consentLabel(video)}</Text>
+        <Text variant="small" tone="mutedText">
+          {CONSENT_LOCKED}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={{ gap: 16 }}>
       {QUESTIONS.map((q) => (
@@ -67,7 +80,7 @@ export function ConsentForm({ photo, video, inProfile = false }: { photo: Answer
         </View>
       ))}
       <Text variant="small" tone="mutedText">
-        {inProfile ? "Either answer is fine, and you can change your mind at any time." : "You can change your mind at any time from Me."}
+        Either answer is fine. Once saved, a change goes through the volunteer coordinator.
       </Text>
       <Button
         label="Save my answers"

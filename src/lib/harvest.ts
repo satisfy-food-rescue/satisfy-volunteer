@@ -17,14 +17,14 @@ export async function loadHarvest(me: Volunteer, today: string) {
   // joining sees what it involves (and what they have already done).
   // Modules still in development are not required yet, so they wait on the
   // Training page's Coming soon list.
-  const asPicker = { roles: sortRoles([...me.roles, HARVEST_ROLE]) };
+  const asPicker = { roles: sortRoles([...me.roles, HARVEST_ROLE]), joinedAt: me.joinedAt };
   const harvestTraining = moduleStatuses(asPicker, training.modules, training.records, today).filter((s) => s.required && s.module.requiredRoles.includes(HARVEST_ROLE));
   return {
     inPool: inHarvestPool(me),
     poolCount,
     harvestTraining,
     /** Every harvest training module is Complete or Due soon. */
-    trained: harvestTraining.every((s) => s.status === "COMPLETE" || s.status === "DUE_SOON"),
+    trained: harvestTraining.every((s) => s.status === "COMPLETE" || s.status === "DUE_SOON" || s.graceUntilISO !== null),
     harvests,
     statuses: training.statuses,
     induction: training.induction,

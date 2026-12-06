@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
+import { audienceChoice, audienceKey } from "@/lib/email-audience";
+import { COORDINATOR_TYPES, VOLUNTEER_ROLES, sortRoles } from "@/lib/domain";
+import type { ActionResult } from "@/lib/volunteer-actions";
 import { templateByKey, wordingProblems, type TextField } from "@/lib/email-templates";
 
 const wordingSchema = z.object({
@@ -47,4 +50,30 @@ export async function resetEmailWording(key: string): Promise<WordingResult> {
   await db.emailTemplate.deleteMany({ where: { key } });
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Back to the standard wording." };
+}
+
+const audienceSchema = z.object({
+  key: z.string().min(1),
+  /** Empty: everyone it is meant for. */
+  volunteerRoles: z.array(z.enum(VOLUNTEER_ROLES)),
+  coordinatorTypes: z.array(z.enum(COORDINATOR_TYPES)),
+});
+
+/** Narrows an automatic message (and its push version) to some volunteer
+ *  roles or coordinator types, or goes back to the usual recipients. */
+export async function saveEmailAudience(input: z.infer<typeof audienceSchema>): Promise<ActionResult> {
+  await requireAdmin();
+  const parsed = audienceSchema.safeParse(input);
+  const spec = parsed.success ? templateByKey(parsed.data.key) : null;
+  const choice = spec ? audienceChoice(spec) : null;
+  if (!parsed.success || !spec || !choice) return { ok: false, error: "That message always goes to the person it is about." };
+  const key = audienceKey(spec.key);
+  const data = {
+    volunteerRoles: choice === "volunteer" ? sortRoles(parsed.data.volunteerRoles) : [],
+    coordinatorTypes: choice === "coordinator" ? parsed.data.coordinatorTypes : [],
+  };
+  if (data.volunteerRoles.length + data.coordinatorTypes.length === 0) await db.emailAudience.deleteMany({ where: { key } });
+  else await db.emailAudience.upsert({ where: { key }, create: { key, ...data }, update: data });
+  revalidatePath("/admin", "layout");
+  return { ok: true, message: "Saved who gets this message." };
 }

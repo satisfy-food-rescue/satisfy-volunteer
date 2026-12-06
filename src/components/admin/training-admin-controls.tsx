@@ -28,7 +28,7 @@ const DELIVERY: Option<ModuleForm["delivery"]>[] = [
 
 // New modules never expire until the coordinator says otherwise: in-person
 // stages such as T1 to T4 are done once.
-const BLANK_MODULE: ModuleForm = { id: null, name: "", description: "", validityMonths: null, requiredRoles: [], mandatoryBeforeFirstShift: false, delivery: "ONLINE_CONFIRM", content: "", links: [], prerequisiteId: null, inDevelopment: false };
+const BLANK_MODULE: ModuleForm = { id: null, name: "", description: "", validityMonths: null, requiredRoles: [], mandatoryBeforeFirstShift: false, delivery: "ONLINE_CONFIRM", content: "", links: [], prerequisiteId: null, inDevelopment: false, giveGrace: true };
 
 const NO_PREREQUISITE = "none";
 
@@ -178,6 +178,13 @@ export function ModuleEditor({ module, modules }: { module?: ModuleForm; modules
         <span className="flex flex-col">
           <span className="text-sm font-semibold text-ink">Still in development</span>
           <span className="text-xs text-muted-foreground">Volunteers see it as coming soon. It is not required and cannot be completed until you untick this.</span>
+        </span>
+      </label>
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 @xl/admin:col-span-2">
+        <Checkbox className="mt-0.5 size-5" checked={v.giveGrace} onCheckedChange={(c) => setV({ ...v, giveGrace: c })} />
+        <span className="flex flex-col">
+          <span className="text-sm font-semibold text-ink">Give current volunteers 2 months to complete it</span>
+          <span className="text-xs text-muted-foreground">Applies when a role newly needs this module. Current volunteers can keep booking in the meantime; new volunteers need it straight away.</span>
         </span>
       </label>
       <div className="flex gap-2 @xl/admin:col-span-2">

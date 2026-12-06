@@ -5,12 +5,13 @@ import { requireVolunteer } from "@/lib/session";
 import { formatDayLong, formatTimeRange, todayISO } from "@/lib/dates";
 import { ATTENDANCE_DAYS_AFTER, fullName } from "@/lib/domain";
 import { shiftById } from "@/lib/roster";
-import { attendanceWindow, canSeeAttendance, leadsShift, unmarked } from "@/lib/attendance";
+import { attendanceWindow, canSeeAttendance, headCount, leadsShift, unmarked } from "@/lib/attendance";
 import { hasSiteInduction, siteInductionStatus } from "@/lib/site-induction";
 import { AppPage, AppPageHeader } from "@/components/app/app-page-header";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { EmptyState } from "@/components/shared/empty-state";
+import { SignTimes } from "@/components/shared/sign-times";
 import { AttendanceToggles } from "@/components/app/attendance-controls";
 
 export const metadata = { title: "Harvest attendance" };
@@ -24,6 +25,8 @@ export default async function HarvestAttendancePage({ params }: { params: Promis
   const stage = attendanceWindow(view, today);
   const induction = hasSiteInduction(view.shift);
   const toMark = unmarked(view);
+  const onTheDay = view.iso === today;
+  const heads = headCount(view);
   const leading = leadsShift(me, view);
 
   return (
@@ -64,6 +67,16 @@ export default async function HarvestAttendancePage({ params }: { params: Promis
             {stage === "open" && view.confirmedCount > 0 ? `, ${toMark === 0 ? "all marked" : `${toMark} to mark`}` : ""}
           </span>
         </div>
+        {onTheDay && view.confirmedCount > 0 && (
+          <dl className="grid grid-cols-3 gap-2 text-center">
+            {([["On site", heads.onSite], ["Signed out", heads.signedOut], ["Not marked", heads.toMark]] as const).map(([label, n]) => (
+              <div key={label} className="flex flex-col-reverse rounded-xl border border-border bg-card px-2 py-3">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="font-display text-2xl font-bold text-ink tabular">{n}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {view.confirmed.length === 0 ? (
           <EmptyState icon={Users} title="Nobody signed up yet" className="py-6" />
         ) : (
@@ -81,6 +94,7 @@ export default async function HarvestAttendancePage({ params }: { params: Promis
                         {/* While it can be marked, the pressed button says it. */}
                         {stage !== "open" && a.status === "ATTENDED" && <Chip tone="good" icon={CheckCircle2} size="sm">Attended</Chip>}
                         {stage !== "open" && a.status === "NO_SHOW" && <Chip tone="bad" icon={XCircle} size="sm">No-show</Chip>}
+                        <SignTimes signedInAt={a.signedInAt} signedOutAt={a.signedOutAt} />
                         {status && (status.current ? <Chip tone="good" icon={HardHat} size="sm">Induction accepted</Chip> : <Chip tone="warn" icon={HardHat} size="sm">Induction not accepted</Chip>)}
                       </span>
                     </span>
@@ -90,7 +104,7 @@ export default async function HarvestAttendancePage({ params }: { params: Promis
                       </a>
                     )}
                   </div>
-                  {stage === "open" && <AttendanceToggles assignmentId={a.id} status={a.status} name={name} />}
+                  {stage === "open" && <AttendanceToggles assignmentId={a.id} status={a.status} signedOut={Boolean(a.signedOutAt)} onTheDay={onTheDay} name={name} />}
                 </li>
               );
             })}

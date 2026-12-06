@@ -5,6 +5,8 @@ import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
 import { formatInstant } from "@/lib/dates";
 import { templateByKey } from "@/lib/email-templates";
+import { audienceChoice, audienceKey } from "@/lib/email-audience";
+import { EmailAudienceForm } from "@/components/admin/email-audience-form";
 import { FOOTER_NOTE } from "@/lib/mailer";
 import { Chip } from "@/components/shared/status-chip";
 import { EmailWordingEditor } from "@/components/admin/email-wording-editor";
@@ -19,6 +21,9 @@ export default async function EmailWordingPage({ params }: { params: Promise<{ k
   const spec = templateByKey(key);
   if (!spec) notFound();
   const custom = await db.emailTemplate.findUnique({ where: { key }, include: { updatedBy: { select: { firstName: true } } } });
+  const choice = audienceChoice(spec);
+  const audience = choice ? await db.emailAudience.findUnique({ where: { key: audienceKey(key) } }) : null;
+  const hasPush = templateByKey(`${audienceKey(key)}-push`) !== null && templateByKey(audienceKey(key)) !== null;
   const saved = custom ? { subject: custom.subject, preview: custom.preview, body: custom.body, ctaLabel: custom.ctaLabel ?? undefined } : { subject: spec.subject, preview: spec.preview, body: spec.body, ctaLabel: spec.ctaLabel };
   const push = spec.channel === "PUSH";
   return (
@@ -36,6 +41,8 @@ export default async function EmailWordingPage({ params }: { params: Promise<{ k
           <Chip tone="neutral">Standard wording</Chip>
         )}
       </div>
+      {choice === "volunteer" && <EmailAudienceForm key={key} templateKey={key} hasPush={hasPush} choice="volunteer" chosen={audience?.volunteerRoles ?? []} />}
+      {choice === "coordinator" && <EmailAudienceForm key={key} templateKey={key} hasPush={hasPush} choice="coordinator" chosen={audience?.coordinatorTypes ?? []} />}
       <EmailWordingEditor
         spec={{ key: spec.key, name: spec.name, channel: spec.channel, placeholders: spec.placeholders, sample: spec.sample, subject: spec.subject, preview: spec.preview, body: spec.body, ctaLabel: spec.ctaLabel }}
         saved={saved}

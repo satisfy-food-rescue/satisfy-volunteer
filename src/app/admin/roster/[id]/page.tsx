@@ -14,6 +14,7 @@ import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { ShiftKindIcon, kindTileClass } from "@/components/app/shift-card";
 import { AddVolunteerPanel, AttendanceControls, CancelShiftButton, DeleteDraftButton, HarvestLeadPicker, PublishShiftButton, SourceChip } from "@/components/admin/shift-admin-controls";
+import { SignTimes } from "@/components/shared/sign-times";
 import { leadCandidates } from "@/lib/harvest-admin";
 import { hasSiteInduction, siteInductionStatus } from "@/lib/site-induction";
 import { cn } from "@/lib/utils";
@@ -189,6 +190,7 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
                     <Link href={`/admin/volunteers/${a.volunteerId}`} className="block truncate text-sm font-bold text-ink hover:underline">{fullName(a.volunteer)}</Link>
                     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <SourceChip source={a.source} />
+                      <SignTimes signedInAt={a.signedInAt} signedOutAt={a.signedOutAt} />
                       {a.volunteer.phone && <span className="tabular">{a.volunteer.phone}</span>}
                       {induction && a.status === "CONFIRMED" && <InductionChip status={siteInductionStatus(view.shift, a.volunteerId)} />}
                     </span>
