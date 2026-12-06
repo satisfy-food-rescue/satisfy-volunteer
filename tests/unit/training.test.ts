@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrainingModule, TrainingRecord } from "@/generated/prisma/client";
 import { isoToDate } from "@/lib/dates";
-import { eligibilityFor, moduleStatuses, sessionUnwantedReason, sessionWanted, trainingSummary } from "@/lib/training";
+import { eligibilityFor, inGrace, moduleStatuses, sessionUnwantedReason, sessionWanted, trainingSummary } from "@/lib/training";
 
 const TODAY = "2026-10-02";
 const JOINED = isoToDate("2025-01-01");
@@ -164,6 +164,14 @@ describe("training added later", () => {
     expect(elig(JOINED, TODAY)).toBe(true);
     expect(elig(JOINED, "2026-11-01")).toBe(true);
     expect(elig(JOINED, "2026-11-02")).toBe(false);
+  });
+
+  it("covers only the roles that newly need it", () => {
+    const volunteer = { roles: ["WAREHOUSE" as const, "HARVEST" as const], joinedAt: JOINED };
+    const both = mod({ ...added, requiredRoles: ["WAREHOUSE", "HARVEST"] });
+    const [status] = moduleStatuses(volunteer, [both], [], TODAY);
+    expect(inGrace(status!, "WAREHOUSE")).toBe(true);
+    expect(inGrace(status!, "HARVEST")).toBe(false);
   });
 
   it("needs it straight away from people who joined since, or are still in training", () => {

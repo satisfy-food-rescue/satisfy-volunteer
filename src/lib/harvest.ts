@@ -4,7 +4,7 @@ import type { Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
 import { ACTIVE_POOL } from "./pool";
 import { HARVEST_ROLE, inHarvestPool, sortRoles } from "./domain";
-import { moduleStatuses } from "./training";
+import { inGrace, moduleStatuses } from "./training";
 import { trainingContext, upcomingHarvests } from "./volunteer-data";
 
 export async function loadHarvest(me: Volunteer, today: string) {
@@ -24,7 +24,7 @@ export async function loadHarvest(me: Volunteer, today: string) {
     poolCount,
     harvestTraining,
     /** Every harvest training module is Complete or Due soon. */
-    trained: harvestTraining.every((s) => s.status === "COMPLETE" || s.status === "DUE_SOON" || s.graceUntilISO !== null),
+    trained: harvestTraining.every((s) => s.status === "COMPLETE" || s.status === "DUE_SOON" || inGrace(s, HARVEST_ROLE)),
     harvests,
     statuses: training.statuses,
     induction: training.induction,

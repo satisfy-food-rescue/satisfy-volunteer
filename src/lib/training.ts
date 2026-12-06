@@ -119,6 +119,12 @@ export function trainingSummary(statuses: ModuleStatus[]) {
   };
 }
 
+/** Whether grace lets them book this kind without the module. Grace covers
+ *  only the roles that newly needed it, not every role they hold. */
+export function inGrace(status: ModuleStatus, kind: ShiftKind): boolean {
+  return status.graceUntilISO !== null && status.module.graceRoles.includes(kind);
+}
+
 export type Blocker = { module: TrainingModule; status: TrainingStatus; message: string };
 
 export type Eligibility = {
@@ -178,7 +184,7 @@ export function eligibilityFor(
     if (!m.module.requiredRoles.includes(kind)) continue;
     if (m.status === "OVERDUE") {
       blockers.push({ module: m.module, status: m.status, message: `Complete the ${m.module.name} refresher to book ${kindLabel} shifts` });
-    } else if (m.status === "NOT_STARTED" && !(m.graceUntilISO && m.module.graceRoles.includes(kind))) {
+    } else if (m.status === "NOT_STARTED" && !inGrace(m, kind)) {
       blockers.push({
         module: m.module,
         status: m.status,
