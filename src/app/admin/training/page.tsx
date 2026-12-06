@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/session";
 import { isDemo } from "@/lib/env";
 import { db } from "@/lib/db";
 import { ACTIVE_POOL } from "@/lib/pool";
-import { formatInstant, formatInstantRange, todayISO, formatDate } from "@/lib/dates";
+import { formatInstant, formatInstantRange, todayISO, formatDate, dateToISO } from "@/lib/dates";
 import { DELIVERY_LABEL, EMAIL_KIND_LABEL, ROLE_SHORT, fullName } from "@/lib/domain";
 import { moduleStatuses, trainingSummary, type ModuleStatus } from "@/lib/training";
 import { REMINDER_RULES } from "@/lib/reminders";
@@ -123,6 +123,7 @@ export default async function TrainingAdminPage({ searchParams }: { searchParams
                     <span>Required for {m.requiredRoles.map((r) => ROLE_SHORT[r].toLowerCase()).join(", ")}</span>
                     {m.links.length > 0 && <span className="inline-flex items-center gap-1"><PlayCircle className="size-4 text-sky" aria-hidden />{m.links.length} {m.links.length === 1 ? "video or link" : "videos or links"}</span>}
                     {m.prerequisiteId && <span className="inline-flex items-center gap-1"><ListOrdered className="size-4 text-sky" aria-hidden />After {modules.find((x) => x.id === m.prerequisiteId)?.name}</span>}
+                    {m.graceUntil && dateToISO(m.graceUntil) >= today && <span className="font-semibold text-status-warn">Current volunteers have until {formatDate(dateToISO(m.graceUntil))}</span>}
                     {m.mandatoryBeforeFirstShift && <span className="font-semibold text-teal">Mandatory before first shift</span>}
                   </p>
                 </div>
@@ -156,6 +157,7 @@ export default async function TrainingAdminPage({ searchParams }: { searchParams
                     links: m.links.map((l) => ({ label: l.label, url: l.url })),
                     prerequisiteId: m.prerequisiteId,
                     inDevelopment: m.inDevelopment,
+                    giveGrace: true,
                   }}
                   modules={modules.map((x) => ({ id: x.id, name: x.name }))}
                 />

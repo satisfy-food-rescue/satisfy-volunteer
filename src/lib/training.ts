@@ -26,13 +26,30 @@ export type ModuleStatus = {
    *  Complete, so it counts as done everywhere; show it as not applicable. */
   notApplicable: boolean;
   completedISO: string | null;
+  /** Set while this volunteer may still book without it: training added
+   *  after they started, not done yet. */
+  graceUntilISO: string | null;
   expiresISO: string | null;
   /** Days until expiry; negative when overdue; null when no expiry applies. */
   daysLeft: number | null;
 };
 
+export type Trainee = { roles: readonly VolunteerRole[]; joinedAt: Date };
+
+/** Months current volunteers get to complete training added later. */
+export const GRACE_MONTHS = 2;
+
+/** The last day this volunteer can book without the module, or null. Only
+ *  for those already volunteering when it was added: not people who joined
+ *  since, or who are still in training. */
+function graceFor(module: TrainingModule, volunteer: Trainee, today: string): string | null {
+  if (!module.graceFrom || !module.graceUntil || volunteer.roles.includes(TRAINING_ROLE)) return null;
+  const until = dateToISO(module.graceUntil);
+  return until >= today && dateToISO(volunteer.joinedAt) <= dateToISO(module.graceFrom) ? until : null;
+}
+
 export function moduleStatuses(
-  volunteer: { roles: readonly VolunteerRole[] },
+  volunteer: Trainee,
   modules: TrainingModule[],
   records: TrainingRecord[],
   today: string,
@@ -60,7 +77,8 @@ export function moduleStatuses(
       else if (daysLeft < 0) status = "OVERDUE";
       else if (daysLeft <= DUE_SOON_DAYS) status = "DUE_SOON";
       else status = "COMPLETE";
-      return { module, status, required, lockedBy, record, notApplicable: record?.method === "NOT_APPLICABLE", completedISO, expiresISO, daysLeft };
+      const graceUntilISO = status === "NOT_STARTED" && module.graceRoles.some((r) => roles.includes(r)) ? graceFor(module, volunteer, today) : null;
+      return { module, status, required, lockedBy, record, graceUntilISO, notApplicable: record?.method === "NOT_APPLICABLE", completedISO, expiresISO, daysLeft };
     });
 }
 
@@ -99,6 +117,12 @@ export function trainingSummary(statuses: ModuleStatus[]) {
     /** Worst status, for a single roll-up chip. */
     worst: (overdue ? "OVERDUE" : notStarted ? "NOT_STARTED" : dueSoon ? "DUE_SOON" : "COMPLETE") as TrainingStatus,
   };
+}
+
+/** Whether grace lets them book this kind without the module. Grace covers
+ *  only the roles that newly needed it, not every role they hold. */
+export function inGrace(status: ModuleStatus, kind: ShiftKind): boolean {
+  return status.graceUntilISO !== null && status.module.graceRoles.includes(kind);
 }
 
 export type Blocker = { module: TrainingModule; status: TrainingStatus; message: string };
@@ -160,7 +184,7 @@ export function eligibilityFor(
     if (!m.module.requiredRoles.includes(kind)) continue;
     if (m.status === "OVERDUE") {
       blockers.push({ module: m.module, status: m.status, message: `Complete the ${m.module.name} refresher to book ${kindLabel} shifts` });
-    } else if (m.status === "NOT_STARTED") {
+    } else if (m.status === "NOT_STARTED" && !inGrace(m, kind)) {
       blockers.push({
         module: m.module,
         status: m.status,

@@ -43,6 +43,7 @@ export default async function ModulePage({ params }: { params: Promise<{ code: s
           description={mod.description}
         />
         {mod.inDevelopment ? <Chip tone="neutral" size="sm" icon={Hammer} className="self-start">Coming soon</Chip> : <TrainingChip status={st.status} notApplicable={st.notApplicable} size="sm" className="self-start" />}
+        {st.graceUntilISO && <p className="text-sm font-semibold text-status-warn">New training: complete it by {formatDate(st.graceUntilISO)} to keep booking shifts.</p>}
         {st.expiresISO && (
           <p className="text-sm text-muted-foreground tabular">
             {st.status === "OVERDUE" ? "Expired" : "Expires"} {formatDate(st.expiresISO)}. Confirming today records a fresh {mod.validityMonths}-month completion.

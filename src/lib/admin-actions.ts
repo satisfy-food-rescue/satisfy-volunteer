@@ -31,7 +31,7 @@ const iso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const attendanceStatusSchema = z.enum(["ATTENDED", "NO_SHOW", "CONFIRMED"]);
 
 export async function setAttendance(_admin: Admin, assignmentId: string, status: z.infer<typeof attendanceStatusSchema>): Promise<ActionResult> {
-  const { count } = await db.assignment.updateMany({ where: { id: assignmentId, status: { in: ["CONFIRMED", "ATTENDED", "NO_SHOW"] } }, data: { status } });
+  const { count } = await db.assignment.updateMany({ where: { id: assignmentId, status: { in: ["CONFIRMED", "ATTENDED", "NO_SHOW"] } }, data: status === "ATTENDED" ? { status } : { status, signedInAt: null, signedOutAt: null } });
   if (count === 0) return { ok: false, error: "That person is no longer on this shift.", notFound: true };
   return { ok: true, message: status === "ATTENDED" ? "Marked attended." : status === "NO_SHOW" ? "Marked as no-show." : "Attendance cleared." };
 }
@@ -54,8 +54,8 @@ export async function addToShift(admin: Admin, shiftId: string, volunteerId: str
   const covering = view.isGap;
   const a = await db.assignment.create({ data: { shiftId, volunteerId, source: covering ? "COVER" : "ADMIN", status: "CONFIRMED" } });
   const p = { firstName: volunteer.firstName, shiftName: view.name, dateISO: view.iso, start: view.shift.startTime, end: view.shift.endTime, location: view.location, shiftId, addedBy: admin.firstName, covering };
-  await queueEmailAndPush(volunteer, T.shiftAdded(p), T.shiftAddedPush(p), `added:${a.id}`);
-  return { ok: true, message: `${volunteer.firstName} added${covering ? " and the gap is covered" : ""}. They have been emailed, and sent a push notification if they use the app.` };
+  const told = await queueEmailAndPush(volunteer, T.shiftAdded(p), T.shiftAddedPush(p), `added:${a.id}`);
+  return { ok: true, message: `${volunteer.firstName} added${covering ? " and the gap is covered" : ""}. ${told ? "They have been emailed, and sent a push notification if they use the app." : "No message was sent: this one is turned off for their roles in Emails and import."}` };
 }
 
 export function regularsNote(n: number): string {
@@ -247,7 +247,7 @@ export async function setVolunteerRoles(admin: Admin, volunteerId: string, roles
   const { added, removed } = await changeRoles(volunteerId, volunteer.roles, next);
   if (added.length + removed.length === 0) return { ok: true, message: "Roles unchanged." };
   // Training that the new roles bring in and the volunteer does not hold yet.
-  const statuses = moduleStatuses({ roles: next }, modules, volunteer.trainingRecords, todayISO());
+  const statuses = moduleStatuses({ roles: next, joinedAt: volunteer.joinedAt }, modules, volunteer.trainingRecords, todayISO());
   const trainingNeeded = statuses
     .filter((s) => (s.status === "NOT_STARTED" || s.status === "OVERDUE") && s.module.requiredRoles.some((r) => added.includes(r)) && !s.module.requiredRoles.some((r) => volunteer.roles.includes(r)))
     .map((s) => s.module.name);

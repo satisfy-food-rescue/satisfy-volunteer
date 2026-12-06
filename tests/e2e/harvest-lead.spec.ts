@@ -42,7 +42,12 @@ test("a coordinator changes a site induction and picks a lead; the lead re-accep
   await page.getByRole("link", { name: /You're leading Orange picking today/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Orange picking" })).toBeVisible();
   await expect(page.getByText("Induction not accepted")).toBeVisible();
-  await page.getByRole("group", { name: "Attendance for Fiona Grant" }).getByRole("button", { name: "Attended" }).click();
-  await expect(page.getByText("Fiona marked as attended.")).toBeVisible();
-  await expect(page.getByRole("group", { name: "Attendance for Fiona Grant" }).getByRole("button", { name: "Attended" })).toHaveAttribute("aria-pressed", "true");
+  const fiona = page.getByRole("group", { name: "Attendance for Fiona Grant" });
+  await fiona.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Fiona signed in.")).toBeVisible();
+  await expect(fiona.getByRole("button", { name: "Signed in" })).toHaveAttribute("aria-pressed", "true");
+  await fiona.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("Fiona signed out.")).toBeVisible();
+  await expect(page.getByText(/^In .+, out .+/)).toBeVisible();
+  await page.screenshot({ path: "test-results/attendance.png", fullPage: true });
 });

@@ -26,6 +26,7 @@ export function moduleSummary(s: ModuleStatus, viewer: TrainingViewer): ModuleSu
     daysLeft: s.daysLeft,
     lockedReason: lock?.text ?? null,
     lockKind: lock?.kind ?? null,
+    graceUntilISO: s.graceUntilISO,
     after: s.lockedBy ? { code: s.lockedBy.code, name: s.lockedBy.name, online: s.lockedBy.delivery === "ONLINE_CONFIRM" } : null,
   };
 }

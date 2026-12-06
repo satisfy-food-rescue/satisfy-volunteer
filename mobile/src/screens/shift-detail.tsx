@@ -76,6 +76,11 @@ function Detail({ shift, today }: { shift: ShiftDetail; today: string }) {
             <Text variant="body">Working with {shift.workingWith}</Text>
           </Row>
         )}
+        {shift.leadName && (
+          <Row icon="person">
+            <Text variant="body">Your harvest lead is {shift.leadName}</Text>
+          </Row>
+        )}
         {shift.stops.length > 0 && (
           <Row icon="store">
             <Text variant="body">{shift.stops.join(", ")}</Text>

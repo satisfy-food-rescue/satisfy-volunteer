@@ -89,6 +89,11 @@ function Module({ detail, readToEnd, onEndLayout }: { detail: TrainingModuleDeta
         <Text variant="body" tone="inkSoft">
           {m.description}
         </Text>
+        {m.graceUntilISO && (
+          <Text variant="smallSemibold" tone="orangeText">
+            New training: complete it by {formatDate(m.graceUntilISO)} to keep booking shifts.
+          </Text>
+        )}
         {m.expiresISO && (
           <Text variant="small" tone="mutedText" tabular>
             {m.status === "OVERDUE" ? "Expired" : "Expires"} {formatDate(m.expiresISO)}. Confirming today records a fresh {m.validityMonths}-month completion.

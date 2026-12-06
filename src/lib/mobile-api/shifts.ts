@@ -8,7 +8,7 @@ import type { AccountRole } from "@/generated/prisma/client";
 import { instantToISO } from "../dates";
 import type { ShiftView } from "../roster";
 import { needsSiteInduction, siteInductionStatus } from "../site-induction";
-import { canSeeAttendance, leadsShift } from "../attendance";
+import { canSeeAttendance, leadNameFor, leadsShift } from "../attendance";
 import { eligibilityFor, lockFix, type Eligibility, type ModuleStatus } from "../training";
 import type { Induction } from "../induction";
 
@@ -74,6 +74,7 @@ export function shiftDetail(view: ShiftView, ctx: ShiftContext, stops: string[])
     stops,
     siteInduction: siteInduction(view, ctx.me.id),
     attendance: canSeeAttendance(ctx.me, view) ? { leading: leadsShift(ctx.me, view) } : null,
+    leadName: leadNameFor(view, ctx.me.id),
   };
 }
 

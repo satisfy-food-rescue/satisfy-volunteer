@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import { IN_POOL } from "@/lib/pool";
 import { addDays, dateToISO, durationHours, formatMonth, formatMonthShort, isoToDate, monthStart, todayISO } from "@/lib/dates";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
+import { harvestReport } from "@/lib/harvest-report";
+import { HarvestReport } from "@/components/admin/harvest-report";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatTile } from "@/components/admin/stat-tile";
 import { BarChart, HorizontalBarChart } from "@/components/admin/bar-chart";
@@ -25,7 +27,8 @@ export default async function ReportsPage() {
     months.push(dateToISO(d));
   }
   const from = months[0];
-  const [assignments, volunteers, modules] = await Promise.all([
+  const [harvests, assignments, volunteers, modules] = await Promise.all([
+    harvestReport(today),
     db.assignment.findMany({
       where: { status: { in: ["ATTENDED", "NO_SHOW"] }, shift: { date: { gte: isoToDate(from), lt: isoToDate(today) } } },
       include: { shift: { select: { date: true, startTime: true, endTime: true } } },
@@ -93,7 +96,7 @@ export default async function ReportsPage() {
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Active volunteers, as they answered in their induction or told a coordinator. Open a number to see who.</p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[26rem] text-sm">
+          <table className="w-full text-sm">
             <thead className="text-left text-xs font-semibold text-muted-foreground">
               <tr>
                 <th scope="col" className="pb-2 font-semibold"><span className="sr-only">Consent to</span></th>
@@ -168,6 +171,8 @@ export default async function ReportsPage() {
           <HorizontalBarChart title="Training compliance by module" tone="green" data={moduleCompliance} unit="%" max={100} />
         </section>
       </div>
+
+      <HarvestReport report={harvests} today={today} />
     </div>
   );
 }

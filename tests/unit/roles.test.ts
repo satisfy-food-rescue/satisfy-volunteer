@@ -10,7 +10,7 @@ import { csvCell, toCsv } from "@/lib/csv";
 const TODAY = "2026-11-26";
 
 function mod(over: Partial<TrainingModule> & Pick<TrainingModule, "id" | "code">): TrainingModule {
-  return { name: over.code, description: "", validityMonths: null, requiredRoles: ["TRAINING", "WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], mandatoryBeforeFirstShift: false, delivery: "IN_PERSON", content: null, order: 0, prerequisiteId: null, inDevelopment: false, ...over };
+  return { name: over.code, description: "", validityMonths: null, requiredRoles: ["TRAINING", "WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], mandatoryBeforeFirstShift: false, delivery: "IN_PERSON", content: null, order: 0, prerequisiteId: null, inDevelopment: false, graceRoles: [], graceFrom: null, graceUntil: null, ...over };
 }
 function record(over: Partial<TrainingRecord> & Pick<TrainingRecord, "moduleId">): TrainingRecord {
   return { id: `r-${over.moduleId}`, volunteerId: "v", completedAt: isoToDate("2026-10-01"), expiresAt: null, method: "SESSION", sessionId: null, comment: null, ...over };
@@ -58,14 +58,14 @@ describe("a stage marked not applicable", () => {
   const t3 = mod({ id: "t3", code: "T3", prerequisiteId: "t2" });
 
   it("counts as done, never expires, and opens the next stage", () => {
-    const statuses = moduleStatuses({ roles: ["TRAINING"] }, [t1, t2, t3], [record({ moduleId: "t1" }), record({ moduleId: "t2", method: "NOT_APPLICABLE" })], TODAY);
+    const statuses = moduleStatuses({ roles: ["TRAINING"], joinedAt: new Date("2025-01-01") }, [t1, t2, t3], [record({ moduleId: "t1" }), record({ moduleId: "t2", method: "NOT_APPLICABLE" })], TODAY);
     expect(statuses[1]).toMatchObject({ status: "COMPLETE", notApplicable: true, expiresISO: null });
     expect(statuses[2]).toMatchObject({ status: "NOT_STARTED", notApplicable: false, lockedBy: null });
     expect(trainingSummary(statuses)).toMatchObject({ complete: 2, notStarted: 1 });
   });
 
   it("is not needed by harvest-only volunteers at all", () => {
-    expect(moduleStatuses({ roles: ["HARVEST"] }, [t1], [], TODAY)[0]).toMatchObject({ required: false, status: "NOT_REQUIRED" });
+    expect(moduleStatuses({ roles: ["HARVEST"], joinedAt: new Date("2025-01-01") }, [t1], [], TODAY)[0]).toMatchObject({ required: false, status: "NOT_REQUIRED" });
   });
 });
 

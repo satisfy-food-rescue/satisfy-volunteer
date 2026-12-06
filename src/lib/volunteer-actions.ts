@@ -18,7 +18,8 @@ import { trainingContext } from "./volunteer-data";
 import { inductionFor } from "./induction-data";
 import { queueCoordinatorEmail, queueEmail } from "./emails";
 import { SITE_INDUCTION_REQUIRED, hasSiteInduction, needsSiteInduction } from "./site-induction";
-import { canMarkAttendance } from "./attendance";
+import { CONSENT_LOCKED } from "@satisfy/core/domain";
+import { attendanceChange, canMarkAttendance } from "./attendance";
 import { isDemo } from "./env";
 import * as T from "./email-templates";
 
@@ -91,8 +92,8 @@ export async function acceptSiteInduction(me: Volunteer, shiftId: string): Promi
 
 export const attendanceSchema = z.object({
   assignmentId: z.string().min(1),
-  /** CONFIRMED clears it. */
-  status: z.enum(["ATTENDED", "NO_SHOW", "CONFIRMED"]),
+  /** CONFIRMED clears it. SIGNED_OUT: they have left, on the day only. */
+  status: z.enum(["ATTENDED", "NO_SHOW", "CONFIRMED", "SIGNED_OUT"]),
 });
 
 /** A harvest's lead, or a coordinator, marks who turned up, from their phone. */
@@ -103,10 +104,19 @@ export async function markAttendance(me: Volunteer, input: z.infer<typeof attend
   if (!canMarkAttendance(me, view, todayISO())) {
     return { ok: false, error: view.iso > todayISO() ? "Attendance opens on the day of the harvest." : "You can't mark attendance for this harvest. Ask a coordinator." };
   }
-  await db.assignment.update({ where: { id: a.id }, data: { status: input.status } });
+  const onTheDay = view.iso === todayISO();
+  const data = attendanceChange(input.status, a, onTheDay);
+  if (!data) return { ok: false, error: onTheDay ? "Sign them in first." : "Signing out is only for the day of the harvest." };
+  await db.assignment.update({ where: { id: a.id }, data });
   revalidateAll();
   const name = a.volunteer.firstName;
-  return { ok: true, message: input.status === "ATTENDED" ? `${name} marked as attended.` : input.status === "NO_SHOW" ? `${name} marked as a no-show.` : `${name}'s attendance cleared.` };
+  const messages = {
+    ATTENDED: !onTheDay ? `${name} marked as attended.` : a.signedOutAt ? `${name} is back on site.` : `${name} signed in.`,
+    SIGNED_OUT: `${name} signed out.`,
+    NO_SHOW: `${name} marked as a no-show.`,
+    CONFIRMED: `${name}'s attendance cleared.`,
+  };
+  return { ok: true, message: messages[input.status] };
 }
 
 export async function cancelBooking(me: Volunteer, assignmentId: string): Promise<ActionResult> {
@@ -312,13 +322,17 @@ export async function updateProfile(me: Volunteer, input: z.infer<typeof profile
 
 export const consentSchema = z.object({ photo: z.boolean(), video: z.boolean() });
 
-/** Photo and video consent, from the induction or the profile. A change of
- *  mind is fine at any time; the coordinators see it in Reports. */
+/** Photo and video consent, from the induction or the profile. A volunteer
+ *  answers once: after that, a change goes through a coordinator, who makes
+ *  it on their profile. The coordinators see it in Reports. */
 export async function setConsent(me: Volunteer, input: z.infer<typeof consentSchema>): Promise<ActionResult> {
   const parsed = consentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Answer both questions first." };
   const { photo, video } = parsed.data;
   if (me.photoConsent === photo && me.videoConsent === video) return { ok: true, message: "Saved. Thank you." };
+  if ((me.photoConsent !== null && me.photoConsent !== photo) || (me.videoConsent !== null && me.videoConsent !== video)) {
+    return { ok: false, error: CONSENT_LOCKED };
+  }
   await db.volunteer.update({ where: { id: me.id }, data: { photoConsent: photo, videoConsent: video, consentAt: new Date() } });
   await db.contactLog.create({ data: { volunteerId: me.id, authorId: me.id, kind: "PROFILE_UPDATED", summary: `Photos: ${photo ? "yes" : "no"}. Video: ${video ? "yes" : "no"}.` } });
   revalidateAll();

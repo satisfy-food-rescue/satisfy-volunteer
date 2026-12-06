@@ -149,6 +149,7 @@ export default async function TrainingPage() {
                     {s.status === "DUE_SOON" && `Expires ${formatDate(s.expiresISO!)} (${relativeDays(s.expiresISO!, today)})`}
                     {s.status === "OVERDUE" && `Expired ${formatDate(s.expiresISO!)} (${relativeDays(s.expiresISO!, today)})`}
                   </p>
+                  {s.graceUntilISO && <p className="mt-1 text-sm font-semibold text-status-warn">New training: complete it by {formatDate(s.graceUntilISO)} to keep booking.</p>}
                   {lock && s.status !== "COMPLETE" && (
                     <p className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
                       <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />

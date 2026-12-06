@@ -583,6 +583,10 @@ model Assignment {
   volunteer   Volunteer        @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
   source      AssignmentSource @default(BOOKED)
   status      AssignmentStatus @default(CONFIRMED)
+  // Harvest sign-in and sign-out, taken on the day by the lead or a
+  // coordinator, so everyone can be accounted for in an emergency.
+  signedInAt  DateTime?
+  signedOutAt DateTime?
   absenceId   String?
   absence     Absence?         @relation(fields: [absenceId], references: [id], onDelete: SetNull)
   createdAt   DateTime         @default(now())
@@ -629,6 +633,12 @@ model TrainingModule {
   unlocks                   TrainingModule[]  @relation("ModulePrerequisite")
   // Shown to volunteers as coming soon. Not required, cannot be completed.
   inDevelopment             Boolean           @default(false)
+  // Grace period for training added later: people who were already
+  // volunteering on graceFrom can keep booking shifts of graceRoles without
+  // it until graceUntil.
+  graceRoles                VolunteerRole[]   @default([])
+  graceFrom                 DateTime?         @db.Date
+  graceUntil                DateTime?         @db.Date
   records                   TrainingRecord[]
   sessions                  TrainingSession[]
   links                     TrainingLink[]
@@ -903,6 +913,16 @@ model EmailTemplate {
   updatedAt   DateTime   @updatedAt
   updatedById String?
   updatedBy   Volunteer? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+// Which roles an automatic message goes to, when a coordinator has narrowed
+// it. Keyed by the template's key, shared with its push version. No row means
+// everyone it is meant for.
+model EmailAudience {
+  key              String            @id
+  volunteerRoles   VolunteerRole[]   @default([])
+  coordinatorTypes CoordinatorType[] @default([])
+  updatedAt        DateTime          @updatedAt
 }
 
 // Small key/value store for operational bookkeeping, e.g. the date the demo

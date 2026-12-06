@@ -3,7 +3,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { after } from "next/server";
 import type { Email } from "@/generated/prisma/client";
 import { db } from "./db";
-import { renderText, type EmailDraft } from "./email-templates";
+import { audienceChoice, audienceKey } from "./email-audience";
+import { renderText, templateByKey, type EmailDraft } from "./email-templates";
 import { fullName, HARVEST_ROLE, type CoordinatorType, type VolunteerRole } from "./domain";
 import { env, isDemo } from "./env";
 import { sendEmail } from "./mailer";
@@ -79,11 +80,29 @@ type Target =
   | { kind: "applicant"; to: ApplicantRecipient }
   | { kind: "coordinator"; name: string; email: string };
 
+/** The coordinator's choice of who gets this message, if they made one. */
+async function chosenAudience(draft: EmailDraft, choice: "volunteer" | "coordinator") {
+  const spec = draft.template ? templateByKey(draft.template.key) : null;
+  if (!spec || audienceChoice(spec) !== choice) return null;
+  return db.emailAudience.findUnique({ where: { key: audienceKey(spec.key) } });
+}
+
+/** Whether a volunteer still gets this message: any one of their roles is
+ *  enough. A coordinator who does not volunteer has no roles to go by. */
+async function wantedBy(volunteerId: string, draft: EmailDraft): Promise<boolean> {
+  const roles = (await chosenAudience(draft, "volunteer"))?.volunteerRoles;
+  if (!roles?.length) return true;
+  const v = await db.volunteer.findUnique({ where: { id: volunteerId }, select: { roles: true, role: true, alsoVolunteers: true } });
+  if (!v || (v.role === "ADMIN" && !v.alsoVolunteers) || v.roles.length === 0) return true;
+  return v.roles.some((r) => roles.includes(r));
+}
+
 /** Records a message for a volunteer or an applicant and schedules delivery.
  *  `ref` de-duplicates automated messages. A push draft goes to the
  *  volunteer's phones, or by email when they have not signed in to the app
  *  on one. Coordinators are written to with queueCoordinatorEmail. */
 export async function queueEmail(to: Recipient | ApplicantRecipient, template: EmailDraft, ref?: string) {
+  if ("id" in to && !(await wantedBy(to.id, template))) return null;
   const draft = await withCustomWording(template);
   return record("id" in to ? { kind: "volunteer", to } : { kind: "applicant", to }, draft, ref);
 }
@@ -93,8 +112,9 @@ export async function queueEmail(to: Recipient | ApplicantRecipient, template: E
  *  to the shared coordinator inbox instead, so nothing is missed. */
 export async function queueCoordinatorEmail(topic: CoordinatorTopic, template: EmailDraft, ref?: string) {
   const draft = await withCustomWording(template);
+  const chosen = (await chosenAudience(template, "coordinator"))?.coordinatorTypes;
   const coordinators = await db.volunteer.findMany({
-    where: { role: "ADMIN", status: "ACTIVE", coordinatorType: { in: coordinatorTypesFor(topic.roles) } },
+    where: { role: "ADMIN", status: "ACTIVE", coordinatorType: { in: chosen?.length ? chosen : coordinatorTypesFor(topic.roles) } },
     select: { firstName: true, lastName: true, email: true },
     orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
   });
@@ -148,10 +168,10 @@ async function record(target: Target, draft: EmailDraft, ref: string | undefined
  *  writing and on the phone. Someone with no phone signed in to the app gets
  *  the email only: queueEmail would otherwise send them the push as a second
  *  email. The demo keeps the push, captured, so the Outbox shows it. */
-export async function queueEmailAndPush(to: Recipient, email: EmailDraft, push: EmailDraft, ref?: string) {
-  await queueEmail(to, email, ref);
-  if (!seeding() && !isDemo() && (await db.pushToken.count({ where: { volunteerId: to.id } })) === 0) return;
-  await queueEmail(to, push, ref);
+export async function queueEmailAndPush(to: Recipient, email: EmailDraft, push: EmailDraft, ref?: string): Promise<boolean> {
+  const sent = (await queueEmail(to, email, ref)) !== null;
+  if (!seeding() && !isDemo() && (await db.pushToken.count({ where: { volunteerId: to.id } })) === 0) return sent;
+  return (await queueEmail(to, push, ref)) !== null || sent;
 }
 
 /** One notification, for news that does not need to be in writing: a push

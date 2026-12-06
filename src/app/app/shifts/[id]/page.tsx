@@ -15,7 +15,7 @@ import { Photo, shiftPhoto } from "@/components/shared/photo";
 import { AppPage, AppPageHeader, BackLink } from "@/components/app/app-page-header";
 import { crewNamesHidden, fullName } from "@/lib/domain";
 import { siteInductionStatus } from "@/lib/site-induction";
-import { canSeeAttendance, leadsShift } from "@/lib/attendance";
+import { canSeeAttendance, leadNameFor, leadsShift } from "@/lib/attendance";
 import { SiteInduction } from "@/components/app/site-induction";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +54,7 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
   const induction = siteInductionStatus(view.shift, me.id);
   const leading = leadsShift(me, view);
   const attendance = canSeeAttendance(me, view);
+  const leadName = leadNameFor(view, me.id);
 
   const actions = (
     <ShiftActions
@@ -104,6 +105,11 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
                 {view.isGap && <Chip tone="warn" icon={HandHelping} size="sm">Needs {view.shortBy} more</Chip>}
               </div>
             </DetailRow>
+            {leadName && (
+              <DetailRow icon={UserRound} term="Harvest lead">
+                <p className="text-ink">Your harvest lead is {leadName}</p>
+              </DetailRow>
+            )}
           </dl>
 
           {view.shift.notes && (

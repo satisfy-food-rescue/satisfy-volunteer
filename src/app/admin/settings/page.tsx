@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/session";
 import { isDemo } from "@/lib/env";
 import { db } from "@/lib/db";
 import { TEMPLATES, type TemplateAudience } from "@/lib/email-templates";
+import { audienceChoice, audienceKey } from "@/lib/email-audience";
 import { PageHeader } from "@/components/shared/page-header";
 import { Chip } from "@/components/shared/status-chip";
 
@@ -17,10 +18,12 @@ const GROUPS: { heading: string; audience: TemplateAudience[] }[] = [
 export default async function SettingsPage() {
   await requireAdmin();
   const demo = isDemo();
-  const [imported, custom] = await Promise.all([
+  const [imported, custom, audiences] = await Promise.all([
     db.volunteer.count({ where: { infoodleId: { not: null } } }),
     db.emailTemplate.findMany({ select: { key: true } }),
+    db.emailAudience.findMany({ select: { key: true } }),
   ]);
+  const narrowed = new Set(audiences.map((a) => a.key));
   const customKeys = new Set(custom.map((c) => c.key));
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
@@ -31,7 +34,7 @@ export default async function SettingsPage() {
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-tint text-teal"><Mail className="size-5" aria-hidden /></span>
           <div className="min-w-0 flex-1">
             <h2 id="tpl-h" className="text-2xl text-ink">Automatic emails</h2>
-            <p className="mt-1 text-ink-soft">Each one carries the Satisfy header and a single button. Some go as a push notification to volunteers with the app on their phone. Open one to change its wording: your version is used for every one sent from then on, and you can go back to the standard wording at any time.</p>
+            <p className="mt-1 text-ink-soft">Each one carries the Satisfy header and a single button. Some go as a push notification to volunteers with the app on their phone. Open one to choose which roles get it, or to change its wording: your version is used for every one sent from then on, and you can go back to the standard wording at any time.</p>
           </div>
         </div>
         <div className="mt-5 grid gap-6 @4xl/admin:grid-cols-[3fr_2fr]">
@@ -48,6 +51,7 @@ export default async function SettingsPage() {
                         <span className="block text-xs text-muted-foreground">{t.when}</span>
                       </span>
                       {customKeys.has(t.key) && <Chip tone="info" size="sm" className="shrink-0">Your wording</Chip>}
+                      {audienceChoice(t) && narrowed.has(audienceKey(t.key)) && <Chip tone="warn" size="sm" className="shrink-0">Some roles only</Chip>}
                       <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     </Link>
                   </li>

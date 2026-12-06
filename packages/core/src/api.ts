@@ -258,6 +258,9 @@ export type ShiftDetail = ShiftSummary & {
   /** Set when the volunteer can open this harvest's attendance: they lead
    *  it, or they are a coordinator. */
   attendance: { leading: boolean } | null;
+  /** Who leads the harvest, told to the pickers signed up for it. Read from
+   *  app 1.0.7. */
+  leadName: string | null;
 };
 
 /** On-site health and safety for one harvest, read and accepted before
@@ -381,6 +384,9 @@ export type ModuleSummary = {
   /** What `lockedReason` is about, for its button: the module is still in
    *  development, the induction comes first, or `after` does. */
   lockKind: "development" | "induction" | "after" | null;
+  /** Training added after they started volunteering: they can keep booking
+   *  without it until this day. Read from app 1.0.7. */
+  graceUntilISO: string | null;
   /** The earlier stage that must be done first (T1 before T2). */
   after: { code: string; name: string; online: boolean } | null;
 };
@@ -701,6 +707,10 @@ export type AttendancePerson = {
   lastName: string | null;
   phone: string | null;
   status: "CONFIRMED" | "ATTENDED" | "NO_SHOW";
+  /** When they were signed in and out on the day, e.g. "9:02am". Null when
+   *  not recorded. Read from app 1.0.7. */
+  signedInTime: string | null;
+  signedOutTime: string | null;
   /** Null when the harvest has no site induction. */
   siteInductionAccepted: boolean | null;
   isMe: boolean;
@@ -709,14 +719,17 @@ export type AttendancePerson = {
 /** GET /api/mobile/attendance/:id. */
 export type AttendanceDetail = AttendanceShift & {
   capacity: number;
+  /** Today is the harvest: marking is signing in and out, with times. */
+  onTheDay: boolean;
   /** For coordinators: who leads it. */
   leadName: string | null;
   crew: AttendancePerson[];
 };
 
-/** POST /api/mobile/attendance/:id. CONFIRMED clears a mark. Returns
+/** POST /api/mobile/attendance/:id. CONFIRMED clears a mark; SIGNED_OUT
+ *  (day of the harvest only) records that they have left. Returns
  *  MutationOk. */
-export type AttendanceInput = { assignmentId: string; status: "ATTENDED" | "NO_SHOW" | "CONFIRMED" };
+export type AttendanceInput = { assignmentId: string; status: "ATTENDED" | "NO_SHOW" | "CONFIRMED" | "SIGNED_OUT" };
 
 // Coordinators ----------------------------------------------------------------
 //

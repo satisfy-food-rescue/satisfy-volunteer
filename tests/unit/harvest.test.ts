@@ -25,7 +25,7 @@ function shift(kind: string, over: Partial<ShiftFull> = {}): ShiftFull {
   } as unknown as ShiftFull;
 }
 
-const trainingModule = (code: string, requiredRoles: VolunteerRole[]) => ({ id: code, code, name: code, requiredRoles, order: 1, validityMonths: 12, mandatoryBeforeFirstShift: false }) as unknown as TrainingModule;
+const trainingModule = (code: string, requiredRoles: VolunteerRole[]) => ({ id: code, code, name: code, requiredRoles, order: 1, validityMonths: 12, mandatoryBeforeFirstShift: false, graceRoles: [] }) as unknown as TrainingModule;
 const modules = [trainingModule("MANUAL_HANDLING", ["WAREHOUSE", "HARVEST"]), trainingModule("INITIAL_VISIT", ["WAREHOUSE"])];
 
 describe("harvest shifts", () => {
@@ -54,12 +54,12 @@ describe("harvest shifts", () => {
 
 describe("the harvest training gate", () => {
   it("asks volunteers outside the pool to join it", () => {
-    const me = { roles: ["WAREHOUSE" as const] };
+    const me = { roles: ["WAREHOUSE" as const], joinedAt: new Date("2025-01-01") };
     expect(eligibilityFor(me, "HARVEST", moduleStatuses(me, modules, [], TODAY), null).reason).toBe("Join the harvest pool to sign up for harvests.");
   });
 
   it("needs the harvest modules but not the warehouse initial visit", () => {
-    const me = { roles: ["HARVEST" as const] };
+    const me = { roles: ["HARVEST" as const], joinedAt: new Date("2025-01-01") };
     const elig = eligibilityFor(me, "HARVEST", moduleStatuses(me, modules, [], TODAY), null);
     expect(elig.eligible).toBe(false);
     expect(elig.blockers.map((b) => b.module.code)).toEqual(["MANUAL_HANDLING"]);

@@ -5,8 +5,9 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { moduleParagraphs } from "@satisfy/core/training";
 import { requireAdmin } from "@/lib/session";
-import { addDays, dateToISO, isoToDate, isWeekday, nzInstant, todayISO, weekdayOf, formatDay, formatInstant, WEEKDAY_LONG } from "@/lib/dates";
-import { INITIAL_VISIT_CODE, ROLE_LABEL, SHIFT_KINDS, VOLUNTEER_ROLES, fullName, isAdHocKind, normaliseEmail, sortRoles, type CoordinatorType } from "@/lib/domain";
+import { addDays, dateToISO, isoToDate, isWeekday, nzInstant, todayISO, weekdayOf, formatDay, formatDate, formatInstant, addMonths, WEEKDAY_LONG } from "@/lib/dates";
+import { INITIAL_VISIT_CODE, TRAINING_ROLE, ROLE_LABEL, SHIFT_KINDS, VOLUNTEER_ROLES, fullName, isAdHocKind, normaliseEmail, sortRoles, type CoordinatorType, type VolunteerRole } from "@/lib/domain";
+import { GRACE_MONTHS } from "@/lib/training";
 import { openRolePeriods } from "@/lib/roles";
 import { sendSignInLink } from "@/lib/auth";
 import { grantAdminAccess, revokeAdminAccess, setCoordinatorType, setCoordinatorVolunteering, type GrantAdminResult, type NewAdminInput, type VolunteeringResult } from "@/lib/admin-access";
@@ -333,8 +334,20 @@ const moduleSchema = z.object({
   prerequisiteId: z.string().min(1).nullable(),
   /** Coming soon: shown to volunteers, not required, cannot be completed. */
   inDevelopment: z.boolean(),
+  /** For roles that newly need it: give current volunteers two months. */
+  giveGrace: z.boolean(),
 });
 export type ModuleInput = z.infer<typeof moduleSchema>;
+
+/** A new grace period, keeping any roles still in an earlier one. */
+function graceWindow(existing: { graceRoles: VolunteerRole[]; graceFrom: Date | null; graceUntil: Date | null } | null, roles: VolunteerRole[], today: string) {
+  const running = existing?.graceFrom && existing.graceUntil && dateToISO(existing.graceUntil) >= today ? existing : null;
+  return {
+    graceRoles: sortRoles([...(running?.graceRoles ?? []), ...roles]),
+    graceFrom: running?.graceFrom ?? isoToDate(today),
+    graceUntil: isoToDate(addMonths(today, GRACE_MONTHS)),
+  };
+}
 
 function moduleCode(name: string) {
   return name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "MODULE";
@@ -374,9 +387,15 @@ export async function saveModule(input: ModuleInput): Promise<ActionResult> {
     inDevelopment: d.inDevelopment,
   };
   const links = online ? d.links.map((l, order) => ({ label: l.label, url: l.url, order })) : [];
+  const existing = d.id ? await db.trainingModule.findUnique({ where: { id: d.id } }) : null;
+  // The roles that need it from now and did not before. Taking a module out
+  // of development makes it new to all of them.
+  const before = existing && !existing.inDevelopment ? existing.requiredRoles : [];
+  const newlyRequired = d.inDevelopment ? [] : data.requiredRoles.filter((r) => r !== TRAINING_ROLE && !before.includes(r));
+  const grace = d.giveGrace && newlyRequired.length > 0 ? graceWindow(existing, newlyRequired, todayISO()) : null;
   if (d.id) {
     await db.$transaction([
-      db.trainingModule.update({ where: { id: d.id }, data }),
+      db.trainingModule.update({ where: { id: d.id }, data: { ...data, ...grace } }),
       db.trainingLink.deleteMany({ where: { moduleId: d.id } }),
       db.trainingLink.createMany({ data: links.map((l) => ({ ...l, moduleId: d.id! })) }),
     ]);
@@ -385,10 +404,11 @@ export async function saveModule(input: ModuleInput): Promise<ActionResult> {
     let code = base;
     for (let n = 2; await db.trainingModule.findUnique({ where: { code } }); n++) code = `${base}_${n}`;
     const last = await db.trainingModule.findFirst({ orderBy: { order: "desc" }, select: { order: true } });
-    await db.trainingModule.create({ data: { ...data, code, order: (last?.order ?? 0) + 1, links: { create: links } } });
+    await db.trainingModule.create({ data: { ...data, ...grace, code, order: (last?.order ?? 0) + 1, links: { create: links } } });
   }
   revalidateAll();
-  return { ok: true, message: d.id ? "Module saved." : "Module added. Volunteers with those roles now see it on their training list." };
+  const note = grace ? ` Current volunteers have until ${formatDate(dateToISO(grace.graceUntil))} to complete it before it stops new bookings.` : "";
+  return { ok: true, message: `${d.id ? "Module saved." : "Module added. Volunteers with those roles now see it on their training list."}${note}` };
 }
 
 export async function recordCoordinatorCompletion(input: z.infer<typeof A.completionSchema>): Promise<ActionResult> {

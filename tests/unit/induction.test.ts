@@ -68,11 +68,11 @@ describe("induction", () => {
 });
 
 describe("what holds a training module back", () => {
-  const mod = (over: Partial<TrainingModule> & Pick<TrainingModule, "id" | "code">): TrainingModule => ({ name: over.code, description: "", validityMonths: null, requiredRoles: ["WAREHOUSE"], mandatoryBeforeFirstShift: false, delivery: "IN_PERSON", content: null, order: 0, prerequisiteId: null, inDevelopment: false, ...over });
+  const mod = (over: Partial<TrainingModule> & Pick<TrainingModule, "id" | "code">): TrainingModule => ({ name: over.code, description: "", validityMonths: null, requiredRoles: ["WAREHOUSE"], mandatoryBeforeFirstShift: false, delivery: "IN_PERSON", content: null, order: 0, prerequisiteId: null, inDevelopment: false, graceRoles: [], graceFrom: null, graceUntil: null, ...over });
   const t1 = mod({ id: "t1", code: "T1", name: "Sorting T1" });
   const t2 = mod({ id: "t2", code: "T2", name: "Sorting T2", prerequisiteId: "t1" });
   const soon = mod({ id: "s", code: "S", name: "Ladders", inDevelopment: true });
-  const me = { roles: ["WAREHOUSE" as const] };
+  const me = { roles: ["WAREHOUSE" as const], joinedAt: new Date("2025-01-01") };
   const statuses = moduleStatuses(me, [t1, t2, soon], [], TODAY);
   const done = inductionStatus(me, { mojCheckRoles: [], agreements: [], checks: [], acknowledgements: [] }, TODAY);
   const notDone = inductionStatus(me, { mojCheckRoles: CHECK_ROLES, agreements: [], checks: [], acknowledgements: [] }, TODAY);

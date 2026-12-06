@@ -95,3 +95,16 @@ describe("the outbox", () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+
+describe("choosing who gets a message", () => {
+  beforeEach(resetDb);
+
+  it("skips volunteers with none of the chosen roles, and sends the rest", async () => {
+    await db.emailAudience.create({ data: { key: "cover-confirmed", volunteerRoles: ["HARVEST"] } });
+    const sorter = await makeVolunteer({ firstName: "Tony", roles: ["WAREHOUSE"] });
+    const picker = await makeVolunteer({ firstName: "Emma", roles: ["WAREHOUSE", "HARVEST"] });
+    expect(await withCapturedEmails(() => queueEmail(sorter, draft("Tony")))).toBeNull();
+    expect(await withCapturedEmails(() => queueEmail(picker, draft("Emma")))).not.toBeNull();
+    expect(await db.email.count()).toBe(1);
+  });
+});

@@ -35,8 +35,12 @@ export function BarChart({
 }) {
   const nice = niceCeil(Math.max(max ?? 0, ...data.map((d) => d.value), 1));
   const pct = (n: number) => `${(n / nice) * 100}%`;
+  // A year of months has to fit a phone: closer bars, and initials for
+  // labels when the chart is narrow.
+  const many = data.length > 8;
+  const spacing = many ? "gap-1 px-1 @md:gap-2 @md:px-2" : "gap-3 px-3";
   return (
-    <figure className={cn("flex flex-col gap-2", className)}>
+    <figure className={cn("@container flex flex-col gap-2", className)}>
       <div role="img" aria-label={`${title}: ${data.map((d) => `${d.sublabel ?? d.label} ${format(d.value)}${unit}`).join(", ")}`}>
         {/* The top 1.75rem is headroom, so a full-height bar's value label still fits. */}
         <div className="relative h-52 border-b border-muted-foreground/70">
@@ -44,7 +48,7 @@ export function BarChart({
             {[0.25, 0.5, 0.75, 1].map((t) => (
               <div key={t} className="absolute inset-x-0 border-t border-border" style={{ bottom: pct(t * nice) }} />
             ))}
-            <div className="absolute inset-0 flex gap-3 px-3">
+            <div className={cn("absolute inset-0 flex", spacing)}>
               {data.map((d) => (
                 <div key={d.label} className="relative flex-1">
                   <div className={cn("absolute inset-x-0 bottom-0 rounded-t-md", FILL[tone], d.muted && "opacity-35")} style={{ height: pct(d.value) }} title={`${d.sublabel ?? d.label}: ${format(d.value)}${unit}`} />
@@ -56,9 +60,11 @@ export function BarChart({
             </div>
           </div>
         </div>
-        <div className="mt-2 flex gap-3 px-3" aria-hidden>
+        <div className={cn("mt-2 flex", spacing)} aria-hidden>
           {data.map((d) => (
-            <span key={d.label} className="min-w-0 flex-1 text-center text-sm leading-tight text-muted-foreground">{d.label}</span>
+            <span key={d.label} className="min-w-0 flex-1 text-center text-sm leading-tight text-muted-foreground">
+              {many ? <><span className="@md:hidden">{d.label.charAt(0)}</span><span className="hidden @md:inline">{d.label}</span></> : d.label}
+            </span>
           ))}
         </div>
       </div>

@@ -94,7 +94,7 @@ export default async function ProfilePage() {
           />
           <section aria-labelledby="consent-h" className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 @3xl/app:p-5">
             <h2 id="consent-h" className="text-xl text-ink">Photos and video</h2>
-            <ConsentForm photo={me.photoConsent} video={me.videoConsent} idPrefix="profile-consent" inProfile />
+            <ConsentForm photo={me.photoConsent} video={me.videoConsent} idPrefix="profile-consent" />
           </section>
         </div>
       </div>

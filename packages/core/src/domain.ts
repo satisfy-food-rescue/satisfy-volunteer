@@ -97,7 +97,7 @@ export type CoordinatorType = (typeof COORDINATOR_TYPES)[number];
 export const COORDINATOR_TYPE_LABEL: Record<CoordinatorType, string> = {
   GLOBAL: "Global coordinator",
   HARVEST: "Harvest coordinator",
-  VOLUNTEER: "Volunteer coordinator",
+  VOLUNTEER: "Supervisor coordinator",
 };
 export const COORDINATOR_TYPE_DESCRIPTION: Record<CoordinatorType, string> = {
   GLOBAL: "Every coordinator email and alert.",
@@ -374,6 +374,9 @@ export type Consent = { photoConsent: boolean | null; videoConsent: boolean | nu
 export function consentAnswered(v: Consent): boolean {
   return v.photoConsent !== null && v.videoConsent !== null;
 }
+
+/** Shown once both are answered: only a coordinator changes them after that. */
+export const CONSENT_LOCKED = "To change your choice, talk to the volunteer coordinator.";
 
 export function consentLabel(value: boolean | null): string {
   return value === null ? "Not answered" : value ? "Yes" : "No";
