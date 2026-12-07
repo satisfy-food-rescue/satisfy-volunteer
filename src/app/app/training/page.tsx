@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, Hammer, Lock, MapPin, Users } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronRight, ClipboardCheck, Hammer, Lock, MapPin, UserRound, Users } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { formatDate, formatInstantRange, relativeDays, todayISO } from "@/lib/dates";
 import { trainingContext } from "@/lib/volunteer-data";
 import { sessionWanted } from "@/lib/training";
-import { DELIVERY_LABEL } from "@/lib/domain";
+import { trainingSummaryLine } from "@satisfy/core/training";
+import { DELIVERY_LABEL, fullName } from "@/lib/domain";
 import { Chip, TrainingChip } from "@/components/shared/status-chip";
 import { inductionToDo, trainingLockOf } from "@/lib/induction";
 import { SessionRsvp } from "@/components/app/session-rsvp";
@@ -22,7 +23,7 @@ export default async function TrainingPage() {
     trainingContext(me, today),
     db.trainingSession.findMany({
       where: { startsAt: { gte: new Date() } },
-      include: { module: true, rsvps: true },
+      include: { module: true, rsvps: true, trainer: { select: { firstName: true, lastName: true } } },
       orderBy: { startsAt: "asc" },
     }),
   ]);
@@ -77,13 +78,7 @@ export default async function TrainingPage() {
               ))}
             </div>
             <p className="mt-3 text-sm text-ink-soft">
-              {summary.compliant
-                ? summary.dueSoon > 0
-                  ? `You can book any shift. ${summary.dueSoon} refresher${summary.dueSoon === 1 ? " is" : "s are"} due within 30 days.`
-                  : "All current. You can book any shift for your roles."
-                : summary.overdue > 0
-                  ? "Overdue modules block new bookings for the shifts that need them. Your regular slot keeps running."
-                  : "Complete the modules below before your first shift."}
+              {trainingSummaryLine(summary, me.role === "STAFF")}
             </p>
           </div>
 
@@ -201,6 +196,7 @@ export default async function TrainingPage() {
                       <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
                         <span className="inline-flex items-center gap-1"><MapPin className="size-4" aria-hidden />{s.location}</span>
                         <span className="inline-flex items-center gap-1 tabular"><Users className="size-4" aria-hidden />{going} of {s.capacity} booked</span>
+                        {s.trainer && <span className="inline-flex items-center gap-1"><UserRound className="size-4" aria-hidden />With {fullName(s.trainer)}</span>}
                       </p>
                       {!relevant && <p className="mt-2 text-sm text-muted-foreground">You don&apos;t need this one any more, so you can let your place go.</p>}
                       <div className="mt-3 @6xl/app:mt-auto @6xl/app:pt-3">

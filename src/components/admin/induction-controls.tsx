@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ROLE_SHORT, VOLUNTEER_ROLES, type VolunteerRole } from "@/lib/domain";
+import { ROLE_SHORT, VOLUNTEER_ROLE_CHOICES, type VolunteerRole } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 const Spinner = () => <Loader2 className="size-4 animate-spin" aria-hidden />;
@@ -90,11 +90,11 @@ export function MojRolesForm({ initial }: { initial: VolunteerRole[] }) {
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-2 text-sm font-semibold text-ink">Roles that need a check</legend>
       <div className="flex flex-wrap gap-2">
-        {VOLUNTEER_ROLES.map((r) => {
+        {VOLUNTEER_ROLE_CHOICES.map((r) => {
           const on = roles.includes(r);
           return (
             <label key={r} className={cn("flex h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 font-display text-sm font-semibold transition-colors has-focus-visible:outline-3 has-focus-visible:outline-ring", on ? "border-teal bg-teal-tint text-teal-deep" : "border-border bg-card text-muted-foreground hover:text-ink")}>
-              <input type="checkbox" className="sr-only" checked={on} onChange={() => setRoles(on ? roles.filter((x) => x !== r) : VOLUNTEER_ROLES.filter((x) => x === r || roles.includes(x)))} />
+              <input type="checkbox" className="sr-only" checked={on} onChange={() => setRoles(on ? roles.filter((x) => x !== r) : VOLUNTEER_ROLE_CHOICES.filter((x) => x === r || roles.includes(x)))} />
               {on && <Check className="size-4" aria-hidden />}
               {ROLE_SHORT[r]}
             </label>

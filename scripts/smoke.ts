@@ -1,11 +1,12 @@
 // Renders every page against a running demo server (DEMO_MODE=1) as every
 // persona and fails on anything but a 200 (or the redirects harvest-only
-// volunteers get away from Shifts, Cover and the regular slot). Pages are
+// volunteers get away from Shifts, Cover and the regular slot, and employees
+// from the volunteer pages). Pages are
 // discovered from src/app, so a new page is covered without touching this
 // file; a new dynamic segment needs a resolver below. Every page is also
 // checked for things that must never reach a browser, such as a password hash
-// or the coordinator's notes about the volunteer viewing it. Then signs in to the native app API as every
-// volunteer persona and reads every endpoint. Run against the same database
+// or the coordinator's notes about the volunteer viewing it. Then signs in
+// to the native app API as every persona and reads every endpoint. Run against the same database
 // the server uses, after `pnpm build` and starting it with DEMO_MODE=1:
 //   BASE_URL=http://localhost:3000 pnpm test:smoke
 import "dotenv/config";
@@ -16,7 +17,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import type { Volunteer } from "../src/generated/prisma/client";
 import type * as Api from "@satisfy/core/api";
 import { addDays, isoToDate, todayISO } from "../src/lib/dates";
-import { SESSION_COOKIE } from "../src/lib/auth-shared";
+import { SESSION_COOKIE, staffMayVisit } from "../src/lib/auth-shared";
 import { PERSONAS } from "../src/lib/personas";
 import { ATTENDANCE_DAYS_AFTER, harvestOnly } from "@satisfy/core/domain";
 import { TEMPLATES } from "../src/lib/email-templates";
@@ -60,15 +61,18 @@ async function resolvers(): Promise<Record<string, string[]>> {
   });
   const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
   return {
+    "/admin/employees/[id]": ids(await db.volunteer.findMany({ where: { role: "STAFF" }, select: { id: true } })),
+    "/admin/roster/[id]/site-form": ids(await db.shift.findMany({ where: { template: { kind: "HARVEST" } }, select: { id: true } })),
     "/app/shifts/[id]": ids(shifts.filter((s) => s.status !== "DRAFT")),
     "/app/training/[code]": (await db.trainingModule.findMany({ select: { code: true } })).map((m) => m.code),
     "/admin/roster/[id]": ids(shifts),
     "/admin/roster/[id]/edit": ids(shifts),
+    // Employees' volunteer pages redirect to their employee pages.
     "/admin/volunteers/[id]": ids(await db.volunteer.findMany({ select: { id: true } })),
     "/admin/outbox/[id]": ids(await db.email.findMany({ select: { id: true } })),
     "/admin/training/sessions/[id]": ids(await db.trainingSession.findMany({ select: { id: true } })),
-    // The demo's agreements and resources are for every role, so every
-    // persona can open them.
+    // An agreement opens for the people whose roles it is for, and is a 404
+    // for anyone else (the demo's are for volunteers, not employees).
     "/app/agreements/[id]": ids(await db.document.findMany({ where: { archived: false, kind: "AGREEMENT" }, select: { id: true } })),
     "/app/resources/[id]": ids(await db.document.findMany({ where: { archived: false, kind: { not: "AGREEMENT" } }, select: { id: true } })),
     // Older emails link here; each one redirects to its new page.
@@ -97,7 +101,11 @@ function routes() {
 const HARVEST_ONLY_REDIRECTS: Record<string, string> = { "/app/shifts": "/app/harvest", "/app/gaps": "/app/harvest", "/app/slot": "/app/profile" };
 
 /** Pages that moved and only redirect, for everyone: where each path goes. */
-function movedTo(route: string, path: string, agreementIds: Set<string>): string | undefined {
+function movedTo(route: string, path: string, agreementIds: Set<string>, staffIds: Set<string>): string | undefined {
+  if (route === "/admin/volunteers/[id]") {
+    const id = decodeURIComponent(path.split("/").at(-1)!);
+    return staffIds.has(id) ? `/admin/employees/${id}` : undefined;
+  }
   if (route === "/app/policies") return "/app/resources";
   if (route === "/admin/policies") return "/admin/agreements";
   if (route === "/app/policies/[id]") {
@@ -110,12 +118,15 @@ function movedTo(route: string, path: string, agreementIds: Set<string>): string
 async function main() {
   const values = await resolvers();
   const agreementIds = new Set(values["/app/agreements/[id]"]);
+  const staffIds = new Set(values["/admin/employees/[id]"]);
+  const agreementRoles = new Map((await db.document.findMany({ where: { kind: "AGREEMENT" }, select: { id: true, roles: true } })).map((d) => [d.id, d.roles as string[]]));
   const leadOf = await leads();
   const leaders = new Set(values["/app/attendance/[id]"].map((id) => leadOf.get(id)));
   const personas = await db.volunteer.findMany({ where: { email: { in: PERSONAS.map((p) => p.email) } } });
   const admins = personas.filter((p) => p.role === "ADMIN");
-  const volunteers = personas.filter((p) => p.role !== "ADMIN");
-  if (!admins.length || !volunteers.length) throw new Error("Seed has no admin or volunteer persona");
+  const volunteers = personas.filter((p) => p.role === "VOLUNTEER");
+  const staff = personas.filter((p) => p.role === "STAFF");
+  if (!admins.length || !volunteers.length || !staff.length) throw new Error("Seed has no admin, volunteer or employee persona");
 
   const cookies = new Map<string, string>();
   for (const p of personas) cookies.set(p.id, await webSession(p));
@@ -129,9 +140,11 @@ async function main() {
     { path: "/app", persona: null, expect: 307, location: "/sign-in" },
     { path: "/admin", persona: null, expect: 307, location: "/sign-in" },
     { path: "/admin", persona: keyOf(volunteers[0]), cookie: cookies.get(volunteers[0].id), expect: 307, location: "/app" },
+    { path: "/", persona: keyOf(staff[0]), cookie: cookies.get(staff[0].id), expect: 307, location: "/app/roster" },
+    { path: "/admin", persona: keyOf(staff[0]), cookie: cookies.get(staff[0].id), expect: 307, location: "/app/roster" },
   ];
   for (const route of routes()) {
-    const area = route.startsWith("/admin") ? admins : route.startsWith("/app") ? volunteers : null;
+    const area = route.startsWith("/admin") ? admins : route.startsWith("/app") ? [...volunteers, ...staff] : null;
     if (!area) continue;
     let paths = [route];
     if (route.includes("[")) {
@@ -141,13 +154,25 @@ async function main() {
       paths = vs.map((v) => route.replace(/\[[^\]]+\]/, encodeURIComponent(v)));
     }
     for (const p of area) {
-      const secrets = area === volunteers && p.notes ? [p.notes] : [];
-      // Harvest-only volunteers have no Shifts, Cover or regular slot pages.
-      const away = area === volunteers && harvestOnly(p) ? HARVEST_ONLY_REDIRECTS[route] : undefined;
+      const inApp = route.startsWith("/app");
+      const secrets = inApp && p.notes ? [p.notes] : [];
+      // Harvest-only volunteers have no Shifts, Cover or regular slot pages;
+      // employees only the roster, training, documents and their account;
+      // volunteers have no read-only roster.
+      const away =
+        !inApp ? undefined
+        : p.role === "STAFF" ? (staffMayVisit(route) ? undefined : "/app/roster")
+        : route === "/app/roster" ? "/app/shifts"
+        : harvestOnly(p) ? HARVEST_ONLY_REDIRECTS[route] : undefined;
       for (const path of paths) {
-        const location = movedTo(route, path, agreementIds) ?? away;
-        // Someone who leads no harvest gets a 404 for attendance.
-        const hidden = (route === "/app/attendance" && !leaders.has(p.id)) || (route === "/app/attendance/[id]" && leadOf.get(decodeURIComponent(path.split("/").at(-1)!)) !== p.id);
+        const location = away ?? movedTo(route, path, agreementIds, staffIds);
+        const id = decodeURIComponent(path.split("/").at(-1)!);
+        // Someone who leads no harvest gets a 404 for attendance, and an
+        // agreement not for any of their roles is a 404 too.
+        const hidden =
+          (route === "/app/attendance" && !leaders.has(p.id)) ||
+          (route === "/app/attendance/[id]" && leadOf.get(id) !== p.id) ||
+          (route === "/app/agreements/[id]" && !agreementRoles.get(id)?.some((r) => (p.roles as string[]).includes(r)));
         checks.push({ path, persona: keyOf(p), cookie: cookies.get(p.id), expect: location ? 307 : hidden ? 404 : 200, location, secrets });
       }
     }
@@ -174,7 +199,7 @@ async function main() {
     }),
   );
 
-  const apiChecks = await mobileApiChecks(admins, volunteers, values, leadOf, failures);
+  const apiChecks = await mobileApiChecks(admins, volunteers, staff, values, leadOf, failures);
   const total = checks.length + apiChecks;
 
   if (failures.length) {
@@ -197,7 +222,7 @@ const shiftOk = (s: Api.ShiftSummary) => isStr(s.id) && isStr(s.iso) && isStr(s.
 /** Every read endpoint as every persona (the coordinator's under /admin
  *  too), plus the auth edges. Returns how many calls were made; problems go
  *  into `failures`. */
-async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], values: Record<string, string[]>, leadOf: Map<string, string>, failures: string[]) {
+async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], staff: Volunteer[], values: Record<string, string[]>, leadOf: Map<string, string>, failures: string[]) {
   let calls = 0;
   async function call<T>(who: string, method: string, path: string, opts: { token?: string; body?: unknown; expect?: number; check?: (body: T) => boolean } = {}) {
     calls++;
@@ -219,7 +244,7 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
   await call("signed out", "GET", "/session", { token: "not-a-real-token", expect: 401 });
   await call("signed out", "GET", "/no-such-endpoint", { expect: 404 });
   await call<Api.DemoPersonas>("signed out", "GET", "/auth/personas", {
-    check: (b) => [...admins, ...volunteers].every((v) => b.personas.some((p) => p.key === keyOf(v))),
+    check: (b) => [...admins, ...volunteers, ...staff].every((v) => b.personas.some((p) => p.key === keyOf(v))),
   });
   await call<Api.AuthConfig>("signed out", "GET", "/auth/config", { check: (b) => b.demo === true && b.google === false && b.apple === false && isStr(b.webUrl) });
   // An empty sign-up is refused field by field, and nothing is recorded.
@@ -238,8 +263,9 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
       if (!token) return;
       const today = todayISO();
       const get = <T>(path: string, check: (b: T) => boolean) => call<T>(who, "GET", path, { token, check });
-      await get<Api.MobileSession>("/session", (b) => b.me.id === v.id && b.today === today && isNum(b.badges.cover) && isNum(b.badges.training) && isNum(b.badges.induction) && b.badges.policies === 0 && typeof b.attendance === "boolean" && b.coordinator === null);
+      await get<Api.MobileSession>("/session", (b) => b.me.id === v.id && b.today === today && isNum(b.badges.cover) && isNum(b.badges.training) && isNum(b.badges.induction) && b.badges.policies === 0 && typeof b.attendance === "boolean" && b.coordinator === null && b.staff === false);
       await call(who, "GET", "/admin", { token, expect: 403 });
+      await call(who, "GET", "/staff/roster", { token, expect: 403 });
       await get<Api.Home>("/home", (b) => b.today === today && isStr(b.empty.cta) && isNum(b.impact.meals) && (b.next === null || shiftOk(b.next)) && (b.leading === null || isNum(b.leading.toMark)));
       for (const week of ["", `?week=${addDays(today, 7)}`]) {
         await get<Api.ShiftsWeek>(`/shifts${week}`, (b) => b.days.length === 5 && b.days.every((d) => isArr(d.shifts) && d.shifts.every(shiftOk)));
@@ -273,6 +299,27 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
     }),
   );
 
+  // Employees: the read-only roster, their training and documents.
+  const staffWeekOk = (b: Api.StaffWeek, today: string) =>
+    b.today === today && b.days.length === 7 && b.days.every((d) => isStr(d.iso) && d.shifts.every((s) => isStr(s.id) && isStr(s.name) && isArr(s.crew) && isNum(s.booked)) && isArr(d.sessions));
+  for (const e of staff) {
+    const who = keyOf(e);
+    const signIn = await call<Api.SignInResult>(who, "POST", "/auth/demo", { body: { personaKey: who }, check: (b) => isStr(b.token) && b.session.me.id === e.id });
+    const token = signIn?.token;
+    if (!token) continue;
+    const today = todayISO();
+    const get = <T>(path: string, check: (b: T) => boolean) => call<T>(who, "GET", path, { token, check });
+    await get<Api.MobileSession>("/session", (b) => b.me.id === e.id && b.staff === true && b.coordinator === null);
+    await call(who, "GET", "/admin", { token, expect: 403 });
+    for (const week of ["", `?week=${addDays(today, 7)}`]) await get<Api.StaffWeek>(`/staff/roster${week}`, (b) => staffWeekOk(b, today));
+    await call(who, "GET", "/staff/roster?week=not-a-date", { token, expect: 400 });
+    await get<Api.TrainingOverview>("/training", (b) => b.required.length > 0 && isNum(b.summary.current));
+    await get<Api.AgreementList>("/agreements", (b) => isArr(b.agreements));
+    await get<Api.ResourceList>("/resources", (b) => isArr(b.resources));
+    await get<Api.SecurityOverview>("/security", (b) => typeof b.hasPassword === "boolean" && isArr(b.passkeys));
+    await call<Api.MutationOk>(who, "DELETE", "/auth/session", { token, body: {}, check: (b) => isStr(b.message) });
+  }
+
   // The coordinator's screens.
   const adminShiftIds = values["/admin/roster/[id]"];
   const sessionIds = values["/admin/training/sessions/[id]"];
@@ -292,12 +339,13 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], val
     }
     await get<Api.AdminHarvests>("/admin/harvests", (b) => isNum(b.pool) && [...b.upcoming, ...b.past].every((s) => adminShiftOk(s) && s.kind === "HARVEST"));
     for (const id of adminShiftIds) await get<Api.AdminShiftDetail>(`/admin/shifts/${id}`, (b) => b.id === id && adminShiftOk(b) && isArr(b.crew) && isArr(b.candidates) && isStr(b.webUrl));
+    for (const id of values["/admin/roster/[id]/site-form"]) await get<Api.SiteFormDetail>(`/admin/shifts/${id}/site-form`, (b) => b.shiftId === id && isStr(b.siteName));
     await get<Api.AdminVolunteerList>("/admin/volunteers", (b) => b.volunteers.length > 0 && b.volunteers.every((v) => isStr(v.id) && isStr(v.training)));
     for (const id of profileIds) await get<Api.AdminVolunteerDetail>(`/admin/volunteers/${id}`, (b) => b.id === id && isArr(b.training) && isArr(b.contact) && isStr(b.webUrl));
-    await get<Api.AdminApplications>("/admin/applications", (b) => b.pending.every((p) => isStr(p.id) && isArr(p.startingRoles)));
+    await get<Api.AdminApplications>("/admin/applications", (b) => b.pending.every((p) => isStr(p.id) && isArr(p.startingRoles)) && isArr(b.waitlisted) && b.waitlisted.length > 0);
     await get<Api.AdminAbsences>("/admin/absences", (b) => b.today === today && b.absences.every((x) => isStr(x.startISO) && isArr(x.released)));
     await get<Api.AdminSessions>("/admin/training/sessions", (b) => isArr(b.upcoming) && isArr(b.recent));
-    for (const id of sessionIds) await get<Api.AdminSessionDetail>(`/admin/training/sessions/${id}`, (b) => b.id === id && isArr(b.people));
+    for (const id of sessionIds) await get<Api.AdminSessionDetail>(`/admin/training/sessions/${id}`, (b) => b.id === id && isArr(b.people) && isArr(b.trainerOptions));
     await get<Api.AnnouncementOptions>("/admin/announcements", (b) => b.shiftTypes.length > 0);
     await call<Api.AudiencePreview>(who, "POST", "/admin/announcements/audience", { token, body: { audience: "ALL" }, check: (b) => b.count > 0 && isStr(b.label) });
     await call<Api.MutationOk>(who, "DELETE", "/auth/session", { token, body: {}, check: (b) => isStr(b.message) });

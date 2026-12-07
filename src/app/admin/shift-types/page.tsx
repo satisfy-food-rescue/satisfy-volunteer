@@ -1,8 +1,10 @@
 import { BellRing, Clock, Smartphone, UserRound, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
-import { formatTimeRange, WEEKDAY_SHORT } from "@/lib/dates";
-import { SHIFT_KIND_LABEL, isAdHocKind } from "@/lib/domain";
+import { formatTimeRange, formatWeekdays } from "@/lib/dates";
+import { SHIFT_KIND_LABEL, isAdHocKind, needsStaff, staffTitle } from "@/lib/domain";
+import { staffOptions } from "@/lib/staff";
+import { StaffSlotsEditor } from "@/components/admin/shift-admin-controls";
 import { PageHeader } from "@/components/shared/page-header";
 import { ShiftKindIcon, kindTileClass } from "@/components/app/shift-card";
 import { NewShiftType, RetireShiftTypeButton, ShiftTypeEditor } from "@/components/admin/shift-type-editor";
@@ -17,15 +19,16 @@ function hoursLabel(h: number) {
 
 export default async function ShiftTypesPage() {
   await requireAdmin();
-  const [all, routes] = await Promise.all([
-    db.shiftTemplate.findMany({ include: { route: true }, orderBy: { order: "asc" } }),
+  const [all, routes, staff] = await Promise.all([
+    db.shiftTemplate.findMany({ include: { route: true, staffSlots: true }, orderBy: { order: "asc" } }),
     db.route.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } }),
+    staffOptions(),
   ]);
   const templates = all.filter((t) => t.active);
   const retired = all.filter((t) => !t.active);
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
-      <PageHeader eyebrow="Set-up" title="Shift types" description="Names, times, crew sizes and who volunteers work with. Last-minute thresholds are set per shift type, so route shifts can call for cover earlier than the warehouse. Add your own, such as a harvest for one group, to plan and message them separately." />
+      <PageHeader eyebrow="Set-up" title="Shift types" description="Names, times, crew sizes, who volunteers work with and the usual driver or supervisor on each day. Last-minute thresholds are set per shift type, so route shifts can call for cover earlier than the warehouse. Add your own, such as a harvest for one group, to plan and message them separately." />
       <NewShiftType routes={routes} />
       <div className="flex flex-col gap-3">
         {templates.map((t) => {
@@ -33,6 +36,7 @@ export default async function ShiftTypesPage() {
           // cover gaps, so they have no weekdays and no last-minute push:
           // only the alert to the harvest coordinators when one is short.
           const adHoc = isAdHocKind(t.kind);
+          const staffed = !adHoc && needsStaff(t.kind, t.route?.isVolunteerDriven ?? false);
           return (
             <article key={t.id} className="rounded-2xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-start gap-4">
@@ -41,7 +45,7 @@ export default async function ShiftTypesPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <h2 className="text-xl text-ink">{t.name}</h2>
-                  <p className="text-sm text-muted-foreground">{adHoc ? "One-off shifts, planned from Harvests. These times and crew sizes are the defaults for a new one." : <>{SHIFT_KIND_LABEL[t.kind]}{t.route ? ` · ${t.route.name} route` : ""} · {t.weekdays.map((d) => WEEKDAY_SHORT[d]).join(", ")}</>}</p>
+                  <p className="text-sm text-muted-foreground">{adHoc ? "One-off shifts, planned from Harvests. These times and crew sizes are the defaults for a new one." : <>{SHIFT_KIND_LABEL[t.kind]}{t.route ? ` · ${t.route.name} route` : ""} · {formatWeekdays(t.weekdays)}</>}</p>
                   <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-soft">
                     <div className="inline-flex items-center gap-1.5"><dt className="sr-only">Time</dt><Clock className="size-4 text-sky" aria-hidden /><dd className="tabular">{formatTimeRange(t.startTime, t.endTime)}</dd></div>
                     <div className="inline-flex items-center gap-1.5"><dt className="sr-only">Crew</dt><Users className="size-4 text-sky" aria-hidden /><dd className="tabular">{t.needed === t.capacity ? `${t.needed} needed` : `${t.needed} to ${t.capacity} volunteers`}</dd></div>
@@ -61,6 +65,18 @@ export default async function ShiftTypesPage() {
                   </div>
                 </dl>
               </div>
+              {staffed && (
+                <div className="mt-4 border-t border-border pt-4">
+                  <StaffSlotsEditor
+                    templateId={t.id}
+                    templateName={t.name}
+                    title={staffTitle(t.kind)}
+                    weekdays={t.weekdays}
+                    slots={Object.fromEntries(t.staffSlots.map((s) => [s.weekday, s.staffId]))}
+                    options={staff}
+                  />
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <ShiftTypeEditor shiftType={{ id: t.id, name: t.name, workingWith: t.workingWith ?? "", startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, lastMinuteHours: t.lastMinuteHours, escalateHours: t.escalateHours }} adHoc={adHoc} />
                 <RetireShiftTypeButton id={t.id} name={t.name} active />

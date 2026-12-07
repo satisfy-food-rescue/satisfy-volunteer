@@ -18,7 +18,9 @@ const LEGEND = "float-left w-full font-display text-xl leading-tight font-bold t
 
 type Values = { phone: string; suburb: string; emergencyName: string; emergencyPhone: string; availabilityNote: string; lastMinuteOk: boolean };
 
-export function ProfileForm({ initial, email }: { initial: Values; email: string }) {
+/** An employee (`staff`) sees only contact and emergency details:
+ *  availability and cover requests are about volunteering. */
+export function ProfileForm({ initial, email, staff = false }: { initial: Values; email: string; staff?: boolean }) {
   const [v, setV] = useState(initial);
   const [pending, run] = useTransition();
   const router = useRouter();
@@ -63,26 +65,28 @@ export function ProfileForm({ initial, email }: { initial: Values; email: string
         </div>
       </fieldset>
 
-      <fieldset className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 @3xl/app:p-5 @6xl/app:col-span-2">
-        <legend className={LEGEND}>Availability</legend>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="avail" className="text-base">When can you usually help?</Label>
-          <Textarea id="avail" rows={3} value={v.availabilityNote} onChange={set("availabilityNote")} className="text-base" placeholder="e.g. Most weekday mornings, not Fridays" />
-        </div>
-        <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4">
-          <span>
-            <span className="block font-semibold text-ink">Send me last-minute cover requests</span>
-            <span className="block text-sm text-muted-foreground">Get a notification when a shift you can do needs cover at short notice.</span>
-          </span>
-          <Switch
-            checked={v.lastMinuteOk}
-            onCheckedChange={(c) => setV({ ...v, lastMinuteOk: c })}
-            // The default switch is 18 by 32 pixels: too small to read or hit
-            // comfortably on a phone. The whole label row is the tap target.
-            className="data-[size=default]:h-7 data-[size=default]:w-12 [&_[data-slot=switch-thumb]]:size-6"
-          />
-        </label>
-      </fieldset>
+      {!staff && (
+        <fieldset className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 @3xl/app:p-5 @6xl/app:col-span-2">
+          <legend className={LEGEND}>Availability</legend>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="avail" className="text-base">When can you usually help?</Label>
+            <Textarea id="avail" rows={3} value={v.availabilityNote} onChange={set("availabilityNote")} className="text-base" placeholder="e.g. Most weekday mornings, not Fridays" />
+          </div>
+          <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4">
+            <span>
+              <span className="block font-semibold text-ink">Send me last-minute cover requests</span>
+              <span className="block text-sm text-muted-foreground">Get a notification when a shift you can do needs cover at short notice.</span>
+            </span>
+            <Switch
+              checked={v.lastMinuteOk}
+              onCheckedChange={(c) => setV({ ...v, lastMinuteOk: c })}
+              // The default switch is 18 by 32 pixels: too small to read or hit
+              // comfortably on a phone. The whole label row is the tap target.
+              className="data-[size=default]:h-7 data-[size=default]:w-12 [&_[data-slot=switch-thumb]]:size-6"
+            />
+          </label>
+        </fieldset>
+      )}
 
       <Button type="submit" size="lg" className="h-12 text-base @3xl/app:justify-self-start @3xl/app:px-8 @6xl/app:col-span-2" disabled={pending}>
         {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Save className="size-5" aria-hidden />}

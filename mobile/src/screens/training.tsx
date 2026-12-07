@@ -4,6 +4,7 @@ import { Pressable, View } from "react-native";
 import type { ModuleSummary, TrainingOverview } from "@satisfy/core/api";
 import { formatDate, relativeDays } from "@satisfy/core/dates";
 import { DELIVERY_LABEL } from "@satisfy/core/domain";
+import { trainingSummaryLine } from "@satisfy/core/training";
 import { QueryScreen } from "@/components/screen";
 import { SessionCard } from "@/components/session-card";
 import { Card } from "@/components/ui/card";
@@ -12,17 +13,18 @@ import { Icon } from "@/components/ui/icon";
 import { Section } from "@/components/ui/section";
 import { EmptyLine } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
-import { useTraining } from "@/lib/queries";
+import { useSession, useTraining } from "@/lib/queries";
 import { radius, useTheme, type Palette } from "@/theme";
 
 export function TrainingScreen() {
   const query = useTraining();
+  const staff = useSession().data?.staff ?? false;
   return (
     <QueryScreen query={query}>
       {(training) => (
         <>
           {!training.induction.complete && <InductionBanner toDo={training.induction.toDo} />}
-          <Summary training={training} />
+          <Summary training={training} staff={staff} />
           <View style={{ gap: 10 }}>
             {training.required.map((m) => (
               <ModuleRow key={m.id} module={m} today={training.today} />
@@ -99,16 +101,10 @@ function InductionBanner({ toDo }: { toDo: string }) {
 
 const BAR: Record<string, keyof Palette | null> = { COMPLETE: "green", DUE_SOON: "orange", OVERDUE: "bad", NOT_STARTED: null };
 
-function Summary({ training }: { training: TrainingOverview }) {
+function Summary({ training, staff }: { training: TrainingOverview; staff: boolean }) {
   const t = useTheme();
   const s = training.summary;
-  const text = s.compliant
-    ? s.dueSoon > 0
-      ? `You can book any shift. ${s.dueSoon} refresher${s.dueSoon === 1 ? " is" : "s are"} due within 30 days.`
-      : "All current. You can book any shift for your roles."
-    : s.overdue > 0
-      ? "Overdue modules block new bookings for the shifts that need them. Your regular slot keeps running."
-      : "Complete the modules below before your first shift.";
+  const text = trainingSummaryLine(s, staff);
   return (
     <Card border={s.compliant ? "green50" : "border"} background={s.compliant ? "greenTintSoft" : "card"} style={{ padding: 20 }}>
       <Text variant="display" tabular>

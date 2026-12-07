@@ -5,14 +5,14 @@
 // use. Demo data only: never a real account.
 export const DEMO_PASSWORD = "kai-rescue-demo";
 
-export type PersonaKey = "phillipa" | "margaret" | "tony" | "jess" | "emma";
+export type PersonaKey = "phillipa" | "margaret" | "tony" | "jess" | "emma" | "dave";
 
 export type Persona = {
   key: PersonaKey;
   email: string;
   label: string;
   blurb: string;
-  surface: "Website and app" | "Volunteer app";
+  surface: "Website and app" | "Volunteer app" | "Employee app";
 };
 
 export const PERSONAS: readonly Persona[] = [
@@ -50,6 +50,13 @@ export const PERSONAS: readonly Persona[] = [
     label: "Harvest-only volunteer",
     blurb: "In the harvest pool only, so the app shows Home, Harvest, Training and Me. Signed up for Saturday's lemon picking; who else is going stays private.",
     surface: "Volunteer app",
+  },
+  {
+    key: "dave",
+    email: "dave.hollis@example.nz",
+    label: "Employee, staff driver",
+    blurb: "Drives the Rangiora / Kaiapoi route. Sees the roster without changing it, who is with him each day, the session he runs and his own training.",
+    surface: "Employee app",
   },
 ];
 

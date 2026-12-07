@@ -15,7 +15,9 @@ import {
   weekdayOf,
   weekMonday,
 } from "../dates";
-import { ABSENCE_REASON_LABEL, INITIAL_VISIT_CODE, type AbsenceReason, type VolunteerRole } from "../domain";
+import { ABSENCE_REASON_LABEL, INITIAL_VISIT_CODE, type AbsenceReason, type RegularFrequency, type VolunteerRole } from "../domain";
+import { slotOccurs, type SlotPattern } from "@satisfy/core/slots";
+import { CONTACTS_CHECK_KEY, type SiteContact, type SiteFormAnswers } from "@satisfy/core/site-form";
 import * as T from "../email-templates";
 import { runCoverChecks } from "../cover";
 import { runMojReminders } from "../reminders";
@@ -74,9 +76,14 @@ type VolSpec = {
   last: string | null;
   born: number;
   roles: VolunteerRole[];
-  slots?: { template: string; weekday: number }[];
+  slots?: { template: string; weekday: number; frequency?: RegularFrequency; weekOfMonth?: number }[];
   lastMinute?: boolean;
   admin?: boolean;
+  /** An employee: role STAFF, the Employee role, and the shift types and
+   *  weekdays they are usually the staff member on. */
+  staff?: { template: string; weekdays: number[] }[];
+  /** A first aid certificate gained this many days ago, lasting two years. */
+  firstAidDaysAgo?: number;
   joinedYearsAgo?: number;
   /** For someone newer than a year: overrides joinedYearsAgo. */
   joinedDaysAgo?: number;
@@ -104,10 +111,10 @@ const VOLUNTEERS: VolSpec[] = [
   { first: "Judith", last: "Alcock", born: 1958, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 3 }], joinedYearsAgo: 4 },
   { first: "Rangi", last: "Parata", born: 1961, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 4 }], joinedYearsAgo: 2 },
   { first: "Sue", last: "Hollander", born: 1956, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 7 },
-  { first: "Peter", last: "Mackintosh", born: 1950, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 9, notes: "Prefers the weighing station. Bad knee, avoid heavy lifting." },
+  { first: "Peter", last: "Mackintosh", born: 1950, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 9, firstAidDaysAgo: 800, notes: "Prefers the weighing station. Bad knee, avoid heavy lifting." },
   { first: "Lesley", last: "Cunningham", lastMinute: true, born: 1963, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 5 }], joinedYearsAgo: 1 },
   // Tuesday warehouse
-  { key: "margaret", first: "Margaret", last: "Fairweather", born: 1958, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }, { template: W, weekday: 4 }], joinedYearsAgo: 5, notes: "Great with new volunteers. Happy to buddy inductees." },
+  { key: "margaret", first: "Margaret", last: "Fairweather", born: 1958, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }, { template: W, weekday: 4 }], joinedYearsAgo: 5, firstAidDaysAgo: 210, notes: "Great with new volunteers. Happy to buddy inductees." },
   { first: "Graham", last: "Lister", born: 1952, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 8 },
   { first: "Hine", last: "Tauwhare", born: 1966, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 2 },
   { first: "Wendy", last: "Bruce", born: 1959, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 3 },
@@ -116,7 +123,7 @@ const VOLUNTEERS: VolSpec[] = [
   // Wednesday warehouse
   { first: "Colin", last: "Baxter", born: 1951, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 9 },
   { first: "Kathy", last: "Moriarty", born: 1960, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 2 },
-  { first: "Te Aroha", last: "Waaka", lastMinute: true, born: 1975, roles: ["WAREHOUSE", "HARVEST"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 1 },
+  { first: "Te Aroha", last: "Waaka", lastMinute: true, born: 1975, roles: ["WAREHOUSE", "HARVEST"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 1, firstAidDaysAgo: 120 },
   { first: "Dennis", last: "Ford", born: 1953, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 5 },
   { first: "Pauline", last: "Hewitt", born: 1956, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 7 },
   // Thursday warehouse
@@ -127,8 +134,8 @@ const VOLUNTEERS: VolSpec[] = [
   // Friday warehouse
   { first: "Ngaire", last: "Puketapu", born: 1957, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 4 },
   { first: "Frank", last: "Doyle", born: 1948, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 9 },
-  { first: "Robyn", last: "Ashworth", born: 1959, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 2 },
-  { first: "Kevin", last: "Marshall", born: 1955, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 5 },
+  { first: "Robyn", last: "Ashworth", born: 1959, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5, frequency: "MONTHLY", weekOfMonth: 1 }], joinedYearsAgo: 2, availability: "The first Friday of the month; looks after her grandchildren the rest." },
+  { first: "Kevin", last: "Marshall", born: 1955, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5, frequency: "FORTNIGHTLY" }], joinedYearsAgo: 5, availability: "Every second Friday; shares a car with his brother." },
   { first: "Liz", last: "Stratford", born: 1968, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 1 },
   // Driver help, Rangiora / Kaiapoi route
   { first: "Trevor", last: "Hansen", born: 1952, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 1 }], joinedYearsAgo: 7 },
@@ -139,7 +146,7 @@ const VOLUNTEERS: VolSpec[] = [
   // Driver help, Christchurch North route
   { first: "Gary", last: "Pemberton", born: 1950, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 1 }], joinedYearsAgo: 8 },
   { first: "Heather", last: "Lowe", born: 1958, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 2 }], joinedYearsAgo: 6 },
-  { first: "Wiremu", last: "Kahui", born: 1972, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 3 }], joinedYearsAgo: 2 },
+  { first: "Wiremu", last: "Kahui", born: 1972, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 3 }], joinedYearsAgo: 2, firstAidDaysAgo: 60 },
   { first: "Rachel", last: "Simmons", lastMinute: true, born: 1983, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 4 }], joinedYearsAgo: 1 },
   { first: "Norm", last: "Blackwell", born: 1947, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 5 }], joinedYearsAgo: 9 },
   // Hurunui route: fully volunteer-driven, Tuesday and Thursday
@@ -151,13 +158,19 @@ const VOLUNTEERS: VolSpec[] = [
   // Harvest pool only
   { key: "emma", first: "Emma", last: "Whitcombe", born: 1992, roles: ["HARVEST"], joinedYearsAgo: 1, availability: "Weekends and school holidays for harvests." },
   { first: "Josh", last: "Tairoa", born: 1988, roles: ["HARVEST"], joinedYearsAgo: 2, availability: "Saturdays." },
-  { first: "Fiona", last: "Grant", lastMinute: true, born: 1971, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 4 },
+  { first: "Fiona", last: "Grant", lastMinute: true, born: 1971, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 4, firstAidDaysAgo: 400 },
   { first: "Ravi", last: "Naidoo", lastMinute: true, born: 1979, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 1 },
   // In training: a harvest volunteer who started training for a regular role
   // last week, and a newcomer half way through the stages (T3 marked not
   // applicable, as she did it at another food rescue).
   { first: "Kiri", last: "Tawhiri", born: 1990, roles: ["TRAINING", "HARVEST"], joinedYearsAgo: 1, training: { sinceDays: 8, stagesDone: 0 }, availability: "Weekday mornings now the kids are at school." },
   { first: "Grace", last: "Liu", born: 1997, roles: ["TRAINING"], joinedDaysAgo: 40, training: { sinceDays: 40, stagesDone: 2 }, availability: "Monday and Wednesday mornings." },
+  // Employees: the warehouse supervisor and the two staff drivers volunteers
+  // work alongside. Dave runs the van loading session, Kim the manual
+  // handling refresher.
+  { key: "dave", first: "Dave", last: "Hollis", born: 1971, roles: ["STAFF"], staff: [{ template: DA_RK, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 4, firstAidDaysAgo: 300 },
+  { first: "Kim", last: "Brosnan", born: 1980, roles: ["STAFF"], staff: [{ template: W, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 3, firstAidDaysAgo: 500 },
+  { first: "Sam", last: "Tamatea", born: 1987, roles: ["STAFF"], staff: [{ template: DA_CN, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 2 },
   // Brand-new volunteer, signed up on the website and approved two days ago, no training yet
   { key: "jess", first: "Jess", last: "Moorhouse", born: 2001, roles: ["TRAINING"], joinedYearsAgo: 0, availability: "Tuesday and Thursday mornings during uni term." },
 ];
@@ -235,6 +248,8 @@ export async function seedDemo() {
     },
   });
   ref.moduleIds.set(ladders.code, ladders.id);
+  // Employees do the refreshers everyone does, and food safety.
+  await db.trainingModule.updateMany({ where: { code: { in: ["MANUAL_HANDLING", "SLIPS_TRIPS_FALLS", "FOOD_SAFETY"] } }, data: { requiredRoles: { push: "STAFF" } } });
   const templateRows = await db.shiftTemplate.findMany();
   const templates = new Map<string, { id: string; kind: string; name: string; start: string; end: string; capacity: number; needed: number; weekdays: number[] }>();
   for (const [key, id] of ref.templateIds) {
@@ -265,20 +280,22 @@ export async function seedDemo() {
         phone: phone(),
         suburb: pick(SUBURBS),
         birthYear: v.born,
-        role: v.admin ? "ADMIN" : "VOLUNTEER",
+        role: v.admin ? "ADMIN" : v.staff ? "STAFF" : "VOLUNTEER",
         passwordHash: v.key ? personaPassword : null,
         emailVerifiedAt: v.key ? joined : null,
         lastSignInAt: v.key && v.key !== "jess" ? nzInstant(addDays(TODAY, -randInt(1, 6)), "08:30") : null,
         roles: v.roles,
         isRegular: (v.slots?.length ?? 0) > 0,
         lastMinuteOk: v.lastMinute ?? false,
-        emergencyName: v.admin ? null : pick(["Partner", "Daughter", "Son", "Neighbour", "Sister", "Brother"]) + " - " + pick(["Chris", "Sam", "Jo", "Alex", "Pat", "Kim", "Nikau", "Mel"]),
-        emergencyPhone: v.admin ? null : phone(),
+        emergencyName: v.admin || v.staff ? null : pick(["Partner", "Daughter", "Son", "Neighbour", "Sister", "Brother"]) + " - " + pick(["Chris", "Sam", "Jo", "Alex", "Pat", "Kim", "Nikau", "Mel"]),
+        emergencyPhone: v.admin || v.staff ? null : phone(),
         availabilityNote: v.availability ?? (v.slots?.length ? "Regular weekly slot. Can occasionally cover other mornings with notice." : null),
         notes: v.notes ?? null,
+        firstAidOn: v.firstAidDaysAgo === undefined ? null : isoToDate(addDays(TODAY, -v.firstAidDaysAgo)),
+        firstAidExpiresOn: v.firstAidDaysAgo === undefined ? null : isoToDate(addMonths(addDays(TODAY, -v.firstAidDaysAgo), 24)),
         joinedAt: joined,
-        infoodleId: `IF-${infoodleSeq++}`,
-        infoodleSyncedAt: syncedAt,
+        infoodleId: v.staff ? null : `IF-${infoodleSeq++}`,
+        infoodleSyncedAt: v.staff ? null : syncedAt,
       },
     });
     vols.set(v.key ?? `${v.first}-${v.last}`, { id: row.id, first: v.first, last: v.last, email, roles: v.roles, spec: v, joinedISO: dateToISO(joined) });
@@ -295,7 +312,7 @@ export async function seedDemo() {
     else if (v.roles.includes("TRAINING")) add("TRAINING", v.joinedISO);
     const regular = v.roles.filter((r) => r !== "TRAINING" && r !== "HARVEST");
     let from = v.joinedISO;
-    if (regular.length > 0 && !v.spec.admin) {
+    if (regular.length > 0 && !v.spec.admin && !v.spec.staff) {
       from = latest(addDays(v.joinedISO, randInt(64, 84)));
       add("TRAINING", v.joinedISO, from);
     }
@@ -313,26 +330,45 @@ export async function seedDemo() {
   const jess = vols.get("jess")!;
 
   // Regular slots ------------------------------------------------------------
-  const slotIndex = new Map<string, string[]>(); // `${templateId}:${weekday}` -> volunteerIds
+  // Fortnightly slots fall on this week's day; monthly ones on a week of the
+  // month.
+  const slotIndex = new Map<string, { volunteerId: string; pattern: SlotPattern }[]>(); // `${templateId}:${weekday}`
   for (const v of vols.values()) {
     for (const s of v.spec.slots ?? []) {
       const t = templates.get(s.template)!;
-      await db.regularSlot.create({ data: { volunteerId: v.id, templateId: t.id, weekday: s.weekday } });
+      const frequency = s.frequency ?? "WEEKLY";
+      const startsOn = frequency === "FORTNIGHTLY" ? addDays(weekMonday(TODAY), s.weekday - 1) : null;
+      const pattern: SlotPattern = { weekday: s.weekday, frequency, startsOn, weekOfMonth: frequency === "MONTHLY" ? (s.weekOfMonth ?? 1) : null };
+      await db.regularSlot.create({ data: { volunteerId: v.id, templateId: t.id, weekday: s.weekday, frequency, startsOn: startsOn ? isoToDate(startsOn) : null, weekOfMonth: pattern.weekOfMonth } });
       const k = `${t.id}:${s.weekday}`;
-      slotIndex.set(k, [...(slotIndex.get(k) ?? []), v.id]);
+      slotIndex.set(k, [...(slotIndex.get(k) ?? []), { volunteerId: v.id, pattern }]);
+    }
+  }
+  /** Who holds a slot falling on this shift's day. */
+  const regularsOn = (templateId: string, iso: string) => (slotIndex.get(`${templateId}:${weekdayOf(iso)}`) ?? []).filter((r) => slotOccurs(r.pattern, iso)).map((r) => r.volunteerId);
+
+  // Employees' usual days -----------------------------------------------------
+  const staffIndex = new Map<string, string>(); // `${templateId}:${weekday}` -> staffId
+  for (const v of vols.values()) {
+    for (const s of v.spec.staff ?? []) {
+      const t = templates.get(s.template)!;
+      for (const weekday of s.weekdays) {
+        await db.staffSlot.create({ data: { templateId: t.id, weekday, staffId: v.id } });
+        staffIndex.set(`${t.id}:${weekday}`, v.id);
+      }
     }
   }
 
   // Shifts -------------------------------------------------------------------
   const rangeStart = addDays(weekMonday(TODAY), -7 * WEEKS_BACK);
   const rangeEnd = addDays(weekMonday(TODAY), 7 * WEEKS_FORWARD + 4);
-  const shiftRows: { templateId: string; date: Date; startTime: string; endTime: string; capacity: number; needed: number }[] = [];
+  const shiftRows: { templateId: string; date: Date; startTime: string; endTime: string; capacity: number; needed: number; staffId: string | null }[] = [];
   for (let d = rangeStart; d <= rangeEnd; d = addDays(d, 1)) {
     if (!isWeekday(d)) continue;
     const wd = weekdayOf(d);
     for (const t of templates.values()) {
       if (!t.weekdays.includes(wd)) continue;
-      shiftRows.push({ templateId: t.id, date: isoToDate(d), startTime: t.start, endTime: t.end, capacity: t.capacity, needed: t.needed });
+      shiftRows.push({ templateId: t.id, date: isoToDate(d), startTime: t.start, endTime: t.end, capacity: t.capacity, needed: t.needed, staffId: staffIndex.get(`${t.id}:${wd}`) ?? null });
     }
   }
   await db.shift.createMany({ data: shiftRows });
@@ -347,8 +383,7 @@ export async function seedDemo() {
   const assignmentRows: { shiftId: string; volunteerId: string; source: AssignmentSource; status: AssignmentStatus; absenceId?: string | null; createdAt?: Date }[] = [];
   for (const s of shifts) {
     const iso = dateToISO(s.date);
-    const wd = weekdayOf(iso);
-    const regulars = slotIndex.get(`${s.templateId}:${wd}`) ?? [];
+    const regulars = regularsOn(s.templateId, iso);
     const past = iso < TODAY;
     for (const volunteerId of regulars) {
       // Skip Jess-style newcomers (none have slots) and skip volunteers before their join date.
@@ -400,6 +435,16 @@ export async function seedDemo() {
   await createAbsence(byName("Anne", "Whitfield"), addDays(TODAY, -100), addDays(TODAY, -94), "OTHER", "Jury service");
   await createAbsence(byName("Kevin", "Marshall"), addDays(TODAY, -130), addDays(TODAY, -117), "HOLIDAY", "Rarotonga", { coverBy: byName("Ravi", "Naidoo") });
 
+  // Sam, the Christchurch North staff driver, is away for the first two
+  // weekdays in a row from three days out: Phillipa drives the first, and the
+  // second still needs someone, so the roster shows it.
+  const sam = byName("Sam", "Tamatea");
+  const samAway = (() => { let d = addDays(TODAY, 3); while (!isWeekday(d) || !isWeekday(addDays(d, 1))) d = addDays(d, 1); return d; })();
+  await createAbsence(sam, samAway, addDays(samAway, 1), "OTHER", "Tangi in Gisborne", { createdDaysBefore: 1 });
+  const cn = templates.get(DA_CN)!.id;
+  await db.shift.updateMany({ where: { templateId: cn, date: isoToDate(samAway) }, data: { staffId: phillipa.id } });
+  await db.shift.updateMany({ where: { templateId: cn, date: isoToDate(addDays(samAway, 1)) }, data: { staffId: null } });
+
   // Training sessions --------------------------------------------------------
   const nextWeekday = (from: string) => { let d = from; while (!isWeekday(d)) d = addDays(d, 1); return d; };
 
@@ -407,7 +452,7 @@ export async function seedDemo() {
   // route's last-minute window, so pushes and the coordinator alert show up.
   const lateISO = nextWeekday(addDays(TODAY, 1));
   const lateHolder = [DA_RK, DA_CN]
-    .map((key) => (slotIndex.get(`${templates.get(key)!.id}:${weekdayOf(lateISO)}`) ?? [])[0])
+    .map((key) => regularsOn(templates.get(key)!.id, lateISO)[0])
     .map((id) => [...vols.values()].find((v) => v.id === id))
     .find((v) => v && v.id !== tony.id)!;
   await createAbsence(lateHolder, lateISO, lateISO, "SICK", "Rang in with a migraine", { createdDaysBefore: daysBetween(TODAY, lateISO) });
@@ -417,10 +462,12 @@ export async function seedDemo() {
   const pastSessionISO = nextWeekday(addDays(TODAY, -20));
   const warehouse = "Satisfy warehouse, Rangiora";
   // An open initial-visit slot the coordinator can offer during a welcome call.
-  await db.trainingSession.create({ data: { moduleId: modules.get(INITIAL_VISIT_CODE)!.id, startsAt: nzInstant(inductionISO, "10:00"), endsAt: nzInstant(inductionISO, "11:00"), location: warehouse, capacity: 2, notes: "Includes a walk-through of the sorting floor and chiller." } });
-  const sessionMH = await db.trainingSession.create({ data: { moduleId: modules.get("MANUAL_HANDLING")!.id, startsAt: nzInstant(mhISO, "12:30"), endsAt: nzInstant(mhISO, "13:15"), location: warehouse, capacity: 12, notes: "Straight after the morning sort. Hands-on refresher for anyone who prefers it to the online version." } });
-  const sessionRVS = await db.trainingSession.create({ data: { moduleId: modules.get("ROUTE_VEHICLE_SAFETY")!.id, startsAt: nzInstant(rvsISO, "13:00"), endsAt: nzInstant(rvsISO, "14:30"), location: warehouse + " (loading bay)", capacity: 8, notes: "Bring your route notes. Dave will run the van loading demo." } });
-  const sessionPast = await db.trainingSession.create({ data: { moduleId: modules.get("SLIPS_TRIPS_FALLS")!.id, startsAt: nzInstant(pastSessionISO, "12:30"), endsAt: nzInstant(pastSessionISO, "13:00"), location: warehouse, capacity: 12 } });
+  const dave = vols.get("dave")!;
+  const kim = byName("Kim", "Brosnan");
+  await db.trainingSession.create({ data: { trainerId: phillipa.id, moduleId: modules.get(INITIAL_VISIT_CODE)!.id, startsAt: nzInstant(inductionISO, "10:00"), endsAt: nzInstant(inductionISO, "11:00"), location: warehouse, capacity: 2, notes: "Includes a walk-through of the sorting floor and chiller." } });
+  const sessionMH = await db.trainingSession.create({ data: { trainerId: kim.id, moduleId: modules.get("MANUAL_HANDLING")!.id, startsAt: nzInstant(mhISO, "12:30"), endsAt: nzInstant(mhISO, "13:15"), location: warehouse, capacity: 12, notes: "Straight after the morning sort. Hands-on refresher for anyone who prefers it to the online version." } });
+  const sessionRVS = await db.trainingSession.create({ data: { trainerId: dave.id, moduleId: modules.get("ROUTE_VEHICLE_SAFETY")!.id, startsAt: nzInstant(rvsISO, "13:00"), endsAt: nzInstant(rvsISO, "14:30"), location: warehouse + " (loading bay)", capacity: 8, notes: "Bring your route notes. Includes a van loading demo in the bay." } });
+  const sessionPast = await db.trainingSession.create({ data: { trainerId: kim.id, moduleId: modules.get("SLIPS_TRIPS_FALLS")!.id, startsAt: nzInstant(pastSessionISO, "12:30"), endsAt: nzInstant(pastSessionISO, "13:00"), location: warehouse, capacity: 12 } });
 
   // Training records ---------------------------------------------------------
   type Override = { daysToExpiry?: number; skip?: boolean; notApplicable?: string };
@@ -428,6 +475,7 @@ export async function seedDemo() {
   const ov = (v: { id: string }, code: string, o: Override) => overrides.set(`${v.id}:${code}`, o);
   // Due soon
   ov(margaret, "FOOD_SAFETY", { daysToExpiry: 18 });
+  ov(byName("Sam", "Tamatea"), "MANUAL_HANDLING", { daysToExpiry: 12 });
   ov(byName("Graham", "Lister"), "MANUAL_HANDLING", { daysToExpiry: 12 });
   ov(byName("Wendy", "Bruce"), "SLIPS_TRIPS_FALLS", { daysToExpiry: 25 });
   ov(byName("Trevor", "Hansen"), "ROUTE_VEHICLE_SAFETY", { daysToExpiry: 9 });
@@ -606,11 +654,37 @@ export async function seedDemo() {
       templateId: hv.id, date: isoToDate(harvestISO), startTime: "09:00", endTime: "12:30", capacity: 8, needed: 6, status: "SCHEDULED", publishedAt: nzInstant(addDays(TODAY, -2), "12:00"),
       title: "Lemon and grapefruit picking",
       location: "Lifestyle block on Loburn Whiterock Road, 15 minutes north of Rangiora",
+      mapUrl: "https://www.google.com/maps/search/?api=1&query=Loburn+Whiterock+Road%2C+Loburn",
       notes: "Around 300 kg of lemons and grapefruit that the owners cannot use. Park on the grass by the gate. Ladders, picking bags and crates are provided; bring a hat, sunscreen, water and gloves if you have them. Everything goes to the warehouse for Monday's sort.",
       leadId: byName("Fiona", "Grant").id,
       siteInduction: LOBURN_INDUCTION,
       siteInductionUpdatedAt: nzInstant(addDays(TODAY, -2), "11:30"),
     },
+  });
+  // Phillipa started the site form on her visit: most of it done, the
+  // emergency section still to check with the owners.
+  const answers: SiteFormAnswers = {
+    [CONTACTS_CHECK_KEY]: { value: "", check: "COMPLETED" },
+    entryExit: { value: "One gate off Loburn Whiterock Road, signposted 'Orchard'. Leave it as you find it.", check: "COMPLETED" },
+    speedLimits: { value: "Walking pace on the drive.", check: "COMPLETED" },
+    layout: { value: "Citrus block behind the house, about 20 trees in four rows. The ram's paddock is to the east: stay out.", check: "COMPLETED" },
+    firstAidKit: { value: "In the shed by the house, on the left of the door.", check: "COMPLETED" },
+    toilets: { value: "The owners' downstairs bathroom, through the laundry.", check: "COMPLETED" },
+    parking: { value: "On the grass by the gate, nose in.", check: "COMPLETED" },
+    water: { value: "Outside tap by the shed. Bring your own bottle.", check: "COMPLETED" },
+    knownHazards: { value: "Uneven ground between rows, a drainage ditch at the far end, wasps around fallen fruit.", check: "COMPLETED" },
+    riskMitigation: { value: "Ladders on firm ground only, the ditch taped off, fallen fruit cleared first.", check: "COMPLETED" },
+    ppe: { value: "Gloves, closed shoes, hat and sunscreen.", check: "COMPLETED" },
+    emergencyProcedures: { value: "", check: "PENDING" },
+    assemblyPoints: { value: "", check: "PENDING" },
+    binLocations: { value: "Crates stack at the end of row one; the van backs up to the gate.", check: "COMPLETED" },
+    produce: { value: "Lemons and grapefruit.", check: "COMPLETED" },
+    tools: { value: "Satisfy ladders, picking bags and crates. The owners' pole picker is fine to use.", check: "COMPLETED" },
+    siteTraining: { value: "", check: "NA" },
+  };
+  const contacts: SiteContact[] = [{ name: "Gail and Rob (owners)", role: "Landowners", contact: "021 555 0142", location: "The house or the shed", description: "Rob wears a red cap and is usually in the shed." }];
+  await db.siteForm.create({
+    data: { shiftId: harvest.id, status: "DRAFT", siteName: "Loburn lifestyle block", visitedOn: isoToDate(addDays(TODAY, -4)), completedBy: "Phillipa", answers, contacts, glossary: [], updatedById: phillipa.id },
   });
   // Josh has not finished his harvest training, so he is not on it.
   for (const a of [vols.get("emma")!, byName("Te Aroha", "Waaka")]) {
@@ -624,6 +698,7 @@ export async function seedDemo() {
       templateId: hv.id, date: isoToDate(TODAY), startTime: "13:00", endTime: "16:00", capacity: 6, needed: 3, status: "SCHEDULED", publishedAt: nzInstant(addDays(TODAY, -6), "09:00"),
       title: "Orange picking",
       location: "Hodgsons Road, Loburn",
+      mapUrl: "https://www.google.com/maps/search/?api=1&query=Hodgsons+Road%2C+Loburn",
       notes: "Two old orange trees by the house. Meet Emma at the shed.",
       leadId: vols.get("emma")!.id,
       siteInduction: LOBURN_INDUCTION,
@@ -657,6 +732,8 @@ export async function seedDemo() {
       { firstName: "Callum", lastName: "Reid", email: "callum.reid@example.nz", phone: phone(), suburb: "Rangiora", birthYear: 1996, emergencyName: "Isla Reid", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesdays and Thursdays before 1pm", message: "Shift worker at the hospital, free most weekday mornings. Heard about you through Thrive Church.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -3), "08:15") },
       { firstName: "Priya", lastName: "Sharma", email: "priya.sharma@example.nz", phone: phone(), suburb: "Pegasus", birthYear: 1985, emergencyName: "Arjun Sharma", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Any weekday morning while the kids are at school", message: null, source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -6), "13:05") },
       { firstName: "Jess", lastName: "Moorhouse", email: jess.email, phone: phone(), suburb: "Rangiora", birthYear: 2001, emergencyName: "Sue Moorhouse", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesday and Thursday mornings during uni term", message: "Studying environmental science at Lincoln, want to help reduce food waste locally.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -5), "17:30"), status: "APPROVED", reviewedAt: nzInstant(addDays(TODAY, -2), "09:10"), volunteerId: jess.id },
+      // On the waiting list: no Wednesday warehouse place yet.
+      { firstName: "Hannah", lastName: "Brooks", email: "hannah.brooks@example.nz", phone: phone(), suburb: "Woodend", birthYear: 1979, emergencyName: "Tom Brooks", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Wednesday mornings only", message: "I work part time and Wednesdays are my day off.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -16), "20:05"), status: "WAITLISTED", reviewedAt: nzInstant(addDays(TODAY, -14), "10:30") },
       { firstName: "Mark", lastName: "Eldridge", email: "mark.eldridge@example.nz", phone: phone(), suburb: "Christchurch Central", birthYear: 1990, emergencyName: "Kate Eldridge", emergencyPhone: phone(), interests: ["VOLUNTEER_DRIVER"], availability: "Weekends only", message: "Only free on weekends.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -12), "21:00"), status: "DECLINED", reviewedAt: nzInstant(addDays(TODAY, -10), "10:00"), reviewNote: "Weekend-only availability; we operate Monday to Friday. Suggested the harvest pool and Christchurch City Mission." },
     ],
   });

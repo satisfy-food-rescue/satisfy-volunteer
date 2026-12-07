@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { dateToISO, isoToDate, todayISO } from "./dates";
-import { ROLE_LABEL, TRAINING_STATUS_LABEL, VOLUNTEER_ROLES, consentLabel, fullName, isVolunteerRole, type VolunteerRole } from "./domain";
+import { ROLE_LABEL, TRAINING_STATUS_LABEL, VOLUNTEER_ROLE_CHOICES, consentLabel, fullName, isVolunteerRole, type VolunteerRole } from "./domain";
 import { IN_POOL } from "./pool";
 import { inductionsFor } from "./induction-data";
 import { MOJ_STATUS_LABEL } from "./induction";
@@ -52,7 +52,7 @@ export async function volunteerReport(filter: ReportFilter, today = todayISO()):
 
   const header = [
     "Name", "Email", "Phone", "Suburb", "Status", "Joined", "Roles",
-    ...VOLUNTEER_ROLES.map((r) => `${ROLE_LABEL[r]} since`),
+    ...VOLUNTEER_ROLE_CHOICES.map((r) => `${ROLE_LABEL[r]} since`),
     "Regular slot",
     "MOJ check dated", "MOJ check renews", "MOJ check status",
     ...agreements.map((d) => `${d.title} (${d.acceptance === "READ" ? "read" : "signed"})`),
@@ -67,7 +67,7 @@ export async function volunteerReport(filter: ReportFilter, today = todayISO()):
     const statuses = moduleStatuses(v, modules, v.trainingRecords, today);
     return [
       fullName(v), v.email, v.phone, v.suburb, v.status === "ACTIVE" ? "Active" : "Inactive", dateToISO(v.joinedAt), v.roles.map((r) => ROLE_LABEL[r]).join("; "),
-      ...VOLUNTEER_ROLES.map((r) => (v.roles.includes(r) ? (starts[r] ?? "") : "")),
+      ...VOLUNTEER_ROLE_CHOICES.map((r) => (v.roles.includes(r) ? (starts[r] ?? "") : "")),
       v.regularSlots.length > 0 ? "Yes" : "No",
       induction.moj.checkedISO, induction.moj.renewsISO, MOJ_STATUS_LABEL[induction.moj.status],
       ...agreements.map((d) => {

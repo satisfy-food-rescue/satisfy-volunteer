@@ -1,30 +1,40 @@
 import "server-only";
-// Regular slots: a volunteer's standing weekly place on a shift type, which a
-// coordinator sets from the volunteer's profile. Every published shift of
-// that type on that weekday puts its slot holders on it, whether the shift
-// came from the bulk scheduler or was added one at a time, and a slot added
-// later joins the shifts already on the roster.
-import type { Prisma } from "@/generated/prisma/client";
+// Regular slots: a volunteer's standing place on a shift type, which a
+// coordinator sets from the volunteer's profile: every week, every second
+// week, or one week of the month (see @satisfy/core/slots). Every published
+// shift of that type on a day the slot falls on puts its holders on it,
+// whether the shift came from the bulk scheduler or was added one at a time,
+// and a slot added later joins the shifts already on the roster.
+import { slotOccurs, type SlotPattern } from "@satisfy/core/slots";
+import type { Prisma, RegularSlot } from "@/generated/prisma/client";
 import { db } from "./db";
 import { dateToISO, isoToDate, nzInstant, todayISO, weekdayOf } from "./dates";
 import { isAdHocKind } from "./domain";
 
 type Tx = Prisma.TransactionClient;
 
+/** A stored slot as the pattern @satisfy/core/slots works with. */
+export function patternOf(slot: Pick<RegularSlot, "weekday" | "frequency" | "startsOn" | "weekOfMonth">): SlotPattern {
+  return { weekday: slot.weekday, frequency: slot.frequency, startsOn: slot.startsOn ? dateToISO(slot.startsOn) : null, weekOfMonth: slot.weekOfMonth };
+}
+
 /** Why a slot holder was not put on a shift. */
 export type RegularSkip = "away" | "busy" | "full";
 
-/** Puts the slot holders for this shift's type and weekday on it, as REGULAR
+/** Puts the slot holders for this shift's type and day on it, as REGULAR
  *  assignments, up to its capacity: active volunteers who are not already on
  *  it, not away that day and not on another shift that day. Harvests have no
  *  regulars. Returns how many were added and why anyone was left off. */
 export async function rosterRegulars(tx: Tx, shiftId: string): Promise<{ added: number; skipped: RegularSkip[] }> {
   const shift = await tx.shift.findUniqueOrThrow({ where: { id: shiftId }, include: { template: true, assignments: true } });
   if (shift.status !== "SCHEDULED" || isAdHocKind(shift.template.kind)) return { added: 0, skipped: [] };
-  const slots = await tx.regularSlot.findMany({
-    where: { templateId: shift.templateId, weekday: weekdayOf(dateToISO(shift.date)), volunteer: { status: "ACTIVE" } },
-    orderBy: { id: "asc" },
-  });
+  const iso = dateToISO(shift.date);
+  const slots = (
+    await tx.regularSlot.findMany({
+      where: { templateId: shift.templateId, weekday: weekdayOf(iso), volunteer: { status: "ACTIVE" } },
+      orderBy: { id: "asc" },
+    })
+  ).filter((slot) => slotOccurs(patternOf(slot), iso));
   let filled = shift.assignments.filter((a) => a.status === "CONFIRMED" || a.status === "ATTENDED" || a.status === "NO_SHOW").length;
   let added = 0;
   const skipped: RegularSkip[] = [];
@@ -58,12 +68,12 @@ export function notStarted(shift: { date: Date; startTime: string }, now = new D
 }
 
 /** Puts one volunteer's new slot onto the shifts already on the roster for
- *  that type and weekday that have not started yet. */
-export async function joinUpcomingShifts(volunteerId: string, templateId: string, weekday: number): Promise<{ added: number; skipped: RegularSkip[] }> {
+ *  that type, on days it falls on, that have not started yet. */
+export async function joinUpcomingShifts(volunteerId: string, templateId: string, pattern: SlotPattern): Promise<{ added: number; skipped: RegularSkip[] }> {
   const shifts = (await db.shift.findMany({ where: { templateId, status: "SCHEDULED", date: { gte: isoToDate(todayISO()) } }, select: { id: true, date: true, startTime: true }, orderBy: { date: "asc" } })).filter((s) => notStarted(s));
   let added = 0;
   const skipped: RegularSkip[] = [];
-  for (const s of shifts.filter((x) => weekdayOf(dateToISO(x.date)) === weekday)) {
+  for (const s of shifts.filter((x) => slotOccurs(pattern, dateToISO(x.date)))) {
     const r = await db.$transaction(async (tx) => {
       const already = await tx.assignment.findFirst({ where: { shiftId: s.id, volunteerId }, select: { status: true } });
       if (already) return null;

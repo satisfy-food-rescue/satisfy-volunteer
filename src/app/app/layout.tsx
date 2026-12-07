@@ -1,4 +1,8 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { requireVolunteer } from "@/lib/session";
+import { homePath, PATH_HEADER, staffMayVisit } from "@/lib/auth-shared";
+import { type NavAudience } from "@/components/app/nav";
 import { dateToISO, formatMonth, todayISO } from "@/lib/dates";
 import { ORG } from "@/lib/brand";
 import { consentAnswered, harvestOnly } from "@/lib/domain";
@@ -16,6 +20,13 @@ export const dynamic = "force-dynamic";
 // not the window, so they read the same beside the sidebar or without it.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireVolunteer();
+  const staff = me.role === "STAFF";
+  // Employees read the roster and do their training; the volunteer pages
+  // (booking, cover, slots, induction) are not theirs.
+  if (staff) {
+    const path = ((await headers()).get(PATH_HEADER) ?? "").split("?")[0]!;
+    if (!staffMayVisit(path)) redirect(homePath("STAFF"));
+  }
   const today = todayISO();
   const [gaps, training, attendance] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), offersAttendance(me, today)]);
   const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today });
@@ -32,23 +43,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Only what the chrome shows: a client component's props are sent to the
   // browser whole, and the full record holds the coordinator's notes.
   const person = { firstName: me.firstName, lastName: me.lastName };
-  const onlyHarvest = harvestOnly(me);
+  const audience: NavAudience = staff ? "staff" : harvestOnly(me) ? "harvest" : "volunteer";
   return (
     <div className="flex min-h-dvh flex-1">
       <AppSidebar
         person={person}
-        since={`Volunteer since ${formatMonth(dateToISO(me.joinedAt))}`}
-        badges={badges}
-        harvestOnly={onlyHarvest}
+        since={`${staff ? "With Satisfy" : "Volunteer"} since ${formatMonth(dateToISO(me.joinedAt))}`}
+        badges={staff ? { "/app/training": attention || undefined } : badges}
+        audience={audience}
         attendance={attendance}
         coordinatorEmail={ORG.coordinatorEmail}
         className="hidden lg:flex"
       />
       <div className="flex min-w-0 flex-1 flex-col pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <AppHeader person={person} className="lg:hidden" />
+        <AppHeader person={person} home={homePath(me.role)} className="lg:hidden" />
         <main id="main" className="@container/app flex flex-1 flex-col">{children}</main>
         <BrandFooter className="mt-4 pb-4" />
-        <BottomNav badges={badges} harvestOnly={onlyHarvest} className="lg:hidden" />
+        <BottomNav badges={staff ? { "/app/training": attention || undefined } : badges} audience={audience} className="lg:hidden" />
       </div>
     </div>
   );

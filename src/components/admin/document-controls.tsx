@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { RESOURCE_KINDS, RESOURCE_SECTION, ROLE_SHORT, VOLUNTEER_ROLES, type DocumentAcceptance, type DocumentKind } from "@/lib/domain";
+import { RESOURCE_KINDS, RESOURCE_SECTION, ROLE_SHORT, VOLUNTEER_ROLE_CHOICES, type DocumentAcceptance, type DocumentKind } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 const Spinner = () => <Loader2 className="size-4 animate-spin" aria-hidden />;
@@ -31,7 +31,7 @@ const RESOURCE_PLACEHOLDER: Record<DocumentKind, string> = {
   OTHER: "For example, Annual Report 2025",
 };
 
-const blank = (kind: DocumentKind): DocumentForm => ({ id: null, kind, acceptance: "SIGN", title: "", summary: "", url: "", body: "", roles: kind === "AGREEMENT" ? [...VOLUNTEER_ROLES] : [] });
+const blank = (kind: DocumentKind): DocumentForm => ({ id: null, kind, acceptance: "SIGN", title: "", summary: "", url: "", body: "", roles: kind === "AGREEMENT" ? [...VOLUNTEER_ROLE_CHOICES] : [] });
 
 const ACCEPTANCE_OPTIONS: { value: DocumentAcceptance; label: string; hint: string }[] = [
   { value: "SIGN", label: "Signed", hint: "\u201cI have read it and agree to it\u201d, like the volunteer agreement." },
@@ -141,11 +141,11 @@ export function DocumentEditor({ document, kind }: { document?: DocumentForm; ki
       <fieldset className="flex flex-col gap-2 @xl/admin:col-span-2">
         <legend className="mb-2 text-sm font-medium">{agreement ? (v.acceptance === "READ" ? "Read by" : "Signed by") : "For"}</legend>
         <div className="flex flex-wrap gap-2">
-          {VOLUNTEER_ROLES.map((r) => {
+          {VOLUNTEER_ROLE_CHOICES.map((r) => {
             const on = v.roles.includes(r);
             return (
               <label key={r} className={cn("flex h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 font-display text-sm font-semibold transition-colors has-focus-visible:outline-3 has-focus-visible:outline-ring", on ? "border-teal bg-card text-teal-deep" : "border-border bg-card/60 text-muted-foreground hover:text-ink")}>
-                <input type="checkbox" className="sr-only" checked={on} onChange={() => setV({ ...v, roles: on ? v.roles.filter((x) => x !== r) : VOLUNTEER_ROLES.filter((x) => x === r || v.roles.includes(x)) })} />
+                <input type="checkbox" className="sr-only" checked={on} onChange={() => setV({ ...v, roles: on ? v.roles.filter((x) => x !== r) : VOLUNTEER_ROLE_CHOICES.filter((x) => x === r || v.roles.includes(x)) })} />
                 {on && <Check className="size-4 text-teal" aria-hidden />}
                 {ROLE_SHORT[r]}
               </label>

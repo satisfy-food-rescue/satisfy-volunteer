@@ -3,8 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CalendarPlus, Check, CircleSlash, ClipboardCheck, Loader2, MessageSquareText, Pencil, PhoneCall, Power, Save, Send, Undo2, UserPlus, X } from "lucide-react";
-import { addRegularSlot, bookInitialVisit, createVolunteer, removeRegularSlot, type CreateVolunteerResult, logContact, markNotApplicable, recordCoordinatorCompletion, saveTrainingComment, saveVolunteerNotes, sendVolunteerInvite, setRoleStartDate, setVolunteerRoles, setVolunteerStatus, undoNotApplicable, updateVolunteerProfile } from "@/app/admin/actions";
+import { CalendarPlus, Check, CircleSlash, ClipboardCheck, Loader2, MessageSquareText, Pencil, PhoneCall, Plus, Power, Save, Send, Undo2, UserPlus, X } from "lucide-react";
+import { addRegularSlot, bookInitialVisit, createVolunteer, removeRegularSlot, type CreateVolunteerResult, logContact, markNotApplicable, recordCoordinatorCompletion, saveTrainingComment, saveVolunteerNotes, sendVolunteerInvite, setFirstAid, setRoleStartDate, setVolunteerRoles, setVolunteerStatus, undoNotApplicable, updateVolunteerProfile } from "@/app/admin/actions";
 import type { ActionResult } from "@/lib/volunteer-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { OptionSelect, type Option } from "@/components/shared/option-select";
 import { TIMES } from "@/components/admin/training-admin-controls";
 import { FieldError } from "@/components/admin/field-error";
-import { ROLE_LABEL, TRAINING_ROLE, VOLUNTEER_ROLES, toggleRole, type VolunteerRole } from "@/lib/domain";
+import { REGULAR_FREQUENCIES, REGULAR_FREQUENCY_LABEL, ROLE_LABEL, TRAINING_ROLE, VOLUNTEER_ROLE_CHOICES, toggleRole, type RegularFrequency, type VolunteerRole } from "@/lib/domain";
+import { formatDay, formatDayLong } from "@/lib/dates";
+import { WEEK_OF_MONTH_LABEL, fortnightStarts, nextOccurrences, slotLabel } from "@satisfy/core/slots";
 import { cn } from "@/lib/utils";
 
 /** Runs a server action, toasts the result and refreshes. Resolves true on success. */
@@ -57,7 +59,7 @@ export function RolesEditor({ volunteerId, initial }: { volunteerId: string; ini
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {VOLUNTEER_ROLES.map((r) => {
+        {VOLUNTEER_ROLE_CHOICES.map((r) => {
           const on = roles.includes(r);
           return (
             <label key={r} className={cn("flex h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-colors has-focus-visible:outline-3 has-focus-visible:outline-ring", on ? "border-teal bg-teal-tint text-teal-deep" : "border-border bg-card text-muted-foreground hover:text-ink")}>
@@ -235,7 +237,10 @@ const CONSENT_OPTIONS: Option<ConsentChoice>[] = [{ value: "yes", label: "Yes" }
 const toChoice = (v: boolean | null): ConsentChoice => (v === null ? "unanswered" : v ? "yes" : "no");
 const fromChoice = (c: ConsentChoice): boolean | null => (c === "unanswered" ? null : c === "yes");
 
-export function ProfileEditor({ volunteerId, initial, children }: { volunteerId: string; initial: ProfileValues; children: React.ReactNode }) {
+/** Edits contact details in place. For an employee (`staff`) only the
+ *  contact fields show: availability, last-minute cover and consent are
+ *  about volunteering, and are saved unchanged. */
+export function ProfileEditor({ volunteerId, initial, staff = false, children }: { volunteerId: string; initial: ProfileValues; staff?: boolean; children: React.ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [v, setV] = useState(initial);
   const [pending, run] = useAction();
@@ -276,23 +281,27 @@ export function ProfileEditor({ volunteerId, initial, children }: { volunteerId:
         {field("emergencyName", "Emergency contact", { placeholder: "e.g. Sam, partner" })}
         {field("emergencyPhone", "Emergency phone", { type: "tel" })}
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="pe-availabilityNote">Availability</Label>
-        <Textarea id="pe-availabilityNote" rows={3} value={v.availabilityNote} onChange={set("availabilityNote")} className="bg-card text-base" placeholder="e.g. Most weekday mornings, not Fridays" />
-      </div>
-      {toggle("lastMinuteOk", "Last-minute cover", "Gets a push notification when a shift they can do needs cover at short notice.")}
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-semibold text-ink">Happy to appear in</legend>
-        <p className="-mt-1 text-xs text-muted-foreground">Volunteers answer this in their induction. Change it here if they tell you on paper or by phone.</p>
-        <div className="grid gap-3 @md:grid-cols-2">
-          {([["photoConsent", "Photos"], ["videoConsent", "Videos"]] as const).map(([k, label]) => (
-            <div key={k} className="flex flex-col gap-1.5">
-              <Label htmlFor={`pe-${k}`}>{label}</Label>
-              <OptionSelect id={`pe-${k}`} value={toChoice(v[k])} options={CONSENT_OPTIONS} onValueChange={(c) => setV({ ...v, [k]: fromChoice(c) })} />
+      {!staff && (
+        <>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pe-availabilityNote">Availability</Label>
+            <Textarea id="pe-availabilityNote" rows={3} value={v.availabilityNote} onChange={set("availabilityNote")} className="bg-card text-base" placeholder="e.g. Most weekday mornings, not Fridays" />
+          </div>
+          {toggle("lastMinuteOk", "Last-minute cover", "Gets a push notification when a shift they can do needs cover at short notice.")}
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-sm font-semibold text-ink">Happy to appear in</legend>
+            <p className="-mt-1 text-xs text-muted-foreground">Volunteers answer this in their induction. Change it here if they tell you on paper or by phone.</p>
+            <div className="grid gap-3 @md:grid-cols-2">
+              {([["photoConsent", "Photos"], ["videoConsent", "Videos"]] as const).map(([k, label]) => (
+                <div key={k} className="flex flex-col gap-1.5">
+                  <Label htmlFor={`pe-${k}`}>{label}</Label>
+                  <OptionSelect id={`pe-${k}`} value={toChoice(v[k])} options={CONSENT_OPTIONS} onValueChange={(c) => setV({ ...v, [k]: fromChoice(c) })} />
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </fieldset>
+          </fieldset>
+        </>
+      )}
       <div className="flex gap-2">
         <Button type="submit" size="sm" className="h-10 px-4" disabled={pending}>{pending ? <Spinner /> : <Check className="size-4" />} Save details</Button>
         <Button type="button" variant="ghost" size="sm" className="h-10 px-4" onClick={() => setEditing(false)}><X className="size-4" /> Cancel</Button>
@@ -535,7 +544,7 @@ export function AddVolunteerButton() {
             <fieldset id="nv-roles" tabIndex={-1} className="flex flex-col gap-2 outline-none" {...errorProps("roles")}>
               <legend className="mb-1.5 text-base font-medium">Roles</legend>
               <div className="flex flex-wrap gap-2">
-                {VOLUNTEER_ROLES.map((r) => {
+                {VOLUNTEER_ROLE_CHOICES.map((r) => {
                   const on = v.roles.includes(r);
                   return (
                     <label key={r} className={cn("flex h-11 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors has-focus-visible:outline-3 has-focus-visible:outline-ring", on ? "border-teal bg-teal-tint text-teal-deep" : "border-border bg-card text-muted-foreground hover:text-ink")}>
@@ -573,15 +582,23 @@ export type WeeklyType = { id: string; name: string; weekdays: number[]; roleLab
 
 const WEEKDAY_NAME = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-/** A volunteer's regular slots: add one (they go on that type's upcoming
- *  shifts that weekday) or end one (they come off them). Only shift types
- *  whose role they hold can be picked. */
-export function RegularSlotsEditor({ volunteerId, firstName, slots, types }: { volunteerId: string; firstName: string; slots: SlotRow[]; types: WeeklyType[] }) {
+const FREQUENCY_OPTIONS = REGULAR_FREQUENCIES.map((f) => ({ value: f, label: REGULAR_FREQUENCY_LABEL[f] }));
+const WEEK_OF_MONTH_OPTIONS = [1, 2, 3, 4, 5].map((w) => ({ value: String(w), label: WEEK_OF_MONTH_LABEL[w]! }));
+
+/** A volunteer's regular slots: add one, every week, every second week or
+ *  once a month (they go on that type's upcoming shifts it falls on), or end
+ *  one (they come off them). Only shift types whose role they hold can be
+ *  picked. */
+export function RegularSlotsEditor({ volunteerId, firstName, slots, types, today }: { volunteerId: string; firstName: string; slots: SlotRow[]; types: WeeklyType[]; today: string }) {
   const allowed = types.filter((t) => t.allowed);
   const [adding, setAdding] = useState(false);
   const [templateId, setTemplateId] = useState(allowed[0]?.id ?? "");
   const type = allowed.find((t) => t.id === templateId);
   const [weekday, setWeekday] = useState(String(type?.weekdays[0] ?? ""));
+  const [frequency, setFrequency] = useState<RegularFrequency>("WEEKLY");
+  // Fortnightly: which of the next two weeks it starts; monthly: which week.
+  const [startWeek, setStartWeek] = useState<"0" | "1">("0");
+  const [weekOfMonth, setWeekOfMonth] = useState("1");
   const [ending, setEnding] = useState<SlotRow | null>(null);
   const [pending, run] = useAction();
   const pickType = (id: string) => {
@@ -589,6 +606,11 @@ export function RegularSlotsEditor({ volunteerId, firstName, slots, types }: { v
     const t = allowed.find((x) => x.id === id);
     if (t && !t.weekdays.includes(Number(weekday))) setWeekday(String(t.weekdays[0] ?? ""));
   };
+  const starts = weekday ? fortnightStarts(Number(weekday), today) : null;
+  const pattern = weekday
+    ? { weekday: Number(weekday), frequency, startsOn: frequency === "FORTNIGHTLY" && starts ? starts[Number(startWeek)]! : null, weekOfMonth: frequency === "MONTHLY" ? Number(weekOfMonth) : null }
+    : null;
+  const next = pattern ? nextOccurrences(pattern, today, 3) : [];
   const missing = [...new Set(types.filter((t) => !t.allowed).map((t) => t.roleLabel.toLowerCase()))];
   return (
     <div className="mt-2 flex flex-col gap-3">
@@ -611,19 +633,41 @@ export function RegularSlotsEditor({ volunteerId, firstName, slots, types }: { v
           className="@container flex flex-col gap-3 rounded-xl border border-border p-3"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => addRegularSlot({ volunteerId, templateId, weekday: Number(weekday) }), () => setAdding(false));
+            if (!pattern) return;
+            run(() => addRegularSlot({ volunteerId, templateId, ...pattern }), () => setAdding(false));
           }}
         >
           <div className="grid gap-3 @md:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 @md:col-span-2">
               <Label htmlFor="slot-type">Shift type</Label>
               <OptionSelect id="slot-type" value={templateId} onValueChange={pickType} options={allowed.map((t) => ({ value: t.id, label: t.name }))} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="slot-day">Every</Label>
+              <Label htmlFor="slot-day">Day</Label>
               <OptionSelect id="slot-day" value={weekday} onValueChange={setWeekday} options={(type?.weekdays ?? []).map((d) => ({ value: String(d), label: WEEKDAY_NAME[d]! }))} />
             </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="slot-frequency">How often</Label>
+              <OptionSelect id="slot-frequency" value={frequency} onValueChange={(f) => setFrequency(f as RegularFrequency)} options={FREQUENCY_OPTIONS} />
+            </div>
+            {frequency === "FORTNIGHTLY" && starts && (
+              <div className="flex flex-col gap-1.5 @md:col-span-2">
+                <Label htmlFor="slot-start">Starting</Label>
+                <OptionSelect id="slot-start" value={startWeek} onValueChange={(w) => setStartWeek(w as "0" | "1")} options={starts.map((d, i) => ({ value: String(i), label: formatDayLong(d) }))} />
+              </div>
+            )}
+            {frequency === "MONTHLY" && (
+              <div className="flex flex-col gap-1.5 @md:col-span-2">
+                <Label htmlFor="slot-week">Which week</Label>
+                <OptionSelect id="slot-week" value={weekOfMonth} onValueChange={setWeekOfMonth} options={WEEK_OF_MONTH_OPTIONS.map((o) => ({ ...o, label: `${o.label} ${WEEKDAY_NAME[Number(weekday)] ?? ""} of the month` }))} />
+              </div>
+            )}
           </div>
+          {next.length > 0 && (
+            <p className="text-sm text-ink-soft">
+              <span className="font-semibold text-ink">{slotLabel(pattern!)}.</span> Next on {next.map(formatDay).join(", ")}.
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">{firstName} goes on the upcoming shifts for this slot that are already on the roster, unless they are away, on another shift that day, or it is full.</p>
           <div className="flex gap-2">
             <Button type="submit" size="sm" className="h-10 px-4" disabled={pending || !templateId || !weekday}>{pending ? <Spinner /> : <Check className="size-4" />} Add slot</Button>
@@ -656,5 +700,74 @@ export function RegularSlotsEditor({ volunteerId, firstName, slots, types }: { v
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Records someone's first aid certificate: when they gained it and when it
+ *  runs out, if it does. A record only, shown as a "+" beside their name on
+ *  rosters while current. */
+export function FirstAidEditor({ volunteerId, firstName, onISO, expiresISO, today }: { volunteerId: string; firstName: string; onISO: string | null; expiresISO: string | null; today: string }) {
+  const [open, setOpen] = useState(false);
+  const [gained, setGained] = useState(onISO ?? "");
+  const [expires, setExpires] = useState(expiresISO ?? "");
+  const [pending, run] = useAction();
+  const recorded = Boolean(onISO || expiresISO);
+  const save = (values: { onISO: string | null; expiresISO: string | null }) => run(() => setFirstAid(volunteerId, values), () => setOpen(false));
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-10 self-start"
+        onClick={() => {
+          setGained(onISO ?? "");
+          setExpires(expiresISO ?? "");
+          setOpen(true);
+        }}
+      >
+        {recorded ? <Pencil className="size-4" aria-hidden /> : <Plus className="size-4" aria-hidden />} {recorded ? "Change" : "Record a certificate"}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl text-ink">{firstName}&apos;s first aid certificate</DialogTitle>
+            <DialogDescription>For the record only: it does not change what {firstName} can book. While it is current, a + shows beside their name on shifts and harvests.</DialogDescription>
+          </DialogHeader>
+          <form
+            id="first-aid"
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save({ onISO: gained || null, expiresISO: expires || null });
+            }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="fa-gained">Gained</Label>
+              <DatePicker id="fa-gained" value={gained} max={today} onChange={setGained} placeholder="Date on the certificate" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="fa-expires">Expires (optional)</Label>
+              <DatePicker id="fa-expires" value={expires} min={gained || undefined} onChange={setExpires} placeholder="Leave empty if it does not" />
+              <p className="text-xs text-muted-foreground">Most New Zealand first aid certificates last two years.</p>
+            </div>
+          </form>
+          <DialogFooter className="sm:justify-between">
+            {recorded ? (
+              <Button variant="ghost" className="h-11 text-muted-foreground hover:text-status-bad" disabled={pending} onClick={() => save({ onISO: null, expiresISO: null })}>
+                Remove
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <Button variant="outline" className="h-11" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" form="first-aid" className="h-11" disabled={pending || (!gained && !expires)}>
+                {pending ? <Spinner /> : <Save className="size-4" aria-hidden />} Save
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

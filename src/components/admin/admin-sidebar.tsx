@@ -12,6 +12,7 @@ import {
   FileSignature,
   FileText,
   GraduationCap,
+  IdCard,
   Inbox,
   LayoutDashboard,
   ListChecks,
@@ -72,6 +73,7 @@ const SECTIONS: { label: string; links: NavLink[] }[] = [
     label: "People",
     links: [
       { href: "/admin/volunteers", label: "Volunteers", icon: Users },
+      { href: "/admin/employees", label: "Employees", icon: IdCard },
       { href: "/admin/applications", label: "Applications", icon: Inbox, badge: "applications" },
       { href: "/admin/induction", label: "Induction", icon: ClipboardCheck, badge: "induction" },
       { href: "/admin/training", label: "Training", icon: GraduationCap, badge: "training" },

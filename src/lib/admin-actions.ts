@@ -13,11 +13,12 @@ import { changeRoles } from "./roles";
 import { approveSignUp } from "./applications";
 import { shiftById } from "./roster";
 import { sendShiftCallout } from "./callouts";
-import { LEAD_CANDIDATES, tellLead } from "./harvest-admin";
+import { LEAD_CANDIDATES, tellLead, tellSiteInductionChanged } from "./harvest-admin";
 import { announcementSchema, audienceSchema, resolveAudience, sendAnnouncement } from "./announcements";
 import { moduleStatuses } from "./training";
 import { afterShiftReleased } from "./cover";
 import { rosterRegulars } from "./regulars";
+import { releaseStaff, usualStaff } from "./staff";
 import { queueCoordinatorEmail, queueEmail, queueEmailAndPush } from "./emails";
 import * as T from "./email-templates";
 import type { ActionResult } from "./volunteer-actions";
@@ -60,6 +61,111 @@ export async function addToShift(admin: Admin, shiftId: string, volunteerId: str
 
 export function regularsNote(n: number): string {
   return n === 0 ? "" : ` ${n} ${n === 1 ? "regular is" : "regulars are"} on it from their weekly slot.`;
+}
+
+// --- One-off shifts: harvests, extra sorting mornings. Draft first if needed ---
+
+const time = z.string().regex(/^\d{2}:\d{2}$/);
+const httpsLink = z.union([z.literal(""), z.url({ protocol: /^https$/, error: "The link must start with https://" }).max(500)]);
+
+export const shiftFormSchema = z.object({
+  /** Set when editing. */
+  id: z.string().optional(),
+  templateId: z.string().min(1),
+  date: iso,
+  startTime: time,
+  endTime: time,
+  title: z.string().trim().max(80),
+  location: z.string().trim().max(160),
+  /** A map link for the location, such as a Google Maps share link. */
+  mapUrl: httpsLink.default(""),
+  notes: z.string().trim().max(1000),
+  /** A harvest's site induction: the words, a link to a document, or both. */
+  siteInduction: z.string().trim().max(6000),
+  siteInductionUrl: httpsLink,
+  capacity: z.number().int().min(1).max(60),
+  needed: z.number().int().min(1).max(60),
+  /** Save as a draft (false) or make it visible and bookable (true). */
+  publish: z.boolean(),
+  /** On publishing, email and push everyone who holds the role. */
+  callout: z.boolean(),
+});
+export type ShiftFormInput = z.input<typeof shiftFormSchema>;
+/** Errors about one field name it, so the form can show them beside it. */
+export type ShiftFormResult = ActionResult & { id?: string; field?: keyof ShiftFormInput };
+
+const LINK_FIELDS = ["mapUrl", "siteInductionUrl"] as const;
+
+/** Creates or edits a one-off shift, from the admin's shift form or a
+ *  harvest planned in the app. A new weekly-type shift starts with the
+ *  shift type's usual staff member for that weekday. */
+export async function saveShift(_admin: Admin, input: unknown): Promise<ShiftFormResult> {
+  const parsed = shiftFormSchema.safeParse(input);
+  if (!parsed.success) {
+    const link = parsed.error.issues.find((i) => (LINK_FIELDS as readonly PropertyKey[]).includes(i.path[0]!));
+    return link ? { ok: false, error: "The link must start with https://", field: link.path[0] as (typeof LINK_FIELDS)[number] } : { ok: false, error: "Please check the shift details." };
+  }
+  const d = parsed.data;
+  if (d.endTime <= d.startTime) return { ok: false, error: "End time must be after the start time.", field: "endTime" };
+  if (d.needed > d.capacity) return { ok: false, error: "Pickers needed cannot be more than the maximum.", field: "needed" };
+  if (d.date < todayISO()) return { ok: false, error: "The date cannot be in the past.", field: "date" };
+  const template = await db.shiftTemplate.findUnique({ where: { id: d.templateId } });
+  if (!template || !template.active) return { ok: false, error: "That shift type is no longer available." };
+  // A draft can be rough; a published harvest goes out in a callout.
+  if (d.publish && template.kind === "HARVEST" && (!d.title || !d.location)) return { ok: false, error: "Add what's being picked and where before publishing.", field: !d.title ? "title" : "location" };
+  const before = d.id ? await shiftById(d.id, { drafts: true }) : null;
+  if (d.id && !before) return { ok: false, error: "That shift no longer exists.", notFound: true };
+  if (before && before.shift.templateId !== d.templateId) return { ok: false, error: "A shift cannot change its type." };
+  if (before?.shift.status === "CANCELLED") return { ok: false, error: "That shift is cancelled." };
+  if (before && d.capacity < before.confirmedCount) return { ok: false, error: `${before.confirmedCount} people are already on it, so the maximum cannot be lower than that.`, field: "capacity" };
+  if (before && before.shift.status === "SCHEDULED" && !d.publish) return { ok: false, error: "A published shift cannot go back to draft. Cancel it instead." };
+
+  const publishing = d.publish && before?.shift.status !== "SCHEDULED";
+  // Only harvests have a site induction. Changing it asks again.
+  const harvest = template.kind === "HARVEST";
+  const induction = { siteInduction: (harvest && d.siteInduction) || null, siteInductionUrl: (harvest && d.siteInductionUrl) || null };
+  const inductionChanged = induction.siteInduction !== (before?.shift.siteInduction ?? null) || induction.siteInductionUrl !== (before?.shift.siteInductionUrl ?? null);
+  const hasInduction = Boolean(induction.siteInduction || induction.siteInductionUrl);
+  const data = {
+    ...induction,
+    ...(inductionChanged ? { siteInductionUpdatedAt: hasInduction ? new Date() : null } : {}),
+    templateId: d.templateId,
+    date: isoToDate(d.date),
+    startTime: d.startTime,
+    endTime: d.endTime,
+    title: d.title || null,
+    location: d.location || null,
+    mapUrl: d.mapUrl || null,
+    notes: d.notes || null,
+    capacity: d.capacity,
+    needed: d.needed,
+    status: d.publish ? ("SCHEDULED" as const) : ("DRAFT" as const),
+    ...(publishing ? { publishedAt: new Date() } : {}),
+  };
+  const shift = before
+    ? await db.shift.update({ where: { id: before.shift.id }, data })
+    : await db.shift.create({ data: { ...data, staffId: harvest ? null : await usualStaff(d.templateId, d.date) } });
+  // A weekly shift added by hand gets its regulars, as the bulk scheduler
+  // gives them, once it is published.
+  const regulars = publishing ? (await db.$transaction((tx) => rosterRegulars(tx, shift.id))).added : 0;
+  let told = 0;
+  let reread = 0;
+  const after = d.publish ? await shiftById(shift.id) : null;
+  if (after) {
+    if (publishing && d.callout) told = await sendShiftCallout(after);
+    if (publishing) await tellLead(after);
+    if (inductionChanged && hasInduction && !publishing) reread = await tellSiteInductionChanged(after);
+  }
+  const message = !d.publish
+    ? "Saved as a draft. Only coordinators can see it."
+    : publishing
+      ? `Published.${regularsNote(regulars)}${d.callout ? ` ${told} ${told === 1 ? "volunteer has" : "volunteers have"} been emailed, with a push notification for anyone using the app.` : " Volunteers can now see and book it."}`
+      : reread > 0
+        ? `Saved. ${reread} ${reread === 1 ? "person signed up has" : "people signed up have"} been asked to read the site induction again.`
+        : before && before.confirmedCount > 0
+          ? "Saved. Use Message crew to tell the people booked on it what changed."
+          : "Saved.";
+  return { ok: true, message, id: shift.id };
 }
 
 /** Publishes a draft as it stands, from the shift page. */
@@ -154,8 +260,12 @@ export async function recordAbsence(_admin: Admin, input: unknown): Promise<Acti
   const affected = await db.assignment.findMany({ where: { volunteerId, status: "CONFIRMED", shift: { date: { gte: isoToDate(startDate), lte: isoToDate(endDate) }, status: "SCHEDULED" } }, select: { id: true, shiftId: true } });
   await db.assignment.updateMany({ where: { id: { in: affected.map((a) => a.id) } }, data: { status: "RELEASED", absenceId: absence.id } });
   for (const a of affected) await afterShiftReleased(a.shiftId, null);
+  // An employee or coordinator away is also taken off the days they drive,
+  // supervise or train, so those show up as needing someone.
+  const duties = volunteer.role === "VOLUNTEER" ? [] : await releaseStaff(volunteerId, startDate, endDate);
   await queueEmail(volunteer, T.absenceConfirmed({ firstName: volunteer.firstName, startISO: startDate, endISO: endDate, reasonLabel: ABSENCE_REASON_LABEL[reason], releasedCount: affected.length }));
-  return { ok: true, message: `${volunteer.firstName} marked away. ${affected.length} ${affected.length === 1 ? "shift" : "shifts"} released.` };
+  const dutyNote = duties.length ? ` Also taken off as staff on ${duties.slice(0, 3).join("; ")}${duties.length > 3 ? ` and ${duties.length - 3} more` : ""}: pick someone else for ${duties.length === 1 ? "it" : "each"}.` : "";
+  return { ok: true, message: `${volunteer.firstName} marked away. ${affected.length} ${affected.length === 1 ? "shift" : "shifts"} released.${dutyNote}` };
 }
 
 // --- Training -------------------------------------------------------------------
@@ -222,13 +332,66 @@ export async function approveApplication(admin: Admin, id: string): Promise<Acti
   return approveSignUp(admin, id);
 }
 
-export async function declineApplication(_admin: Admin, id: string, note: string): Promise<ActionResult> {
-  const { count } = await db.application.updateMany({ where: { id, status: "PENDING" }, data: { status: "DECLINED", reviewedAt: new Date(), reviewNote: note.trim().slice(0, 500) || null } });
-  if (count === 0) return { ok: false, error: "That application has already been reviewed.", notFound: true };
-  return { ok: true, message: "Application declined." };
+const OPEN_APPLICATION = { in: ["PENDING", "WAITLISTED"] as ("PENDING" | "WAITLISTED")[] };
+
+export const declineSchema = z.object({
+  /** Kept on the record for coordinators. */
+  note: z.string().trim().max(500).default(""),
+  /** Tell the applicant, with `message` if given. */
+  email: z.boolean().default(false),
+  message: z.string().trim().max(1500).default(""),
+});
+
+/** Declines a sign-up, pending or waitlisted. The applicant hears only when
+ *  the coordinator chooses to tell them. */
+export async function declineApplication(_admin: Admin, id: string, input: z.input<typeof declineSchema>): Promise<ActionResult> {
+  const parsed = declineSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "The note or message is too long." };
+  const { note, email, message } = parsed.data;
+  const application = await db.application.findFirst({ where: { id, status: OPEN_APPLICATION } });
+  if (!application) return { ok: false, error: "That application has already been reviewed.", notFound: true };
+  await db.application.update({ where: { id }, data: { status: "DECLINED", reviewedAt: new Date(), reviewNote: note || null } });
+  if (!email) return { ok: true, message: "Application declined." };
+  const told = await queueEmail({ applicationId: id, firstName: application.firstName, lastName: application.lastName, email: application.email }, T.applicationDeclined({ firstName: application.firstName, note: message || null }), `application-declined:${id}`);
+  return { ok: true, message: told ? `Application declined. ${application.firstName} has been emailed.` : "Application declined. No email was sent: this one is turned off in Emails and import." };
+}
+
+export const waitlistSchema = z.object({ message: z.string().trim().max(1500).default("") });
+
+/** Puts a sign-up on hold until there is room: it leaves the review list
+ *  for the waitlist, and the applicant is told, with `message` if given.
+ *  Approve or decline it from the waitlist later. */
+export async function waitlistApplication(_admin: Admin, id: string, input: z.input<typeof waitlistSchema>): Promise<ActionResult> {
+  const parsed = waitlistSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "The message is too long." };
+  const application = await db.application.findFirst({ where: { id, status: "PENDING" } });
+  if (!application) return { ok: false, error: "That application has already been reviewed.", notFound: true };
+  await db.application.update({ where: { id }, data: { status: "WAITLISTED", reviewedAt: new Date() } });
+  const told = await queueEmail({ applicationId: id, firstName: application.firstName, lastName: application.lastName, email: application.email }, T.applicationWaitlisted({ firstName: application.firstName, note: parsed.data.message || null }), `application-waitlisted:${id}`);
+  return { ok: true, message: told ? `On the waitlist. ${application.firstName} has been emailed.` : "On the waitlist. No email was sent: this one is turned off in Emails and import." };
 }
 
 // --- Volunteer profile (edited by the coordinator, often while on the phone) -------
+
+export const firstAidSchema = z
+  .object({ onISO: iso.nullable(), expiresISO: iso.nullable() })
+  .refine((f) => !f.onISO || !f.expiresISO || f.expiresISO > f.onISO, { message: "The expiry must be after the date it was gained.", path: ["expiresISO"] });
+
+/** Records someone's first aid certificate. A record only: it does not gate
+ *  any shift, and shows as a "+" beside their name on rosters while current. */
+export async function setFirstAid(admin: Admin, volunteerId: string, input: unknown): Promise<ActionResult> {
+  const parsed = firstAidSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message.startsWith("The expiry") ? parsed.error.issues[0].message : "Please check the dates." };
+  const { onISO, expiresISO } = parsed.data;
+  if (onISO && onISO > todayISO()) return { ok: false, error: "The date it was gained cannot be in the future." };
+  const volunteer = await db.volunteer.findUnique({ where: { id: volunteerId }, select: { firstAidOn: true, firstAidExpiresOn: true } });
+  if (!volunteer) return { ok: false, error: "Volunteer not found.", notFound: true };
+  await db.volunteer.update({ where: { id: volunteerId }, data: { firstAidOn: onISO ? isoToDate(onISO) : null, firstAidExpiresOn: expiresISO ? isoToDate(expiresISO) : null } });
+  const cleared = !onISO && !expiresISO;
+  const summary = cleared ? "First aid certificate removed." : `First aid certificate recorded${onISO ? `, gained ${formatDay(onISO)}` : ""}${expiresISO ? `, expires ${formatDay(expiresISO)}` : ""}.`;
+  await db.contactLog.create({ data: { volunteerId, authorId: admin.id, kind: "NOTE", summary } });
+  return { ok: true, message: cleared ? "First aid certificate removed." : "First aid certificate saved." };
+}
 
 export async function saveVolunteerNotes(_admin: Admin, volunteerId: string, notes: string): Promise<ActionResult> {
   const { count } = await db.volunteer.updateMany({ where: { id: volunteerId }, data: { notes: notes.trim().slice(0, 5000) || null } });

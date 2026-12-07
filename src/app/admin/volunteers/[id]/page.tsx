@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CalendarCheck, CalendarClock, CalendarOff, CheckCircle2, ChevronLeft, CircleDashed, GraduationCap, Import, Mail, MapPin, Phone, PhoneCall, Power, Sprout, XCircle, Zap } from "lucide-react";
 import { APPLE } from "@/lib/apple";
 import { GOOGLE } from "@/lib/oauth";
 import { requireAdmin } from "@/lib/session";
 import { shiftName } from "@/lib/roster";
 import { db } from "@/lib/db";
-import { addDays, dateToISO, formatDate, isWeekday, formatDay, formatDayRange, formatInstant, formatInstantRange, formatTenure, formatTimeRange, todayISO, WEEKDAY_LONG } from "@/lib/dates";
-import { DELIVERY_LABEL, INITIAL_VISIT_CODE, ROLE_LABEL, ROLE_SHORT, fullName, inHarvestPool, inTraining, consentLabel } from "@/lib/domain";
+import { addDays, dateToISO, formatDate, isWeekday, formatDay, formatDayRange, formatInstant, formatInstantRange, formatTenure, formatTimeRange, todayISO } from "@/lib/dates";
+import { INITIAL_VISIT_CODE, ROLE_LABEL, ROLE_SHORT, fullName, inHarvestPool, inTraining, consentLabel } from "@/lib/domain";
 import { roleTenures } from "@/lib/roles";
 import { inductionFor } from "@/lib/induction-data";
 import { getSettings } from "@/lib/settings";
@@ -16,10 +16,15 @@ import { RecordMojCheckButton, RemoveMojCheckButton } from "@/components/admin/i
 import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip, TrainingChip } from "@/components/shared/status-chip";
-import { AccountControls, BookInitialVisitButton, ContactLogForm, NotApplicableButton, NotesEditor, ProfileEditor, RecordCompletionButton, RegularSlotsEditor, RoleStartButton, RolesEditor, TrainingCommentButton, UndoNotApplicableButton } from "@/components/admin/volunteer-admin-controls";
+import { AccountControls, BookInitialVisitButton, ContactLogForm, NotesEditor, FirstAidEditor, ProfileEditor, RegularSlotsEditor, RoleStartButton, RolesEditor } from "@/components/admin/volunteer-admin-controls";
+import { TrainingRecord } from "@/components/admin/training-record";
 import { ContactTimeline } from "@/components/admin/contact-timeline";
 import { Disclosure } from "@/components/admin/disclosure";
 import { RecordAbsenceForm } from "@/components/admin/record-absence-form";
+import { FirstAidMark } from "@/components/shared/first-aid-mark";
+import { firstAidRecord } from "@/lib/first-aid";
+import { patternOf } from "@/lib/regulars";
+import { slotLabel } from "@satisfy/core/slots";
 import { AbsenceReasonChip } from "@/components/admin/absence-reason-chip";
 import { cn } from "@/lib/utils";
 
@@ -60,9 +65,11 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
     db.shiftTemplate.findMany({ where: { active: true, kind: { not: "HARVEST" } }, orderBy: { order: "asc" } }),
   ]);
   if (!v) notFound();
+  if (v.role === "STAFF") redirect(`/admin/employees/${v.id}`);
   const [induction, settings] = await Promise.all([inductionFor(v, today), getSettings()]);
   const statuses = moduleStatuses(v, modules, v.trainingRecords, today);
   const tenures = roleTenures(v.rolePeriods);
+  const firstAid = firstAidRecord(v, today);
   const summary = trainingSummary(statuses);
   const history = v.assignments.filter((a) => dateToISO(a.shift.date) < today);
   const attended = history.filter((a) => a.status === "ATTENDED").length;
@@ -187,35 +194,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
 
           <section className="flex flex-col gap-3" aria-labelledby="tr-h">
             <h2 id="tr-h" className="text-2xl text-ink">Training record</h2>
-            <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-              {statuses.filter((s) => s.required).map((s) => (
-                <li key={s.module.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-                  {/* The name keeps room to read; with too many buttons beside
-                      it, they wrap below as one group. */}
-                  <div className="min-w-0 flex-1 basis-56">
-                    <p className="font-bold text-ink">{s.module.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {s.module.validityMonths ? `${s.module.validityMonths}-month validity` : "Once only"} · {DELIVERY_LABEL[s.module.delivery]}
-                      {s.completedISO && (s.notApplicable ? ` · marked not applicable ${formatDate(s.completedISO)}` : ` · completed ${formatDate(s.completedISO)}${s.record?.method === "SESSION" ? " (session)" : s.record?.method === "ONLINE" ? " (online)" : s.record?.method === "COORDINATOR" ? " (coordinator)" : ""}`)}
-                    </p>
-                    {s.module.code === INITIAL_VISIT_CODE && s.status === "NOT_STARTED" && visitBooked && <p className="text-xs font-semibold text-green-text">Booked for {formatInstant(visitBooked.startsAt)}</p>}
-                    {s.expiresISO && <p className={cn("text-xs tabular", s.status === "OVERDUE" ? "text-status-bad" : s.status === "DUE_SOON" ? "text-status-warn" : "text-muted-foreground")}>{s.status === "OVERDUE" ? "Expired" : "Expires"} {formatDate(s.expiresISO)}</p>}
-                    {s.record?.comment && <p className="mt-1 whitespace-pre-line text-sm text-ink-soft">{s.record.comment}</p>}
-                  </div>
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                    {s.record && <TrainingCommentButton recordId={s.record.id} comment={s.record.comment} moduleName={s.module.name} firstName={v.firstName} />}
-                    <TrainingChip status={s.status} notApplicable={s.notApplicable} size="sm" />
-                    {s.notApplicable && s.record && <UndoNotApplicableButton recordId={s.record.id} moduleName={s.module.name} />}
-                    {s.status === "NOT_STARTED" && <NotApplicableButton volunteerId={v.id} moduleId={s.module.id} moduleName={s.module.name} firstName={v.firstName} />}
-                    {s.status !== "COMPLETE" && (s.lockedBy ? (
-                      <span className="text-xs font-semibold text-muted-foreground">After {s.lockedBy.name}</span>
-                    ) : (
-                      <RecordCompletionButton volunteerId={v.id} moduleId={s.module.id} moduleName={s.module.name} firstName={v.firstName} today={today} />
-                    ))}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <TrainingRecord person={{ id: v.id, firstName: v.firstName }} statuses={statuses} today={today} visitBookedAt={visitBooked?.startsAt} />
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="comm-h">
@@ -298,12 +277,26 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
             )}
           </section>
 
+          <section className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4" aria-labelledby="fa-h">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="fa-h" className="inline-flex items-center gap-2 text-xl text-ink">First aid {firstAid.current && <FirstAidMark className="size-5" />}</h2>
+              {firstAid.current ? <Chip tone="good" size="sm" icon={CheckCircle2}>Current</Chip> : firstAid.expiresISO ? <Chip tone="warn" size="sm">Expired</Chip> : null}
+            </div>
+            <p className="text-sm text-ink-soft">
+              {firstAid.onISO || firstAid.expiresISO
+                ? [firstAid.onISO && `Gained ${formatDate(firstAid.onISO)}`, firstAid.expiresISO ? `${firstAid.current ? "expires" : "ran out"} ${formatDate(firstAid.expiresISO)}` : "no expiry recorded"].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase())
+                : "No certificate recorded."}
+            </p>
+            {v.status !== "DELETED" && <FirstAidEditor volunteerId={v.id} firstName={v.firstName} onISO={firstAid.onISO} expiresISO={firstAid.expiresISO} today={today} />}
+          </section>
+
           <section className="rounded-2xl border border-border bg-card p-4" aria-labelledby="slot-h">
             <h2 id="slot-h" className="text-xl text-ink">Regular slot</h2>
             <RegularSlotsEditor
               volunteerId={v.id}
               firstName={v.firstName}
-              slots={v.regularSlots.map((s) => ({ id: s.id, weekday: s.weekday, label: `${WEEKDAY_LONG[s.weekday]}s · ${s.template.name} · ${formatTimeRange(s.template.startTime, s.template.endTime)}` }))}
+              today={today}
+              slots={v.regularSlots.map((s) => ({ id: s.id, weekday: s.weekday, label: `${slotLabel(patternOf(s))} · ${s.template.name} · ${formatTimeRange(s.template.startTime, s.template.endTime)}` }))}
               types={weeklyTypes.map((t) => ({ id: t.id, name: t.name, weekdays: t.weekdays, roleLabel: ROLE_LABEL[t.kind], allowed: v.status === "ACTIVE" && v.roles.includes(t.kind) }))}
             />
             {upcoming.length > 0 && (

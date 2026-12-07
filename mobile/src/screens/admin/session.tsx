@@ -45,6 +45,16 @@ function Detail({ s }: { s: AdminSessionDetail }) {
           <Text variant="body" style={{ flex: 1 }} tabular>{s.going} of {s.capacity} booked{s.declined ? `, ${s.declined} can't come` : ""}</Text>
         </View>
       </Card>
+      <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <Icon name="person" size={18} color={t.lightBlue} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="smallSemibold" tone="mutedText">Trainer</Text>
+          <Text variant="body" tone={s.trainer ? "ink" : "mutedText"}>{s.trainer?.name ?? "Nobody yet"}</Text>
+        </View>
+        {!s.started && (
+          <Button label={s.trainer ? "Change" : "Choose"} variant="outline" size="md" accessibilityHint="Picks who runs this session" onPress={() => router.push({ pathname: "/manage/trainer", params: { sessionId: s.id } })} />
+        )}
+      </Card>
       {s.notes && (
         <View style={{ padding: 14, borderRadius: radius.lg, borderCurve: "continuous", backgroundColor: t.tealTintSoft }}>
           <Text variant="body">{s.notes}</Text>

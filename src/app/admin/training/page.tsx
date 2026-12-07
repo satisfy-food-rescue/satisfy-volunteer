@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowDown, ArrowRight, ArrowUp, BellRing, Clock, Hammer, ListOrdered, Mail, MapPin, PlayCircle, Smartphone, Users } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, BellRing, Clock, Hammer, ListOrdered, Mail, MapPin, PlayCircle, Smartphone, UserRound, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { isDemo } from "@/lib/env";
 import { db } from "@/lib/db";
-import { ACTIVE_POOL } from "@/lib/pool";
+import { ACTIVE_TRAINING } from "@/lib/pool";
+import { staffOptions } from "@/lib/staff";
 import { formatInstant, formatInstantRange, todayISO, formatDate, dateToISO } from "@/lib/dates";
 import { DELIVERY_LABEL, EMAIL_KIND_LABEL, ROLE_SHORT, fullName } from "@/lib/domain";
 import { moduleStatuses, trainingSummary, type ModuleStatus } from "@/lib/training";
@@ -52,11 +53,12 @@ export default async function TrainingAdminPage({ searchParams }: { searchParams
   const sp = await searchParams;
   const { tab } = sp;
   const today = todayISO();
-  const [modules, volunteers, sessions, reminderEmails] = await Promise.all([
+  const [modules, volunteers, sessions, reminderEmails, trainers] = await Promise.all([
     db.trainingModule.findMany({ orderBy: { order: "asc" }, include: { links: { orderBy: { order: "asc" } } } }),
-    db.volunteer.findMany({ where: ACTIVE_POOL, include: { trainingRecords: true } }),
-    db.trainingSession.findMany({ include: { module: true, rsvps: { include: { volunteer: true } } }, orderBy: { startsAt: "asc" } }),
+    db.volunteer.findMany({ where: ACTIVE_TRAINING, include: { trainingRecords: true } }),
+    db.trainingSession.findMany({ include: { module: true, trainer: true, rsvps: { include: { volunteer: true } } }, orderBy: { startsAt: "asc" } }),
     db.email.findMany({ where: { kind: { in: ["TRAINING_DUE_SOON", "TRAINING_OVERDUE", "LAST_MINUTE_CALLOUT", "GAP_ESCALATION"] } }, include: { volunteer: true }, orderBy: { createdAt: "desc" }, take: 8 }),
+    staffOptions(),
   ]);
   const perVolunteer = volunteers.map((v) => ({ v, statuses: moduleStatuses(v, modules, v.trainingRecords, today) }));
   const moduleStats = modules.map((m) => {
@@ -204,7 +206,7 @@ export default async function TrainingAdminPage({ searchParams }: { searchParams
         </TabsContent>
 
         <TabsContent value="sessions" className="flex flex-col gap-4">
-          <NewSessionForm today={today} modules={modules.map((m) => ({ id: m.id, name: m.name }))} />
+          <NewSessionForm today={today} trainers={trainers} modules={modules.map((m) => ({ id: m.id, name: m.name }))} />
           <h2 className="text-2xl text-ink">Upcoming</h2>
           <div className="grid grid-cols-1 gap-3 @2xl/admin:grid-cols-2 @5xl/admin:grid-cols-3">
             {upcoming.map((s) => <SessionCard key={s.id} s={s} />)}
@@ -269,7 +271,7 @@ export default async function TrainingAdminPage({ searchParams }: { searchParams
   );
 }
 
-function SessionCard({ s }: { s: { id: string; startsAt: Date; endsAt: Date; location: string; capacity: number; module: { name: string }; rsvps: { status: string; attendedAt: Date | null }[] } }) {
+function SessionCard({ s }: { s: { id: string; startsAt: Date; endsAt: Date; location: string; capacity: number; module: { name: string }; trainer: { firstName: string; lastName: string | null } | null; rsvps: { status: string; attendedAt: Date | null }[] } }) {
   const going = s.rsvps.filter((r) => r.status === "GOING");
   const attended = going.filter((r) => r.attendedAt).length;
   const isPast = s.startsAt < new Date();
@@ -278,6 +280,7 @@ function SessionCard({ s }: { s: { id: string; startsAt: Date; endsAt: Date; loc
       <p className="font-bold text-ink">{s.module.name}</p>
       <p className="inline-flex items-center gap-1.5 text-sm text-ink-soft tabular"><Clock className="size-4 text-sky" aria-hidden />{formatInstantRange(s.startsAt, s.endsAt)}</p>
       <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" aria-hidden />{s.location}</p>
+      <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><UserRound className="size-4" aria-hidden />{s.trainer ? `Run by ${fullName(s.trainer)}` : "No trainer picked yet"}</p>
       <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground tabular"><Users className="size-4" aria-hidden />{isPast ? `${attended} attended of ${going.length} booked` : `${going.length} of ${s.capacity} booked`}</p>
     </Link>
   );

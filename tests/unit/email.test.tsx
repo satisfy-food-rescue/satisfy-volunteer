@@ -109,6 +109,13 @@ describe("editable wording", () => {
     expect(new Set(T.TEMPLATES.map((t) => t.key)).size).toBe(T.TEMPLATES.length);
   });
 
+  it("leaves bookings and regular slots out of an employee's overdue reminder", () => {
+    const d = T.trainingOverdueStaff({ firstName: "Dave", moduleName: "Manual Handling", expiredISO: "2026-12-01", online: true });
+    expect(d.kind).toBe("TRAINING_OVERDUE");
+    expect(d.body).toContain("expired on 1 December 2026");
+    expect(d.body).not.toMatch(/book|regular slot/i);
+  });
+
   it("refuses placeholders the message does not have, and empty parts", () => {
     const spec = T.templateByKey("shift-reminder")!;
     expect(T.wordingProblems(spec, { ...spec, subject: "See you {when}" })).toEqual({ subject: "{when} is not a placeholder this message has." });

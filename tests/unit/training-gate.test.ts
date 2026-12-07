@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completionGate, isVideo, linkKindLabel, moduleParagraphs } from "@satisfy/core/training";
+import { completionGate, isVideo, linkKindLabel, moduleParagraphs, trainingSummaryLine } from "@satisfy/core/training";
 
 const video = { id: "v1", label: "Lifting", url: "https://www.youtube.com/watch?v=Dcf9bT9DK94" };
 const short = { id: "v2", label: "Short", url: "https://youtu.be/abc" };
@@ -58,5 +58,21 @@ describe("moduleParagraphs", () => {
   it("splits on blank lines, including Windows line endings and stray spaces", () => {
     expect(moduleParagraphs("One.\n\nTwo.\r\n  \r\nThree.\n\n\n")).toEqual(["One.", "Two.", "Three."]);
     expect(moduleParagraphs(null)).toEqual([]);
+  });
+});
+
+describe("trainingSummaryLine", () => {
+  const current = { compliant: true, dueSoon: 0, overdue: 0 };
+  it("tells volunteers what their training lets them book", () => {
+    expect(trainingSummaryLine(current)).toBe("All current. You can book any shift for your roles.");
+    expect(trainingSummaryLine({ ...current, dueSoon: 2 })).toBe("You can book any shift. 2 refreshers are due within 30 days.");
+    expect(trainingSummaryLine({ compliant: false, dueSoon: 0, overdue: 1 })).toContain("block new bookings");
+  });
+
+  it("never talks to employees about booking shifts", () => {
+    for (const s of [current, { ...current, dueSoon: 1 }, { compliant: false, dueSoon: 0, overdue: 1 }, { compliant: false, dueSoon: 0, overdue: 0 }]) {
+      expect(trainingSummaryLine(s, true)).not.toMatch(/book any shift|bookings|first shift|regular slot/);
+    }
+    expect(trainingSummaryLine({ ...current, dueSoon: 1 }, true)).toBe("All current. 1 refresher is due within 30 days.");
   });
 });

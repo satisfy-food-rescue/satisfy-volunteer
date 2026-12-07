@@ -23,9 +23,14 @@ datasource db {
 // Enums
 // ---------------------------------------------------------------------------
 
+// STAFF: a paid employee. They do the training required for the Employee
+// role, see the roster without changing it, and can be put on shifts as the
+// staff member (driver or supervisor) and on training sessions as the
+// trainer. Not in the volunteer pool.
 enum AccountRole {
   ADMIN
   VOLUNTEER
+  STAFF
 }
 
 // Which coordinator emails an admin gets. Every coordinator sees the whole
@@ -53,13 +58,25 @@ enum VolunteerStatus {
 // TRAINING is where every new volunteer starts (induction and the in-person
 // stages) until a coordinator gives them a regular role; it is never a shift
 // kind. HARVEST is the harvest pool, which volunteers join and leave
-// themselves.
+// themselves. STAFF is the role every employee holds (and only employees),
+// so training, agreements, resources and announcements can be aimed at them;
+// like TRAINING it is never a shift kind.
 enum VolunteerRole {
   TRAINING
   WAREHOUSE
   DRIVERS_ASSISTANT
   VOLUNTEER_DRIVER
   HARVEST
+  STAFF
+}
+
+// How often a regular slot comes round: every week, every second week
+// (counted from RegularSlot.startsOn), or once a month on one week of it
+// (RegularSlot.weekOfMonth).
+enum RegularFrequency {
+  WEEKLY
+  FORTNIGHTLY
+  MONTHLY
 }
 
 // A draft is only visible to coordinators; publishing makes it bookable.
@@ -109,10 +126,13 @@ enum RsvpStatus {
   DECLINED
 }
 
+// WAITLISTED: no role free for them yet. They are told, and can be approved
+// or declined later.
 enum ApplicationStatus {
   PENDING
   APPROVED
   DECLINED
+  WAITLISTED
 }
 
 enum Channel {
@@ -156,6 +176,12 @@ enum EmailKind {
   RESOURCE_ADDED
   HARVEST_LEAD
   SITE_INDUCTION_UPDATED
+  APPLICATION_WAITLISTED
+  APPLICATION_DECLINED
+  STAFF_CHANGED
+  STAFF_ASSIGNED
+  SESSION_TRAINER
+  HARVEST_SIGNUP
 }
 
 // PENDING: recorded, not yet handed to the mail or push provider (retried by
@@ -232,6 +258,14 @@ enum SessionClient {
   APP
 }
 
+// Where a harvest's site form stands, as on Satisfy's paper template.
+enum SiteFormStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  NEEDS_UPDATE
+}
+
 enum DevicePlatform {
   ios
   android
@@ -244,40 +278,45 @@ enum DevicePlatform {
 // A person: coordinator/admin or volunteer. Applicants are separate until
 // approved (see Application), at which point a Volunteer row is created.
 model Volunteer {
-  id               String          @id @default(cuid())
-  firstName        String
-  lastName         String?
+  id                String          @id @default(cuid())
+  firstName         String
+  lastName          String?
   // Always stored lower-cased and trimmed (see normaliseEmail).
-  email            String          @unique
-  phone            String?
-  suburb           String?
-  birthYear        Int?
-  role             AccountRole     @default(VOLUNTEER)
+  email             String          @unique
+  phone             String?
+  suburb            String?
+  birthYear         Int?
+  role              AccountRole     @default(VOLUNTEER)
   // Admins only: which coordinator alerts they get (see CoordinatorType).
-  coordinatorType  CoordinatorType @default(GLOBAL)
-  status           VolunteerStatus @default(ACTIVE)
-  roles            VolunteerRole[] @default([TRAINING])
-  isRegular        Boolean         @default(false)
+  coordinatorType   CoordinatorType @default(GLOBAL)
+  status            VolunteerStatus @default(ACTIVE)
+  roles             VolunteerRole[] @default([TRAINING])
+  isRegular         Boolean         @default(false)
   // Happy to be asked for last-minute cover. Feeds the push notifications and
   // the "last-minute available" list.
-  lastMinuteOk     Boolean         @default(false)
-  emergencyName    String?
-  emergencyPhone   String?
-  availabilityNote String?
-  notes            String?
+  lastMinuteOk      Boolean         @default(false)
+  emergencyName     String?
+  emergencyPhone    String?
+  availabilityNote  String?
+  notes             String?
   // Happy to appear in Satisfy's photos and videos: asked in the induction,
   // changed any time from the profile. Null until answered.
-  photoConsent     Boolean?
-  videoConsent     Boolean?
-  consentAt        DateTime?
-  joinedAt         DateTime        @default(now()) @db.Date
+  photoConsent      Boolean?
+  videoConsent      Boolean?
+  consentAt         DateTime?
+  joinedAt          DateTime        @default(now()) @db.Date
   // Coordinators only: also volunteers, so they are in the volunteer pool
   // (lists, roster, training figures, announcements) like role VOLUNTEER.
   // Set when a volunteer is made a coordinator, or when a coordinator books
   // a shift or does training in the volunteer app.
-  alsoVolunteers   Boolean         @default(false)
-  infoodleId       String?
-  infoodleSyncedAt DateTime?
+  alsoVolunteers    Boolean         @default(false)
+  // A first aid certificate, recorded by a coordinator. Not a requirement:
+  // it marks who is a trained first aider on shifts and harvests. Current
+  // while firstAidExpiresOn is null or still to come.
+  firstAidOn        DateTime?       @db.Date
+  firstAidExpiresOn DateTime?       @db.Date
+  infoodleId        String?
+  infoodleSyncedAt  DateTime?
 
   // Null for accounts that have only used Google or a passkey, or have not
   // accepted their invite yet. Password sign-in treats null as "no password"
@@ -313,6 +352,10 @@ model Volunteer {
   rolePeriods       RolePeriod[]
   ledShifts         Shift[]                   @relation("ShiftLead")
   siteInductions    SiteInductionAcceptance[]
+  staffShifts       Shift[]                   @relation("ShiftStaff")
+  staffSlots        StaffSlot[]
+  trainedSessions   TrainingSession[]         @relation("SessionTrainer")
+  siteForms         SiteForm[]
 }
 
 // When a volunteer held a role, so the profile and reports can say how long
@@ -502,7 +545,25 @@ model ShiftTemplate {
   active          Boolean        @default(true)
   shifts          Shift[]
   regularSlots    RegularSlot[]
+  staffSlots      StaffSlot[]
   announcements   Announcement[]
+}
+
+// Which employee (or coordinator) is usually the staff member on a shift
+// type's weekday, e.g. who drives Route 2 on Tuesdays. New shifts start
+// with them; a coordinator changes one day's (Shift.staffId) for sickness
+// and swaps.
+model StaffSlot {
+  id         String        @id @default(cuid())
+  templateId String
+  template   ShiftTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  // ISO weekday 1 (Mon) .. 5 (Fri)
+  weekday    Int
+  staffId    String
+  staff      Volunteer     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, weekday])
+  @@index([staffId])
 }
 
 model Shift {
@@ -519,6 +580,9 @@ model Shift {
   // "Apple picking" at "Loburn orchard, 112 Hodgsons Road".
   title                    String?
   location                 String?
+  // A map link for the location (a Google Maps share link, say), for
+  // places an address does not pin down, like an orchard gate.
+  mapUrl                   String?
   // Details for volunteers from the coordinator, shown on the shift and in
   // the callout email.
   notes                    String?
@@ -527,6 +591,11 @@ model Shift {
   // phone. Picked per harvest by a coordinator; any harvest pool member.
   leadId                   String?
   lead                     Volunteer?                @relation("ShiftLead", fields: [leadId], references: [id], onDelete: SetNull)
+  // The employee (or coordinator) volunteers work alongside that day: the
+  // staff driver on a route, the supervisor at the warehouse. Starts as the
+  // shift type's StaffSlot for the weekday; changed per day.
+  staffId                  String?
+  staff                    Volunteer?                @relation("ShiftStaff", fields: [staffId], references: [id], onDelete: SetNull)
   // A harvest's own site induction: on-site health and safety, read and
   // accepted before signing up, and kept for looking back over. Words, a
   // link to a document, or both. Changing either sets siteInductionUpdatedAt,
@@ -537,12 +606,39 @@ model Shift {
   assignments              Assignment[]
   announcements            Announcement[]
   siteInductionAcceptances SiteInductionAcceptance[]
+  siteForm                 SiteForm?
 
   // Not unique: ad hoc kinds can run twice on one day. Bulk scheduling skips
   // dates a template already has a shift on.
   @@index([templateId, date])
   @@index([date])
   @@index([leadId])
+  @@index([staffId])
+}
+
+// A harvest's site form: what the harvest coordinator records on the site
+// scope before a harvest (Satisfy's site induction template), filled in on
+// a phone on site or at a desk. The fields, contacts and glossary follow
+// SITE_FORM_SECTIONS in packages/core/src/site-form.ts, so the template can
+// change without a migration: answers is { [fieldKey]: { value, verified } },
+// contacts [{ name, role, contact, location, description }], glossary
+// [{ term, meaning }].
+model SiteForm {
+  id          String         @id @default(cuid())
+  shiftId     String         @unique
+  shift       Shift          @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  status      SiteFormStatus @default(DRAFT)
+  siteName    String?
+  visitedOn   DateTime?      @db.Date
+  completedBy String?
+  reviewedBy  String?
+  answers     Json           @default("{}")
+  contacts    Json           @default("[]")
+  glossary    Json           @default("[]")
+  updatedById String?
+  updatedBy   Volunteer?     @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
 }
 
 // A volunteer read and accepted a harvest's site induction. acceptedAt moves
@@ -560,15 +656,22 @@ model SiteInductionAcceptance {
   @@index([volunteerId])
 }
 
-// A volunteer's standing weekly commitment.
+// A volunteer's standing commitment: a weekday on a shift type, every week,
+// every second week or once a month (see slotOccurs in packages/core).
 model RegularSlot {
-  id          String        @id @default(cuid())
+  id          String           @id @default(cuid())
   volunteerId String
-  volunteer   Volunteer     @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  volunteer   Volunteer        @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
   templateId  String
-  template    ShiftTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  template    ShiftTemplate    @relation(fields: [templateId], references: [id], onDelete: Cascade)
   // ISO weekday 1 (Mon) .. 5 (Fri)
   weekday     Int
+  frequency   RegularFrequency @default(WEEKLY)
+  // FORTNIGHTLY: a day the slot falls on; it comes round every 14 days from
+  // there, both ways.
+  startsOn    DateTime?        @db.Date
+  // MONTHLY: which of the month's weekdays, 1 to 4, or 5 for the last.
+  weekOfMonth Int?
 
   @@unique([volunteerId, templateId, weekday])
 }
@@ -678,16 +781,21 @@ model TrainingRecord {
 }
 
 model TrainingSession {
-  id       String           @id @default(cuid())
-  moduleId String
-  module   TrainingModule   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  startsAt DateTime
-  endsAt   DateTime
-  location String
-  capacity Int
-  notes    String?
-  rsvps    SessionRsvp[]
-  records  TrainingRecord[]
+  id        String           @id @default(cuid())
+  moduleId  String
+  module    TrainingModule   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  startsAt  DateTime
+  endsAt    DateTime
+  location  String
+  capacity  Int
+  notes     String?
+  // The employee or coordinator running it.
+  trainerId String?
+  trainer   Volunteer?       @relation("SessionTrainer", fields: [trainerId], references: [id], onDelete: SetNull)
+  rsvps     SessionRsvp[]
+  records   TrainingRecord[]
+
+  @@index([trainerId])
 }
 
 model SessionRsvp {

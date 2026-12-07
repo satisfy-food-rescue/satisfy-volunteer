@@ -2,6 +2,7 @@
 import type { ModuleSummary, TrainingSessionItem } from "@satisfy/core/api";
 import type { TrainingModule, TrainingSession, SessionRsvp, Volunteer } from "@/generated/prisma/client";
 import { formatInstant, formatInstantTime } from "../dates";
+import { fullName } from "../domain";
 import { sessionWanted, type ModuleStatus } from "../training";
 import { trainingLock, trainingLockOf, type Induction } from "../induction";
 
@@ -31,7 +32,7 @@ export function moduleSummary(s: ModuleStatus, viewer: TrainingViewer): ModuleSu
   };
 }
 
-type SessionRow = TrainingSession & { module: TrainingModule; rsvps: SessionRsvp[] };
+type SessionRow = TrainingSession & { module: TrainingModule; rsvps: SessionRsvp[]; trainer: { firstName: string; lastName: string | null } | null };
 
 /** The sessions the volunteer still needs, plus any they have booked that
  *  they no longer need (so they can cancel), soonest first, as on the web. */
@@ -49,6 +50,7 @@ export function trainingSessionItems(sessions: SessionRow[], statuses: ModuleSta
       whenLabel: `${formatInstant(s.startsAt)} to ${formatInstantTime(s.endsAt)}`,
       startsAt: s.startsAt.toISOString(),
       location: s.location,
+      trainerName: s.trainer ? fullName(s.trainer) : null,
       capacity: s.capacity,
       going,
       mine,

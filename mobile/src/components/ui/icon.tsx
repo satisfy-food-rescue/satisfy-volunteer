@@ -72,6 +72,10 @@ const ICONS = {
   draft: ["pencil.line", "edit_note"],
   web: ["safari.fill", "language"],
   note: ["note.text", "sticky_note_2"],
+  directions: ["arrow.triangle.turn.up.right.diamond.fill", "directions"],
+  waitlist: ["hourglass", "hourglass_top"],
+  firstAid: ["cross.case.fill", "medical_services"],
+  steering: ["steeringwheel", "directions_car"],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
 
 export type IconName = keyof typeof ICONS;

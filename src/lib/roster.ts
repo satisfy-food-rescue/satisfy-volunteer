@@ -2,14 +2,15 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { ACTIVE_POOL } from "./pool";
 import { dateToISO, isoToDate, todayISO } from "./dates";
-import { ABSENCE_REASON_LABEL, ROLE_LABEL, fullName, isAdHocKind, type ShiftKind } from "./domain";
+import { ABSENCE_REASON_LABEL, ROLE_LABEL, fullName, isAdHocKind, needsStaff, staffTitle, type ShiftKind } from "./domain";
 import { eligibilityFor, moduleStatuses } from "./training";
 import { inductionsFor } from "./induction-data";
 
 export const shiftInclude = {
-  template: { include: { route: true } },
+  template: { include: { route: true, staffSlots: { select: { weekday: true } } } },
   assignments: { include: { volunteer: true, absence: true } },
   lead: true,
+  staff: true,
   siteInductionAcceptances: { select: { volunteerId: true, acceptedAt: true } },
 } satisfies Prisma.ShiftInclude;
 
@@ -41,9 +42,31 @@ export type ShiftView = {
    *  sick is the absent volunteer's own business. */
   crewCauses: string[];
   location: string;
+  /** Who the crew work alongside: the day's staff member, "Sarah Jones
+   *  (driver)"; "a driver to be confirmed" when nobody is picked on a shift
+   *  type that has usual staff; else the shift type's own words. Null for
+   *  harvests, which have a lead instead. */
+  workingWith: string | null;
+  /** A driven route or warehouse shift from today on, not cancelled, with
+   *  no staff member picked. */
+  staffMissing: boolean;
 };
 
-export function shiftLocation(shift: Pick<ShiftFull, "location" | "template">): string {
+/** "Sarah Jones (driver)", from the day's staff member. With nobody picked,
+ *  "a driver to be confirmed" once the shift type has usual staff set (its own
+ *  words may name someone who is away), else the shift type's words
+ *  ("Dave (staff driver)"). */
+export function workingWith(shift: Pick<ShiftFull, "staff" | "template">): string | null {
+  const { template } = shift;
+  if (isAdHocKind(template.kind)) return null;
+  if (shift.staff) return `${fullName(shift.staff)} (${staffTitle(template.kind)})`;
+  if (template.staffSlots.length > 0 && needsStaff(template.kind, template.route?.isVolunteerDriven ?? false)) {
+    return `a ${staffTitle(template.kind)} to be confirmed`;
+  }
+  return template.workingWith;
+}
+
+export function shiftLocation(shift: { location: string | null; template: { kind: ShiftKind; route: { name: string } | null } }): string {
   if (shift.location) return shift.location;
   const { template } = shift;
   if (template.kind === "WAREHOUSE") return "Satisfy warehouse, Rangiora";
@@ -89,6 +112,8 @@ export function decorateShift(shift: ShiftFull): ShiftView {
     causes,
     crewCauses,
     location: shiftLocation(shift),
+    workingWith: workingWith(shift),
+    staffMissing: !shift.staffId && shift.status !== "CANCELLED" && needsStaff(kind, shift.template.route?.isVolunteerDriven ?? false) && dateToISO(shift.date) >= todayISO(),
   };
 }
 

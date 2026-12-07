@@ -47,6 +47,8 @@ export default function TabStackLayout({ segment }: { segment: string }) {
   // title bar like the other coordinator screens.
   const { data } = useSession();
   const today = tab === "home" && !!data?.coordinator && !data.coordinator.alsoVolunteers;
+  // An employee's Home is the roster.
+  const staffHome = tab === "home" && !!data?.staff;
   return (
     <Stack
       screenOptions={({ route }) => ({
@@ -70,7 +72,7 @@ export default function TabStackLayout({ segment }: { segment: string }) {
         contentStyle: { backgroundColor: t.background },
       })}
     >
-      <Stack.Screen name={root.name} options={{ title: today ? "Today" : root.title, headerLargeTitleEnabled: true, headerShown: tab !== "home" || today }} />
+      <Stack.Screen name={root.name} options={{ title: today ? "Today" : staffHome ? "Roster" : root.title, headerLargeTitleEnabled: true, headerShown: tab !== "home" || today || staffHome }} />
       <Stack.Screen name="shift/[id]" options={{ title: "" }} />
       <Stack.Screen name="module/[code]" options={{ title: "" }} />
       <Stack.Screen name="slot" options={{ title: "My regular slot" }} />
@@ -88,6 +90,8 @@ export default function TabStackLayout({ segment }: { segment: string }) {
       {tab !== "roster" && <Stack.Screen name="admin/roster" options={{ title: "Roster" }} />}
       {tab !== "people" && <Stack.Screen name="admin/volunteers/index" options={{ title: "Volunteers" }} />}
       <Stack.Screen name="admin/harvests" options={{ title: "Harvests" }} />
+      <Stack.Screen name="admin/harvest-form" options={{ title: "" }} />
+      <Stack.Screen name="admin/site-form/[id]" options={{ title: "Site form" }} />
       <Stack.Screen name="admin/shift/[id]" options={{ title: "" }} />
       <Stack.Screen name="admin/volunteers/[id]" options={{ title: "" }} />
       <Stack.Screen name="admin/applications" options={{ title: "Applications" }} />

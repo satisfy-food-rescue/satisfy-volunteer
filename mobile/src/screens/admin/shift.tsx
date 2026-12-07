@@ -4,9 +4,10 @@ import { Alert, Linking, Pressable, View } from "react-native";
 
 import type { AdminCandidate, AdminCrewMember, AdminShiftDetail } from "@satisfy/core/api";
 import { formatDayLong, formatTimeRange, relativeDay } from "@satisfy/core/dates";
-import { fullName, isAdHocKind } from "@satisfy/core/domain";
+import { SITE_FORM_STATUS_LABEL, fullName, isAdHocKind } from "@satisfy/core/domain";
 import { callNumber, IconButton, shiftStatus } from "@/components/admin/rows";
 import { DocumentBody } from "@/components/document";
+import { FirstAidMark } from "@/components/first-aid-mark";
 import { QueryScreen } from "@/components/screen";
 import { KindTile } from "@/components/shift/kind-tile";
 import { Avatar } from "@/components/ui/avatar";
@@ -24,8 +25,9 @@ import { radius, useTheme } from "@/theme";
 
 const SOURCE_LABEL: Record<AdminCrewMember["source"], string> = { REGULAR: "Regular", BOOKED: "Booked", COVER: "Covering", ADMIN: "Added by a coordinator" };
 
-/** One shift for a coordinator: fill it, mark who came, pick a harvest's
- *  lead, publish or cancel it. Editing it is on the website. */
+/** One shift for a coordinator: fill it, mark who came, pick the driver or
+ *  supervisor or a harvest's lead, publish or cancel it. Harvests are edited
+ *  here too, with their site form; other shifts are edited on the website. */
 export function AdminShiftScreen({ id }: { id: string }) {
   const query = useAdminShift(id);
   return <QueryScreen query={query}>{(s) => <Detail s={s} />}</QueryScreen>;
@@ -73,8 +75,9 @@ function Detail({ s }: { s: AdminShiftDetail }) {
         </InfoRow>
         <InfoRow icon="pin">
           <Text variant="body">{s.location}</Text>
+          {s.mapUrl && <DirectionsLink url={s.mapUrl} place={s.location} />}
         </InfoRow>
-        {!harvest && s.workingWith && (
+        {!harvest && !s.staffOptions && s.workingWith && (
           <InfoRow icon="person">
             <Text variant="body">With {s.workingWith}</Text>
           </InfoRow>
@@ -90,6 +93,7 @@ function Detail({ s }: { s: AdminShiftDetail }) {
       </Card>
 
       {s.status === "DRAFT" && <PublishCard s={s} />}
+      {!harvest && s.staffOptions && <StaffCard s={s} />}
       {harvest && <HarvestCard s={s} />}
       {s.isShort && s.causes.length > 0 && (
         <Banner tone="orange">
@@ -116,7 +120,11 @@ function Detail({ s }: { s: AdminShiftDetail }) {
         {s.status === "SCHEDULED" && s.confirmedCount > 0 && (
           <Button label="Message the crew" icon="megaphone" variant="outline" block onPress={() => router.push({ pathname: "/admin/announce", params: { shiftId: s.id } })} />
         )}
-        <Button label="Edit on the website" icon="external" variant="outline" block onPress={() => Linking.openURL(s.webUrl)} accessibilityHint="Opens the shift in the admin on the website" />
+        {harvest && s.edit ? (
+          <Button label="Edit this harvest" icon="pencil" variant="outline" block onPress={() => router.push({ pathname: "/admin/harvest-form", params: { id: s.id } })} />
+        ) : (
+          <Button label="Edit on the website" icon="external" variant="outline" block onPress={() => Linking.openURL(s.webUrl)} accessibilityHint="Opens the shift in the admin on the website" />
+        )}
         {s.canCancel && (
           <Button label={harvest ? "Cancel this harvest" : "Cancel this shift"} icon="cancelled" variant="destructive" block onPress={() => router.push({ pathname: "/manage/cancel-shift", params: { shiftId: s.id } })} />
         )}
@@ -189,10 +197,65 @@ function HarvestCard({ s }: { s: AdminShiftDetail }) {
             {open && <DocumentBody doc={induction} />}
           </>
         ) : (
-          <Text variant="small" tone="mutedText" style={{ marginLeft: 30 }}>Add one on the website.</Text>
+          <Text variant="small" tone="mutedText" style={{ marginLeft: 30 }}>{s.edit ? "Add one with Edit this harvest, or from the site form." : "None was added."}</Text>
         )}
       </View>
+      {s.siteForm && (
+        <>
+          <View style={{ height: 1, backgroundColor: t.border }} />
+          <Pressable
+            onPress={() => router.push({ pathname: "/admin/site-form/[id]", params: { id: s.id } })}
+            accessibilityRole="button"
+            accessibilityLabel={`Site scope and induction form, ${siteFormLine(s.siteForm)}`}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Icon name="induction" size={18} color={t.lightBlue} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="smallSemibold" tone="mutedText">Site scope and induction form</Text>
+              <Text variant="body" tabular>{siteFormLine(s.siteForm)}</Text>
+            </View>
+            <Icon name="chevronRight" size={16} color={t.mutedText} />
+          </Pressable>
+        </>
+      )}
     </Card>
+  );
+}
+
+function siteFormLine(f: NonNullable<AdminShiftDetail["siteForm"]>): string {
+  return f.status ? `${SITE_FORM_STATUS_LABEL[f.status]} · ${f.done} of ${f.total} answered` : "Not started. Fill it in on the site visit.";
+}
+
+/** Who drives or supervises on this day. Changing it tells the crew who
+ *  they are with and the new person that they are on. */
+function StaffCard({ s }: { s: AdminShiftDetail }) {
+  const t = useTheme();
+  const title = s.staffTitle.charAt(0).toUpperCase() + s.staffTitle.slice(1);
+  return (
+    <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }} border={s.staff ? "border" : "orange"}>
+      <Icon name={s.kind === "WAREHOUSE" ? "warehouse" : "steering"} size={18} color={s.staff ? t.lightBlue : t.orangeText} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="smallSemibold" tone="mutedText">{title}</Text>
+        <Text variant="bodyBold" tone={s.staff ? "ink" : "orangeText"}>{s.staff?.name ?? `No ${s.staffTitle} yet`}</Text>
+      </View>
+      <Button label={s.staff ? "Change" : "Pick"} variant="outline" size="md" onPress={() => router.push({ pathname: "/manage/staff", params: { shiftId: s.id } })} />
+    </Card>
+  );
+}
+
+function DirectionsLink({ url, place }: { url: string; place: string }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={() => Linking.openURL(url)}
+      accessibilityRole="link"
+      accessibilityLabel={`Directions to ${place}`}
+      hitSlop={8}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: 44, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name="directions" size={18} color={t.tealText} />
+      <Text variant="bodySemibold" tone="tealText">Directions</Text>
+    </Pressable>
   );
 }
 
@@ -235,7 +298,10 @@ function CrewRow({ m, s, first }: { m: AdminCrewMember; s: AdminShiftDetail; fir
         <Pressable onPress={() => router.push({ pathname: "/admin/volunteers/[id]", params: { id: m.volunteerId } })} accessibilityRole="button" accessibilityLabel={`${name}, ${SOURCE_LABEL[m.source]}. Opens their profile.`} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Avatar person={m} size="sm" />
           <View style={{ flex: 1, gap: 4 }}>
-            <Text variant="bodyBold">{name}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text variant="bodyBold" style={{ flexShrink: 1 }}>{name}</Text>
+              {m.firstAider && <FirstAidMark />}
+            </View>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               <Chip tone="neutral" small label={SOURCE_LABEL[m.source]} />
               {!s.canMark && m.status === "ATTENDED" && <Chip tone="good" icon="checkCircle" small label="Attended" />}

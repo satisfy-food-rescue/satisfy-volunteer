@@ -32,6 +32,10 @@ const MANAGE_SHEETS = [
   { name: "manage/cancel-shift", list: false },
   { name: "manage/lead", list: true },
   { name: "manage/decline", list: false },
+  { name: "manage/waitlist", list: false },
+  { name: "manage/staff", list: true },
+  { name: "manage/trainer", list: true },
+  { name: "manage/first-aid", list: false },
 ] as const;
 
 export default function RootLayout() {

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BadgeCheck, CalendarPlus, ChevronLeft, Clock, MapPin, Users } from "lucide-react";
+import { BadgeCheck, CalendarPlus, ChevronLeft, Clock, MapPin, UserRound, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
-import { ACTIVE_POOL } from "@/lib/pool";
+import { ACTIVE_TRAINING } from "@/lib/pool";
 import { formatInstantRange, addMonths, todayISO, formatDate, nzClock } from "@/lib/dates";
 import { fullName } from "@/lib/domain";
 import { moduleStatuses } from "@/lib/training";
+import { staffOptions } from "@/lib/staff";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { AttendanceToggle, CancelSessionButton, EditSessionButton } from "@/components/admin/training-admin-controls";
@@ -19,7 +20,10 @@ export const metadata = { title: "Training session" };
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();
   const { id } = await params;
-  const s = await db.trainingSession.findUnique({ where: { id }, include: { module: true, records: true, rsvps: { include: { volunteer: true }, orderBy: { createdAt: "asc" } } } });
+  const [s, trainers] = await Promise.all([
+    db.trainingSession.findUnique({ where: { id }, include: { module: true, trainer: true, records: true, rsvps: { include: { volunteer: true }, orderBy: { createdAt: "asc" } } } }),
+    staffOptions(),
+  ]);
   if (!s) notFound();
   const going = s.rsvps.filter((r) => r.status === "GOING");
   const declined = s.rsvps.filter((r) => r.status === "DECLINED");
@@ -28,7 +32,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const isPast = s.startsAt < new Date();
   // Who could book it: everyone the module applies to who is not current on it.
   const [modules, volunteers] = going.length === 0 && !isPast
-    ? await Promise.all([db.trainingModule.findMany(), db.volunteer.findMany({ where: ACTIVE_POOL, include: { trainingRecords: true } })])
+    ? await Promise.all([db.trainingModule.findMany(), db.volunteer.findMany({ where: ACTIVE_TRAINING, include: { trainingRecords: true } })])
     : [[], []];
   const needing = volunteers.filter((v) => {
     const st = moduleStatuses(v, modules, v.trainingRecords, todayISO()).find((x) => x.module.id === s.moduleId);
@@ -50,7 +54,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
                 sessionId={s.id}
                 today={todayISO()}
                 booked={going.length}
-                initial={{ date: sessionISO, startTime: nzClock(s.startsAt), endTime: nzClock(s.endsAt), location: s.location, capacity: s.capacity, notes: s.notes ?? "" }}
+                trainers={trainers}
+                initial={{ date: sessionISO, startTime: nzClock(s.startsAt), endTime: nzClock(s.endsAt), location: s.location, capacity: s.capacity, notes: s.notes ?? "", trainerId: s.trainerId }}
               />
               <CancelSessionButton sessionId={s.id} label={`${s.module.name}, ${formatInstantRange(s.startsAt, s.endsAt)}`} booked={going.length} />
             </div>
@@ -60,6 +65,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <span className="inline-flex items-center gap-1.5 tabular"><Clock className="size-4 text-sky" aria-hidden />{formatInstantRange(s.startsAt, s.endsAt)}</span>
           <span className="inline-flex items-center gap-1.5"><MapPin className="size-4 text-sky" aria-hidden />{s.location}</span>
           <span className="inline-flex items-center gap-1.5 tabular"><Users className="size-4 text-sky" aria-hidden />{going.length} of {s.capacity} booked</span>
+          <span className="inline-flex items-center gap-1.5"><UserRound className="size-4 text-sky" aria-hidden />{s.trainer ? <>Run by <Link href={`/admin/volunteers/${s.trainer.id}`} className="font-semibold text-ink hover:underline">{fullName(s.trainer)}</Link></> : <span className="text-muted-foreground">No trainer picked yet</span>}</span>
         </p>
         {s.notes && <p className="mt-2 text-sm text-muted-foreground">{s.notes}</p>}
       </header>

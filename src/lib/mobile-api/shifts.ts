@@ -2,6 +2,7 @@
 // never re-implements the booking rules.
 import type { CrewMember, ShiftAction, ShiftDetail, ShiftSummary, SiteInduction } from "@satisfy/core/api";
 import { crewNamesHidden, type VolunteerRole } from "@satisfy/core/domain";
+import { isFirstAider } from "../first-aid";
 import { documentEmbedUrl, linkKind } from "@satisfy/core/documents";
 import { moduleParagraphs } from "@satisfy/core/training";
 import type { AccountRole } from "@/generated/prisma/client";
@@ -40,6 +41,7 @@ export function shiftSummary(view: ShiftView, ctx: ShiftContext): ShiftSummary {
       lastName: a.volunteer.lastName,
       source: a.source,
       isMe: a.volunteerId === ctx.me.id,
+      firstAider: isFirstAider(a.volunteer, ctx.today),
     }),
   );
   return {
@@ -69,7 +71,8 @@ export function shiftDetail(view: ShiftView, ctx: ShiftContext, stops: string[])
   return {
     ...shiftSummary(view, ctx),
     notes: view.shift.notes,
-    workingWith: view.shift.template.workingWith,
+    workingWith: view.workingWith,
+    mapUrl: view.shift.mapUrl,
     volunteerDriven: view.shift.template.route?.isVolunteerDriven ?? false,
     stops,
     siteInduction: siteInduction(view, ctx.me.id),

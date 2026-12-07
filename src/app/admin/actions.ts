@@ -6,23 +6,24 @@ import { db } from "@/lib/db";
 import { moduleParagraphs } from "@satisfy/core/training";
 import { requireAdmin } from "@/lib/session";
 import { addDays, dateToISO, isoToDate, isWeekday, nzInstant, todayISO, weekdayOf, formatDay, formatDate, formatInstant, addMonths, WEEKDAY_LONG } from "@/lib/dates";
-import { INITIAL_VISIT_CODE, TRAINING_ROLE, ROLE_LABEL, SHIFT_KINDS, VOLUNTEER_ROLES, fullName, isAdHocKind, normaliseEmail, sortRoles, type CoordinatorType, type VolunteerRole } from "@/lib/domain";
+import { INITIAL_VISIT_CODE, REGULAR_FREQUENCIES, STAFF_ROLE, TRAINING_ROLE, ROLE_LABEL, SHIFT_KINDS, VOLUNTEER_ROLES, fullName, isAdHocKind, normaliseEmail, sortRoles, type CoordinatorType, type VolunteerRole } from "@/lib/domain";
 import { GRACE_MONTHS } from "@/lib/training";
 import { openRolePeriods } from "@/lib/roles";
 import { sendSignInLink } from "@/lib/auth";
 import { grantAdminAccess, revokeAdminAccess, setCoordinatorType, setCoordinatorVolunteering, type GrantAdminResult, type NewAdminInput, type VolunteeringResult } from "@/lib/admin-access";
-import { shiftById } from "@/lib/roster";
-import { sendShiftCallout } from "@/lib/callouts";
-import { tellLead, tellSiteInductionChanged } from "@/lib/harvest-admin";
 import { type AnnouncementInput, type AudienceInput } from "@/lib/announcements";
 import { runMojReminders, runReminders, runShiftReminders } from "@/lib/reminders";
 import { afterShiftReleased, runCoverChecks } from "@/lib/cover";
-import { joinUpcomingShifts, notStarted, rosterRegulars, skippedShifts } from "@/lib/regulars";
+import { joinUpcomingShifts, notStarted, patternOf, rosterRegulars, skippedShifts } from "@/lib/regulars";
 import { queueEmail } from "@/lib/emails";
 import * as T from "@/lib/email-templates";
 import type { ActionResult } from "@/lib/volunteer-actions";
 import * as A from "@/lib/admin-actions";
-import { commentSchema, regularsNote } from "@/lib/admin-actions";
+import { commentSchema } from "@/lib/admin-actions";
+import { STAFF_CANDIDATES, tellTrainer } from "@/lib/staff";
+import * as S from "@/lib/staff";
+import { copiedSiteForm, saveSiteForm as saveSiteFormFor, type SiteFormData, type SiteFormValues } from "@/lib/site-forms";
+import { slotLabel, slotOccurs } from "@satisfy/core/slots";
 
 function revalidateAll() {
   revalidatePath("/app", "layout");
@@ -59,7 +60,7 @@ export async function bulkSchedule(input: z.infer<typeof bulkSchema>): Promise<B
   if (endDate < startDate) return { ok: false, error: "End date must be after the start date." };
   if (isoToDate(endDate).getTime() - isoToDate(startDate).getTime() > 120 * 86_400_000) return { ok: false, error: "Schedule at most four months at a time." };
   // Ad hoc kinds (harvests) are created one at a time, never in bulk.
-  const templates = (await db.shiftTemplate.findMany({ where: { id: { in: templateIds }, active: true }, include: { regularSlots: true } })).filter((t) => !isAdHocKind(t.kind));
+  const templates = (await db.shiftTemplate.findMany({ where: { id: { in: templateIds }, active: true }, include: { regularSlots: true, staffSlots: true } })).filter((t) => !isAdHocKind(t.kind));
   if (templates.length === 0) return { ok: false, error: "Pick at least one weekly shift type." };
   const existing = await db.shift.findMany({
     where: { templateId: { in: templateIds }, date: { gte: isoToDate(startDate), lte: isoToDate(endDate) } },
@@ -72,7 +73,7 @@ export async function bulkSchedule(input: z.infer<typeof bulkSchema>): Promise<B
     const wd = weekdayOf(d);
     if (!weekdays.includes(wd)) continue;
     for (const t of templates) {
-      rows.push({ templateId: t.id, templateName: t.name, iso: d, exists: existsKey.has(`${t.id}:${d}`), regulars: assignRegulars ? t.regularSlots.filter((s) => s.weekday === wd).length : 0 });
+      rows.push({ templateId: t.id, templateName: t.name, iso: d, exists: existsKey.has(`${t.id}:${d}`), regulars: assignRegulars ? t.regularSlots.filter((s) => slotOccurs(patternOf(s), d)).length : 0 });
     }
   }
   const toCreate = rows.filter((r) => !r.exists);
@@ -84,7 +85,9 @@ export async function bulkSchedule(input: z.infer<typeof bulkSchema>): Promise<B
   for (const r of toCreate) {
     const t = templates.find((x) => x.id === r.templateId)!;
     createdAssignments += await db.$transaction(async (tx) => {
-      const shift = await tx.shift.create({ data: { templateId: t.id, date: isoToDate(r.iso), startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, publishedAt: new Date() } });
+      // Each day starts with the shift type's usual staff member for that weekday.
+      const staffId = t.staffSlots.find((s) => s.weekday === weekdayOf(r.iso))?.staffId ?? null;
+      const shift = await tx.shift.create({ data: { templateId: t.id, date: isoToDate(r.iso), startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, staffId, publishedAt: new Date() } });
       return assignRegulars ? (await rosterRegulars(tx, shift.id)).added : 0;
     });
     created++;
@@ -106,101 +109,34 @@ export async function addToShift(shiftId: string, volunteerId: string): Promise<
   return landed(await A.addToShift(await requireAdmin(), shiftId, volunteerId));
 }
 
-// --- One-off shifts: harvests, extra sorting mornings. Draft first if needed ---
-const time = z.string().regex(/^\d{2}:\d{2}$/);
-const shiftFormSchema = z.object({
-  /** Set when editing. */
-  id: z.string().optional(),
-  templateId: z.string().min(1),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  startTime: time,
-  endTime: time,
-  title: z.string().trim().max(80),
-  location: z.string().trim().max(160),
-  notes: z.string().trim().max(1000),
-  /** A harvest's site induction: the words, a link to a document, or both. */
-  siteInduction: z.string().trim().max(6000),
-  siteInductionUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, error: "The link must start with https://" }).max(500)]),
-  capacity: z.number().int().min(1).max(60),
-  needed: z.number().int().min(1).max(60),
-  /** Save as a draft (false) or make it visible and bookable (true). */
-  publish: z.boolean(),
-  /** On publishing, email and push everyone who holds the role. */
-  callout: z.boolean(),
-});
-export type ShiftFormInput = z.infer<typeof shiftFormSchema>;
-/** Errors about one field name it, so the form can show them beside it. */
-export type ShiftFormResult = ActionResult & { id?: string; field?: keyof ShiftFormInput };
+// --- One-off shifts: harvests, extra sorting mornings (shared with the app) ---
+export type ShiftFormInput = A.ShiftFormInput;
+export type ShiftFormResult = A.ShiftFormResult;
 
 export async function saveShift(input: ShiftFormInput): Promise<ShiftFormResult> {
-  await requireAdmin();
-  const parsed = shiftFormSchema.safeParse(input);
-  if (!parsed.success) {
-    const link = parsed.error.issues.find((i) => i.path[0] === "siteInductionUrl");
-    return link ? { ok: false, error: "The link must start with https://", field: "siteInductionUrl" } : { ok: false, error: "Please check the shift details." };
-  }
-  const d = parsed.data;
-  if (d.endTime <= d.startTime) return { ok: false, error: "End time must be after the start time.", field: "endTime" };
-  if (d.needed > d.capacity) return { ok: false, error: "Pickers needed cannot be more than the maximum.", field: "needed" };
-  if (d.date < todayISO()) return { ok: false, error: "The date cannot be in the past.", field: "date" };
-  const template = await db.shiftTemplate.findUnique({ where: { id: d.templateId } });
-  if (!template || !template.active) return { ok: false, error: "That shift type is no longer available." };
-  // A draft can be rough; a published harvest goes out in a callout.
-  if (d.publish && template.kind === "HARVEST" && (!d.title || !d.location)) return { ok: false, error: "Add what's being picked and where before publishing.", field: !d.title ? "title" : "location" };
-  const before = d.id ? await shiftById(d.id, { drafts: true }) : null;
-  if (d.id && !before) return { ok: false, error: "That shift no longer exists." };
-  if (before?.shift.status === "CANCELLED") return { ok: false, error: "That shift is cancelled." };
-  if (before && d.capacity < before.confirmedCount) return { ok: false, error: `${before.confirmedCount} people are already on it, so the maximum cannot be lower than that.`, field: "capacity" };
-  if (before && before.shift.status === "SCHEDULED" && !d.publish) return { ok: false, error: "A published shift cannot go back to draft. Cancel it instead." };
-
-  const publishing = d.publish && before?.shift.status !== "SCHEDULED";
-  // Only harvests have a site induction. Changing it asks again.
-  const harvest = template.kind === "HARVEST";
-  const induction = { siteInduction: (harvest && d.siteInduction) || null, siteInductionUrl: (harvest && d.siteInductionUrl) || null };
-  const inductionChanged = induction.siteInduction !== (before?.shift.siteInduction ?? null) || induction.siteInductionUrl !== (before?.shift.siteInductionUrl ?? null);
-  const hasInduction = Boolean(induction.siteInduction || induction.siteInductionUrl);
-  const data = {
-    ...induction,
-    ...(inductionChanged ? { siteInductionUpdatedAt: hasInduction ? new Date() : null } : {}),
-    templateId: d.templateId,
-    date: isoToDate(d.date),
-    startTime: d.startTime,
-    endTime: d.endTime,
-    title: d.title || null,
-    location: d.location || null,
-    notes: d.notes || null,
-    capacity: d.capacity,
-    needed: d.needed,
-    status: d.publish ? ("SCHEDULED" as const) : ("DRAFT" as const),
-    ...(publishing ? { publishedAt: new Date() } : {}),
-  };
-  const shift = before ? await db.shift.update({ where: { id: before.shift.id }, data }) : await db.shift.create({ data });
-  // A weekly shift added by hand gets its regulars, as the bulk scheduler
-  // gives them, once it is published.
-  const regulars = publishing ? (await db.$transaction((tx) => rosterRegulars(tx, shift.id))).added : 0;
-  let told = 0;
-  let reread = 0;
-  const after = d.publish ? await shiftById(shift.id) : null;
-  if (after) {
-    if (publishing && d.callout) told = await sendShiftCallout(after);
-    if (publishing) await tellLead(after);
-    if (inductionChanged && hasInduction && !publishing) reread = await tellSiteInductionChanged(after);
-  }
-  revalidateAll();
-  const message = !d.publish
-    ? "Saved as a draft. Only coordinators can see it."
-    : publishing
-      ? `Published.${regularsNote(regulars)}${d.callout ? ` ${told} ${told === 1 ? "volunteer has" : "volunteers have"} been emailed, with a push notification for anyone using the app.` : " Volunteers can now see and book it."}`
-      : reread > 0
-        ? `Saved. ${reread} ${reread === 1 ? "person signed up has" : "people signed up have"} been asked to read the site induction again.`
-        : before && before.confirmedCount > 0
-          ? "Saved. Use Message crew to tell the people booked on it what changed."
-          : "Saved.";
-  return { ok: true, message, id: shift.id };
+  return landed(await A.saveShift(await requireAdmin(), input));
 }
 
 export async function publishShift(shiftId: string, callout: boolean): Promise<ActionResult> {
   return landed(await A.publishShift(await requireAdmin(), shiftId, callout));
+}
+
+export async function setShiftStaff(shiftId: string, staffId: string | null): Promise<ActionResult> {
+  return landed(await S.setShiftStaff(await requireAdmin(), shiftId, staffId));
+}
+
+export async function setStaffSlot(templateId: string, weekday: number, staffId: string | null): Promise<ActionResult> {
+  return landed(await S.setStaffSlot(await requireAdmin(), templateId, weekday, staffId));
+}
+
+export async function saveSiteForm(shiftId: string, input: SiteFormValues): Promise<ActionResult> {
+  return landed(await saveSiteFormFor(await requireAdmin(), shiftId, input));
+}
+
+/** An earlier harvest's form to start from; nothing is saved. */
+export async function copySiteForm(fromShiftId: string): Promise<{ ok: true; form: SiteFormData } | { ok: false; error: string }> {
+  const form = await copiedSiteForm(fromShiftId, await requireAdmin());
+  return form ? { ok: true, form } : { ok: false, error: "That form no longer exists." };
 }
 
 export async function setHarvestLead(shiftId: string, volunteerId: string | null): Promise<ActionResult> {
@@ -247,25 +183,35 @@ const sessionSchema = z.object({
   location: z.string().trim().min(2).max(120),
   capacity: z.number().int().min(1).max(60),
   notes: z.string().trim().max(300).optional(),
+  /** The employee or coordinator running it, if picked yet. */
+  trainerId: z.string().nullable().default(null),
 });
 
-export async function createSession(input: z.infer<typeof sessionSchema>): Promise<ActionResult> {
-  await requireAdmin();
+/** A trainer must be an active employee or coordinator. */
+async function trainerProblem(trainerId: string | null): Promise<string | null> {
+  if (!trainerId) return null;
+  return (await db.volunteer.count({ where: { id: trainerId, ...STAFF_CANDIDATES } })) ? null : "Only an active employee or coordinator can run a session.";
+}
+
+export async function createSession(input: z.input<typeof sessionSchema>): Promise<ActionResult> {
+  const admin = await requireAdmin();
   const parsed = sessionSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Please check the session details." };
   const d = parsed.data;
   if (d.endTime <= d.startTime) return { ok: false, error: "End time must be after the start time." };
-  const { nzInstant } = await import("@/lib/dates");
-  await db.trainingSession.create({ data: { moduleId: d.moduleId, startsAt: nzInstant(d.date, d.startTime), endsAt: nzInstant(d.date, d.endTime), location: d.location, capacity: d.capacity, notes: d.notes || null } });
+  const problem = await trainerProblem(d.trainerId);
+  if (problem) return { ok: false, error: problem };
+  const session = await db.trainingSession.create({ data: { moduleId: d.moduleId, startsAt: nzInstant(d.date, d.startTime), endsAt: nzInstant(d.date, d.endTime), location: d.location, capacity: d.capacity, notes: d.notes || null, trainerId: d.trainerId } });
+  const told = await tellTrainer(admin, session.id);
   revalidateAll();
-  return { ok: true, message: "Session scheduled." };
+  return { ok: true, message: told ? "Session scheduled. The trainer has been told." : "Session scheduled." };
 }
 
 const sessionEditSchema = sessionSchema.omit({ moduleId: true });
 
 /** Changes an upcoming session. Anyone booked is emailed when the time or
  *  place moves; their booking stands. */
-export async function updateSession(id: string, input: z.infer<typeof sessionEditSchema>): Promise<ActionResult> {
+export async function updateSession(id: string, input: z.input<typeof sessionEditSchema>): Promise<ActionResult> {
   const admin = await requireAdmin();
   const parsed = sessionEditSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Please check the session details." };
@@ -274,21 +220,24 @@ export async function updateSession(id: string, input: z.infer<typeof sessionEdi
   const session = await db.trainingSession.findUnique({ where: { id }, include: { module: true, rsvps: { where: { status: "GOING" }, include: { volunteer: true } } } });
   if (!session) return { ok: false, error: "That session no longer exists.", notFound: true };
   if (session.startsAt <= new Date()) return { ok: false, error: "This session has already started, so it can no longer be changed." };
-  const { nzInstant } = await import("@/lib/dates");
+  const problem = await trainerProblem(d.trainerId);
+  if (problem) return { ok: false, error: problem };
   const startsAt = nzInstant(d.date, d.startTime);
   if (startsAt <= new Date()) return { ok: false, error: "Pick a time that is still to come." };
   const going = session.rsvps.filter((r) => r.volunteer.status === "ACTIVE");
   if (d.capacity < session.rsvps.length) return { ok: false, error: `${session.rsvps.length} people are booked in, so the capacity cannot go below that.` };
   const moved = startsAt.getTime() !== session.startsAt.getTime() || d.location !== session.location;
-  await db.trainingSession.update({ where: { id }, data: { startsAt, endsAt: nzInstant(d.date, d.endTime), location: d.location, capacity: d.capacity, notes: d.notes || null } });
+  await db.trainingSession.update({ where: { id }, data: { startsAt, endsAt: nzInstant(d.date, d.endTime), location: d.location, capacity: d.capacity, notes: d.notes || null, trainerId: d.trainerId } });
+  const trainerTold = d.trainerId !== session.trainerId && (await tellTrainer(admin, id));
   if (moved) {
     for (const r of going) {
       await queueEmail(r.volunteer, T.sessionChanged({ firstName: r.volunteer.firstName, moduleName: session.module.name, startsAt, location: d.location, changedBy: admin.firstName }), `session-changed:${id}:${startsAt.toISOString()}:${r.volunteerId}`);
     }
   }
   revalidateAll();
-  if (!moved || going.length === 0) return { ok: true, message: "Session saved." };
-  return { ok: true, message: `Session saved. ${going.length} ${going.length === 1 ? "person booked in has" : "people booked in have"} been emailed the new details.` };
+  const trainerNote = trainerTold ? " The trainer has been told." : "";
+  if (!moved || going.length === 0) return { ok: true, message: `Session saved.${trainerNote}` };
+  return { ok: true, message: `Session saved. ${going.length} ${going.length === 1 ? "person booked in has" : "people booked in have"} been emailed the new details.${trainerNote}` };
 }
 
 const cancelSessionSchema = z.object({ reason: z.string().trim().max(300) });
@@ -501,11 +450,19 @@ export async function approveApplication(id: string): Promise<ActionResult> {
   return landed(await A.approveApplication(await requireAdmin(), id));
 }
 
-export async function declineApplication(id: string, note: string): Promise<ActionResult> {
-  return landed(await A.declineApplication(await requireAdmin(), id, note));
+export async function declineApplication(id: string, input: z.input<typeof A.declineSchema>): Promise<ActionResult> {
+  return landed(await A.declineApplication(await requireAdmin(), id, input));
+}
+
+export async function waitlistApplication(id: string, input: z.input<typeof A.waitlistSchema>): Promise<ActionResult> {
+  return landed(await A.waitlistApplication(await requireAdmin(), id, input));
 }
 
 // --- Volunteer profile (edited by the coordinator, often while on the phone) ---
+export async function setFirstAid(volunteerId: string, input: { onISO: string | null; expiresISO: string | null }): Promise<ActionResult> {
+  return landed(await A.setFirstAid(await requireAdmin(), volunteerId, input));
+}
+
 export async function saveVolunteerNotes(volunteerId: string, notes: string): Promise<ActionResult> {
   return landed(await A.saveVolunteerNotes(await requireAdmin(), volunteerId, notes));
 }
@@ -705,7 +662,7 @@ const newVolunteerSchema = z.object({
   lastName: z.string().trim().max(60),
   email: z.email("Check the email address."),
   phone: z.string().trim().max(30),
-  roles: z.array(z.enum(VOLUNTEER_ROLES)).min(1, "Pick at least one role."),
+  roles: z.array(z.enum(VOLUNTEER_ROLES)).min(1, "Pick at least one role.").refine((r) => !r.includes(STAFF_ROLE), "Add employees from Employees."),
   sendInvite: z.boolean(),
 });
 
@@ -765,6 +722,8 @@ export async function setVolunteerStatus(volunteerId: string, active: boolean): 
   if (volunteerId === admin.id) return { ok: false, error: "You cannot deactivate your own account." };
   const volunteer = await db.volunteer.findUnique({ where: { id: volunteerId } });
   if (!volunteer) return { ok: false, error: "Volunteer not found." };
+  // Employees also come off the days they drive, supervise or train.
+  if (volunteer.role === "STAFF") return setEmployeeActive(volunteer.id, active);
   if ((volunteer.status === "ACTIVE") === active) return { ok: true, message: "No change." };
   if (active) {
     await db.$transaction([
@@ -793,6 +752,24 @@ export async function setVolunteerStatus(volunteerId: string, active: boolean): 
   for (const shiftId of new Set(upcoming.map((a) => a.shiftId))) if (await afterShiftReleased(shiftId, null)) gaps++;
   revalidateAll();
   return { ok: true, message: `${volunteer.firstName} deactivated.${gaps ? ` ${gaps} upcoming ${gaps === 1 ? "shift now needs" : "shifts now need"} cover.` : ""}` };
+}
+
+// --- Employees: paid staff who read the roster and do training. The rules
+// live in src/lib/staff.ts ---
+export type CreateEmployeeResult = S.CreateEmployeeResult;
+
+export async function createEmployee(input: S.NewEmployeeInput): Promise<S.CreateEmployeeResult> {
+  const admin = await requireAdmin();
+  const r = await S.createEmployee(admin, input);
+  if (r.ok) revalidateAll();
+  return r;
+}
+
+export async function setEmployeeActive(employeeId: string, active: boolean): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const r = await S.setEmployeeActive(admin, z.string().min(1).parse(employeeId), z.boolean().parse(active));
+  if (r.ok) revalidateAll();
+  return r;
 }
 
 // --- Coordinators (admin access). The rules live in src/lib/admin-access.ts ---
@@ -825,34 +802,48 @@ export async function setAdminType(volunteerId: string, type: CoordinatorType): 
 }
 
 // --- Regular slots ---
-const slotSchema = z.object({ volunteerId: z.string().min(1), templateId: z.string().min(1), weekday: z.number().int().min(1).max(7) });
+const slotSchema = z
+  .object({
+    volunteerId: z.string().min(1),
+    templateId: z.string().min(1),
+    weekday: z.number().int().min(1).max(7),
+    frequency: z.enum(REGULAR_FREQUENCIES).default("WEEKLY"),
+    /** Fortnightly: a date it falls on, which sets which weeks. */
+    startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+    /** Monthly: 1 to 4 for the first to fourth, 5 for the last. */
+    weekOfMonth: z.number().int().min(1).max(5).nullable().default(null),
+  })
+  .refine((s) => s.frequency !== "FORTNIGHTLY" || (s.startsOn !== null && weekdayOf(s.startsOn) === s.weekday), { message: "Pick which weeks." })
+  .refine((s) => s.frequency !== "MONTHLY" || s.weekOfMonth !== null, { message: "Pick which week of the month." });
 
-/** Gives a volunteer a standing weekly place, and puts them on that shift
- *  type's upcoming shifts on that weekday where they can be. */
-export async function addRegularSlot(input: z.infer<typeof slotSchema>): Promise<ActionResult> {
+/** Gives a volunteer a standing place (weekly, fortnightly or monthly), and
+ *  puts them on that shift type's upcoming shifts on the days it falls on,
+ *  where they can be. */
+export async function addRegularSlot(input: z.input<typeof slotSchema>): Promise<ActionResult> {
   const admin = await requireAdmin();
   const parsed = slotSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Pick a shift type and a day." };
-  const { volunteerId, templateId, weekday } = parsed.data;
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.find((i) => i.message.startsWith("Pick which"))?.message ?? "Pick a shift type and a day." };
+  const { volunteerId, templateId, weekday, frequency } = parsed.data;
+  const pattern = { weekday, frequency, startsOn: frequency === "FORTNIGHTLY" ? parsed.data.startsOn : null, weekOfMonth: frequency === "MONTHLY" ? parsed.data.weekOfMonth : null };
   const [volunteer, template] = await Promise.all([db.volunteer.findUnique({ where: { id: volunteerId } }), db.shiftTemplate.findUnique({ where: { id: templateId } })]);
   if (!volunteer || volunteer.status !== "ACTIVE") return { ok: false, error: "Only active volunteers can hold a regular slot." };
   if (!template || !template.active || isAdHocKind(template.kind)) return { ok: false, error: "That shift type has no weekly shifts." };
   if (!template.weekdays.includes(weekday)) return { ok: false, error: `${template.name} does not run on ${WEEKDAY_LONG[weekday]}s.` };
   if (!volunteer.roles.includes(template.kind)) return { ok: false, error: `Give ${volunteer.firstName} the ${ROLE_LABEL[template.kind].toLowerCase()} role first.` };
   const existing = await db.regularSlot.findUnique({ where: { volunteerId_templateId_weekday: { volunteerId, templateId, weekday } } });
-  if (existing) return { ok: false, error: `${volunteer.firstName} already has that slot.` };
+  if (existing) return { ok: false, error: `${volunteer.firstName} already has a ${WEEKDAY_LONG[weekday]} slot on ${template.name}. Remove it first to change how often.` };
   await db.$transaction([
-    db.regularSlot.create({ data: { volunteerId, templateId, weekday } }),
+    db.regularSlot.create({ data: { volunteerId, templateId, weekday, frequency, startsOn: pattern.startsOn ? isoToDate(pattern.startsOn) : null, weekOfMonth: pattern.weekOfMonth } }),
     db.volunteer.update({ where: { id: volunteerId }, data: { isRegular: true } }),
   ]);
-  const { added, skipped } = await joinUpcomingShifts(volunteerId, templateId, weekday);
-  const slot = `${WEEKDAY_LONG[weekday]}s, ${template.name}`;
-  await db.contactLog.create({ data: { volunteerId, authorId: admin.id, kind: "PROFILE_UPDATED", summary: `Regular slot added: ${slot}.` } });
+  const { added, skipped } = await joinUpcomingShifts(volunteerId, templateId, pattern);
+  const when = slotLabel(pattern);
+  await db.contactLog.create({ data: { volunteerId, authorId: admin.id, kind: "PROFILE_UPDATED", summary: `Regular slot added: ${when}, ${template.name}.` } });
   revalidateAll();
   const day = WEEKDAY_LONG[weekday];
-  const on = added === 0 ? "" : ` ${volunteer.firstName} is on the ${added === 1 ? `${day} shift` : `${added} ${day} shifts`} already on the roster.`;
+  const on = added === 0 ? "" : ` ${volunteer.firstName} is on the ${added === 1 ? `${day} shift` : `${added} ${day} shifts`} already on the roster that it falls on.`;
   const left = skipped.length === 0 ? "" : ` Of the others, ${skippedShifts(skipped)}.`;
-  return { ok: true, message: `Slot added.${on}${left} New ${day} shifts include ${volunteer.firstName} from now on.` };
+  return { ok: true, message: `Slot added: ${when}.${on}${left} New shifts it falls on include ${volunteer.firstName} from now on.` };
 }
 
 /** Ends a regular slot. Their upcoming shifts from it are released, so the

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 
 import type { AudienceInput } from "@satisfy/core/api";
-import { ROLE_LABEL, VOLUNTEER_ROLES, type VolunteerRole } from "@satisfy/core/domain";
+import { ROLE_LABEL, VOLUNTEER_ROLE_CHOICES, type VolunteerRole } from "@satisfy/core/domain";
 import { QueryScreen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -77,7 +77,7 @@ function Compose({ shiftId, shiftTypes }: { shiftId: string | null; shiftTypes: 
         </View>
         {kind === "ROLES" && (
           <Card style={{ gap: 8 }}>
-            {VOLUNTEER_ROLES.map((r) => <Choice key={r} multi label={r === "HARVEST" ? "Harvest pool" : ROLE_LABEL[r]} selected={roles.includes(r)} onPress={() => toggleRole(r)} />)}
+            {VOLUNTEER_ROLE_CHOICES.map((r) => <Choice key={r} multi label={r === "HARVEST" ? "Harvest pool" : ROLE_LABEL[r]} selected={roles.includes(r)} onPress={() => toggleRole(r)} />)}
           </Card>
         )}
         {kind === "SHIFT_TYPE" && (

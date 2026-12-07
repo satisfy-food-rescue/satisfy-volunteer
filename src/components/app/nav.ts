@@ -1,4 +1,4 @@
-import { BookOpen, CalendarCheck, CalendarDays, ClipboardCheck, ClipboardList, FileSignature, GraduationCap, HandHelping, Home, KeyRound, Sprout, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, FileSignature, GraduationCap, HandHelping, Home, KeyRound, Sprout, UserRound, type LucideIcon } from "lucide-react";
 import { AGREEMENTS_TITLE, RESOURCES_TITLE } from "@/lib/domain";
 
 // Where a volunteer can go, written once for the phone's tab bar and the
@@ -44,11 +44,26 @@ export const YOU_NAV: NavItem[] = [
 
 export type Nav = { primary: NavItem[]; me: NavItem; you: NavItem[] };
 
+/** Who the navigation is for: a volunteer, a harvest-only volunteer, or an
+ *  employee (paid staff, not in the volunteer pool). */
+export type NavAudience = "volunteer" | "harvest" | "staff";
+
+const STAFF_YOU = ["/app/agreements", "/app/resources", "/app/profile", "/app/security"];
+
 /** What a volunteer's navigation holds. Harvest-only volunteers never book
  *  warehouse or driver shifts, cover or hold a regular slot, so they get
  *  Home, Harvest, Training and Me, with Harvest as a tab of its own. Harvest
- *  attendance is there for a harvest's lead and for coordinators. */
-export function navFor(harvestOnly: boolean, attendance = false): Nav {
+ *  attendance is there for a harvest's lead and for coordinators. Employees
+ *  get the roster, their training and Me. */
+export function navFor(audience: NavAudience, attendance = false): Nav {
+  if (audience === "staff") {
+    return {
+      primary: [{ href: "/app/roster", label: "Roster", icon: CalendarRange }, TRAINING],
+      me: { ...ME_TAB, badgeNoun: undefined, also: STAFF_YOU.filter((p) => p !== ME_TAB.href) },
+      you: YOU_NAV.filter((i) => STAFF_YOU.includes(i.href)),
+    };
+  }
+  const harvestOnly = audience === "harvest";
   const you = attendance ? YOU_NAV.flatMap((i) => (i.href === HARVEST.href ? [i, ATTENDANCE] : [i])) : YOU_NAV;
   if (!harvestOnly) return { primary: PRIMARY_NAV, me: ME_TAB, you };
   return {

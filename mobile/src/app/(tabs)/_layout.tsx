@@ -35,6 +35,9 @@ export default function TabsLayout() {
   // place of Cover (open gaps are still on Home).
   const coordinator = data.coordinator ?? null;
   const onlyCoordinates = !!coordinator && !coordinator.alsoVolunteers;
+  // Employees read the roster (their Home) and do their training; nothing
+  // else applies to them, as on the website.
+  const staff = data.staff;
   const applications = coordinator?.applications ?? 0;
   return (
     <NativeTabs
@@ -51,21 +54,21 @@ export default function TabsLayout() {
         {/* One element whose props change, so the tab is not remounted when
             the session arrives. */}
         <NativeTabs.Trigger.Icon
-          sf={onlyCoordinates ? { default: "square.grid.2x2", selected: "square.grid.2x2.fill" } : { default: "house", selected: "house.fill" }}
-          md={onlyCoordinates ? "dashboard" : "home"}
+          sf={staff ? "calendar" : onlyCoordinates ? { default: "square.grid.2x2", selected: "square.grid.2x2.fill" } : { default: "house", selected: "house.fill" }}
+          md={staff ? "calendar_month" : onlyCoordinates ? "dashboard" : "home"}
         />
-        <NativeTabs.Trigger.Label>{onlyCoordinates ? "Today" : "Home"}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{staff ? "Roster" : onlyCoordinates ? "Today" : "Home"}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Badge hidden={!onlyCoordinates || !applications}>{badge(applications)}</NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(harvest)" hidden={!onlyHarvest || onlyCoordinates}>
+      <NativeTabs.Trigger name="(harvest)" hidden={staff || !onlyHarvest || onlyCoordinates}>
         <NativeTabs.Trigger.Icon sf={{ default: "leaf", selected: "leaf.fill" }} md="eco" />
         <NativeTabs.Trigger.Label>Harvest</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(shifts)" hidden={onlyHarvest || onlyCoordinates}>
+      <NativeTabs.Trigger name="(shifts)" hidden={staff || onlyHarvest || onlyCoordinates}>
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
         <NativeTabs.Trigger.Label>Shifts</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(cover)" hidden={onlyHarvest || !!coordinator}>
+      <NativeTabs.Trigger name="(cover)" hidden={staff || onlyHarvest || !!coordinator}>
         <NativeTabs.Trigger.Icon sf={{ default: "hand.raised", selected: "hand.raised.fill" }} md="volunteer_activism" />
         <NativeTabs.Trigger.Label>Cover</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Badge hidden={!data.badges.cover}>{badge(data.badges.cover)}</NativeTabs.Trigger.Badge>

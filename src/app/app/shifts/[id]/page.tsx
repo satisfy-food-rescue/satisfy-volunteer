@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ChevronRight, ClipboardCheck, Clock, HandHelping, MapPin, MessageSquareText, Store, UserRound, Users, type LucideIcon } from "lucide-react";
+import { ChevronRight, ClipboardCheck, Clock, HandHelping, MapPin, MessageSquareText, Navigation, Store, UserRound, Users, type LucideIcon } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { formatDay, formatDayLong, formatTimeRange, relativeDays, todayISO } from "@/lib/dates";
 import { shiftById } from "@/lib/roster";
@@ -17,6 +17,8 @@ import { crewNamesHidden, fullName } from "@/lib/domain";
 import { siteInductionStatus } from "@/lib/site-induction";
 import { canSeeAttendance, leadNameFor, leadsShift } from "@/lib/attendance";
 import { SiteInduction } from "@/components/app/site-induction";
+import { FirstAidMark } from "@/components/shared/first-aid-mark";
+import { isFirstAider } from "@/lib/first-aid";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Shift" };
@@ -88,10 +90,15 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
             <DetailRow icon={MapPin} term="Where">
               <p className="text-ink">{view.location}</p>
               {view.shift.template.route?.isVolunteerDriven && <p className="text-sm text-muted-foreground">Fully volunteer-driven route</p>}
+              {view.shift.mapUrl && (
+                <a href={view.shift.mapUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-teal-deep underline-offset-4 hover:underline">
+                  <Navigation className="size-4" aria-hidden /> Directions<span className="sr-only"> (opens the map)</span>
+                </a>
+              )}
             </DetailRow>
-            {view.shift.template.workingWith && (
+            {view.workingWith && (
               <DetailRow icon={UserRound} term="Working with">
-                <p className="text-ink">Working with {view.shift.template.workingWith}</p>
+                <p className="text-ink">Working with {view.workingWith}</p>
               </DetailRow>
             )}
             {donors.length > 0 && (
@@ -178,8 +185,9 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
                 {view.confirmed.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 px-4 py-3">
                     <AvatarBadge person={a.volunteer} size="sm" />
-                    <span className="min-w-0 flex-1 truncate font-semibold text-ink">
-                      {a.volunteerId === me.id ? "You" : fullName(a.volunteer)}
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span className="truncate font-semibold text-ink">{a.volunteerId === me.id ? "You" : fullName(a.volunteer)}</span>
+                      {isFirstAider(a.volunteer, today) && <FirstAidMark />}
                     </span>
                     {a.source === "COVER" && <Chip tone="info" size="sm">Covering</Chip>}
                     {a.source === "REGULAR" && <Chip tone="neutral" size="sm">Regular</Chip>}

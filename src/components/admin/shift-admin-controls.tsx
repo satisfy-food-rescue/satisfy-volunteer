@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, UserMinus, UserPlus, X, Ban, HandHelping, Loader2, Phone, Zap, Send, Trash2, Megaphone } from "lucide-react";
-import { addToShift, cancelShift, deleteDraftShift, publishShift, removeFromShift, setAttendance, setHarvestLead } from "@/app/admin/actions";
+import { addToShift, cancelShift, deleteDraftShift, publishShift, removeFromShift, setAttendance, setHarvestLead, setShiftStaff, setStaffSlot } from "@/app/admin/actions";
 import { OptionSelect } from "@/components/shared/option-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { calloutAudience } from "@/components/admin/shift-form";
@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { fullName, type VolunteerRole } from "@/lib/domain";
 import { cn } from "@/lib/utils";
+import { WEEKDAY_LONG, WEEKDAY_SHORT } from "@/lib/dates";
 
 export function AttendanceControls({ assignmentId, status, isPast }: { assignmentId: string; status: string; isPast: boolean }) {
   return (
@@ -260,5 +261,92 @@ export function HarvestLeadPicker({ shiftId, leadId, options }: { shiftId: strin
       </div>
       <p id="harvest-lead-hint" className="text-xs text-muted-foreground">Anyone in the harvest pool, or a coordinator. They are told, see the crew with phone numbers, and mark attendance from their phone on the day.</p>
     </div>
+  );
+}
+
+export type StaffChoice = { id: string; name: string; coordinator: boolean; busy?: string | null };
+
+/** "Phillipa (coordinator, away)". */
+function staffChoiceLabel(o: StaffChoice): string {
+  const notes = [o.coordinator && "coordinator", o.busy].filter(Boolean);
+  return notes.length ? `${o.name} (${notes.join(", ")})` : o.name;
+}
+
+/** Who drives or supervises on one day. Starts as the shift type's usual
+ *  person for the weekday; changing it tells the crew who they are with and
+ *  the new person that they are on. */
+export function ShiftStaffPicker({ shiftId, staffId, title, options }: { shiftId: string; staffId: string | null; title: string; options: StaffChoice[] }) {
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const label = title.charAt(0).toUpperCase() + title.slice(1);
+  const choose = (id: string | null) =>
+    start(async () => {
+      const r = await setShiftStaff(shiftId, id);
+      if (r.ok) {
+        toast.success(r.message);
+        router.refresh();
+      } else toast.error(r.error);
+    });
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="shift-staff">{label}</Label>
+      <div className="flex items-center gap-2">
+        <OptionSelect
+          id="shift-staff"
+          value={staffId ?? ""}
+          placeholder={`Pick the ${title}`}
+          onValueChange={(id) => choose(id)}
+          options={options.map((o) => ({ value: o.id, label: staffChoiceLabel(o) }))}
+          aria-describedby="shift-staff-hint"
+        />
+        {pending && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Saving" />}
+        {staffId && !pending && (
+          <Button variant="ghost" size="sm" className="h-11 shrink-0 text-muted-foreground" onClick={() => choose(null)}>
+            Remove
+          </Button>
+        )}
+      </div>
+      <p id="shift-staff-hint" className="text-xs text-muted-foreground">For this day only: the usual {title} for the weekday is set on the shift type. The crew are told who they are with, and the new {title} that they are on.</p>
+    </div>
+  );
+}
+
+const NOBODY = "none";
+
+/** The usual driver or supervisor on each weekday a shift type runs. New
+ *  shifts start with them; changing one moves the upcoming shifts that had
+ *  the old usual person (a day changed by hand keeps its change). */
+export function StaffSlotsEditor({ templateId, templateName, title, weekdays, slots, options }: { templateId: string; templateName: string; title: string; weekdays: number[]; slots: Record<number, string>; options: StaffChoice[] }) {
+  const [pending, start] = useTransition();
+  const [saving, setSaving] = useState<number | null>(null);
+  const router = useRouter();
+  const choose = (weekday: number, id: string) => {
+    setSaving(weekday);
+    start(async () => {
+      const r = await setStaffSlot(templateId, weekday, id === NOBODY ? null : id);
+      setSaving(null);
+      if (r.ok) {
+        toast.success(r.message);
+        router.refresh();
+      } else toast.error(r.error);
+    });
+  };
+  const choices = [{ value: NOBODY, label: "Nobody usually" }, ...options.map((o) => ({ value: o.id, label: o.coordinator ? `${o.name} (coordinator)` : o.name }))];
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-semibold text-ink">Usual {title}</legend>
+      <div className="grid grid-cols-1 gap-2 @xl/admin:grid-cols-2 @5xl/admin:grid-cols-3">
+        {weekdays.map((d) => {
+          const id = `staff-${templateId}-${d}`;
+          return (
+            <div key={d} className="flex items-center gap-2">
+              <Label htmlFor={id} className="w-10 shrink-0 text-sm font-semibold text-muted-foreground">{WEEKDAY_SHORT[d]}</Label>
+              <OptionSelect id={id} value={slots[d] ?? NOBODY} onValueChange={(v) => choose(d, v)} options={choices} aria-label={`Usual ${title} on ${templateName}, ${WEEKDAY_LONG[d]}`} className="min-w-0 flex-1" />
+              <span className="flex size-4 shrink-0 items-center">{pending && saving === d && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Saving" />}</span>
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }

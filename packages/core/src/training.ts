@@ -64,3 +64,16 @@ export function moduleParagraphs(content: string | null): string[] {
     .map((p) => p.trim())
     .filter(Boolean);
 }
+
+/** The line under "N of M modules current", for the web page and the native
+ *  screen. Employees do not book shifts, so theirs talks about the training
+ *  itself rather than what it unlocks. */
+export function trainingSummaryLine(s: { compliant: boolean; dueSoon: number; overdue: number }, staff = false): string {
+  const refreshers = `${s.dueSoon} refresher${s.dueSoon === 1 ? " is" : "s are"} due within 30 days.`;
+  if (staff) {
+    if (s.compliant) return s.dueSoon > 0 ? `All current. ${refreshers}` : "All current. We'll let you know when a refresher is due.";
+    return s.overdue > 0 ? "Some of your training is overdue. Book a session below or complete it online." : "Complete the modules below.";
+  }
+  if (s.compliant) return s.dueSoon > 0 ? `You can book any shift. ${refreshers}` : "All current. You can book any shift for your roles.";
+  return s.overdue > 0 ? "Overdue modules block new bookings for the shifts that need them. Your regular slot keeps running." : "Complete the modules below before your first shift.";
+}

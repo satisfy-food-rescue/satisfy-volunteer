@@ -8,6 +8,7 @@ export const VOLUNTEER_ROLES = [
   "DRIVERS_ASSISTANT",
   "VOLUNTEER_DRIVER",
   "HARVEST",
+  "STAFF",
 ] as const;
 export type VolunteerRole = (typeof VOLUNTEER_ROLES)[number];
 
@@ -17,6 +18,7 @@ export const ROLE_LABEL: Record<VolunteerRole, string> = {
   DRIVERS_ASSISTANT: "Driver help",
   VOLUNTEER_DRIVER: "Volunteer driver",
   HARVEST: "Harvest",
+  STAFF: "Employee",
 };
 
 export const ROLE_SHORT: Record<VolunteerRole, string> = {
@@ -25,6 +27,7 @@ export const ROLE_SHORT: Record<VolunteerRole, string> = {
   DRIVERS_ASSISTANT: "Driver help",
   VOLUNTEER_DRIVER: "Driver",
   HARVEST: "Harvest",
+  STAFF: "Employee",
 };
 
 /** What each role involves, for someone signing up. */
@@ -34,6 +37,7 @@ export const ROLE_DESCRIPTION: Record<VolunteerRole, string> = {
   DRIVERS_ASSISTANT: "Ride along on a pickup route and help the driver load and deliver.",
   VOLUNTEER_DRIVER: "Drive a pickup route. Needs a current full driver licence.",
   HARVEST: "Pick fruit from local trees and orchards when it is in season.",
+  STAFF: "Paid Satisfy staff: training, the roster to look at, and the shifts and sessions they are on.",
 };
 
 /** The harvest pool is the HARVEST role. Unlike the other roles, volunteers
@@ -46,6 +50,15 @@ export const HARVEST_ROLE: VolunteerRole = "HARVEST";
  *  cannot book shifts, only training. */
 export const TRAINING_ROLE: VolunteerRole = "TRAINING";
 
+/** Every employee holds the Employee role, and only employees do, so
+ *  training, agreements, resources and announcements can be aimed at staff
+ *  with the same role pickers as volunteers. Never a kind of shift. */
+export const STAFF_ROLE: VolunteerRole = "STAFF";
+
+/** The roles a coordinator can give a volunteer: all but Employee, which
+ *  comes with an employee account. */
+export const VOLUNTEER_ROLE_CHOICES = VOLUNTEER_ROLES.filter((r) => r !== "STAFF");
+
 /** The roles a coordinator gives after training. */
 export const REGULAR_ROLES = ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"] as const satisfies readonly VolunteerRole[];
 
@@ -57,7 +70,7 @@ export function isRegularRole(role: VolunteerRole): boolean {
  *  role except training. Kept the same type as VolunteerRole, since a shift
  *  type's kind is stored as one. */
 export type ShiftKind = VolunteerRole;
-export const SHIFT_KINDS = VOLUNTEER_ROLES.filter((r) => r !== "TRAINING") as readonly Exclude<VolunteerRole, "TRAINING">[];
+export const SHIFT_KINDS = VOLUNTEER_ROLES.filter((r) => r !== "TRAINING" && r !== "STAFF") as readonly Exclude<VolunteerRole, "TRAINING" | "STAFF">[];
 
 export const SHIFT_KIND_LABEL: Record<ShiftKind, string> = {
   TRAINING: "Training",
@@ -65,7 +78,21 @@ export const SHIFT_KIND_LABEL: Record<ShiftKind, string> = {
   DRIVERS_ASSISTANT: "Driver help",
   VOLUNTEER_DRIVER: "Volunteer driver",
   HARVEST: "Harvest",
+  STAFF: "Staff",
 };
+
+/** What the staff member on a shift is to the crew: the driver on a route,
+ *  the supervisor at the warehouse. */
+export function staffTitle(kind: ShiftKind): string {
+  return kind === "DRIVERS_ASSISTANT" ? "driver" : kind === "WAREHOUSE" ? "supervisor" : "staff";
+}
+
+/** Shifts that run with a staff member beside the volunteers: a route with a
+ *  staff driver (not a volunteer-driven one) and the warehouse. Without one
+ *  picked, the coordinator sees the shift flagged. */
+export function needsStaff(kind: ShiftKind, volunteerDriven: boolean): boolean {
+  return (kind === "DRIVERS_ASSISTANT" && !volunteerDriven) || kind === "WAREHOUSE";
+}
 
 /** Ad hoc kinds are created one shift at a time, not from a weekly pattern.
  *  They have no regulars, so an unfilled place is not a gap to cover: it is
@@ -88,7 +115,9 @@ export const ATTENDANCE_DAYS_AFTER = 7;
 /** Harvests a lead sees ahead of the day, to know their crew. */
 export const LEAD_DAYS_AHEAD = 28;
 
-export type AccountRole = "ADMIN" | "VOLUNTEER";
+/** STAFF: a paid employee (see STAFF_ROLE). Not in the volunteer pool. */
+export type AccountRole = "ADMIN" | "VOLUNTEER" | "STAFF";
+export const ACCOUNT_ROLE_LABEL: Record<AccountRole, string> = { ADMIN: "Coordinator", VOLUNTEER: "Volunteer", STAFF: "Employee" };
 
 /** Which coordinator emails an admin gets. Every coordinator sees the whole
  *  admin; this only picks the alerts. */
@@ -149,7 +178,10 @@ export const TRAINING_STATUS_LABEL: Record<TrainingStatus, string> = {
 export type TrainingMethod = "SESSION" | "ONLINE" | "COORDINATOR" | "NOT_APPLICABLE";
 export type RsvpStatus = "GOING" | "DECLINED";
 
-export type ApplicationStatus = "PENDING" | "APPROVED" | "DECLINED";
+/** WAITLISTED: no role free yet. They are told, and stay on the list until
+ *  approved or declined. */
+export type ApplicationStatus = "PENDING" | "APPROVED" | "DECLINED" | "WAITLISTED";
+export const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = { PENDING: "Waiting for review", APPROVED: "Approved", DECLINED: "Not approved", WAITLISTED: "Waitlisted" };
 
 /** Where someone signed up: the website or the app. A plain string column,
  *  not a Postgres enum. */
@@ -198,7 +230,13 @@ export type EmailKind =
   | "DOCUMENT_UPDATED"
   | "RESOURCE_ADDED"
   | "HARVEST_LEAD"
-  | "SITE_INDUCTION_UPDATED";
+  | "SITE_INDUCTION_UPDATED"
+  | "APPLICATION_WAITLISTED"
+  | "HARVEST_SIGNUP"
+  | "APPLICATION_DECLINED"
+  | "STAFF_CHANGED"
+  | "STAFF_ASSIGNED"
+  | "SESSION_TRAINER";
 
 export const EMAIL_KIND_LABEL: Record<EmailKind, string> = {
   TRAINING_DUE_SOON: "Training due soon",
@@ -236,6 +274,12 @@ export const EMAIL_KIND_LABEL: Record<EmailKind, string> = {
   RESOURCE_ADDED: "New resource",
   HARVEST_LEAD: "Harvest lead",
   SITE_INDUCTION_UPDATED: "Site induction updated",
+  APPLICATION_WAITLISTED: "Application waitlisted",
+  HARVEST_SIGNUP: "New harvest volunteer",
+  APPLICATION_DECLINED: "Application not approved",
+  STAFF_CHANGED: "Change of staff on a shift",
+  STAFF_ASSIGNED: "Put on a shift as staff",
+  SESSION_TRAINER: "Running a training session",
 };
 
 export type Channel = "EMAIL" | "PUSH";
@@ -316,6 +360,24 @@ export const DOCUMENT_ACCEPTANCE_LABEL: Record<DocumentAcceptance, string> = {
  *  can look at any time, on the web and in the app. */
 export const AGREEMENTS_TITLE = "Agreements";
 export const RESOURCES_TITLE = "Resources";
+
+/** How often a regular slot comes round (see slots.ts). */
+export type RegularFrequency = "WEEKLY" | "FORTNIGHTLY" | "MONTHLY";
+export const REGULAR_FREQUENCIES = ["WEEKLY", "FORTNIGHTLY", "MONTHLY"] as const satisfies readonly RegularFrequency[];
+export const REGULAR_FREQUENCY_LABEL: Record<RegularFrequency, string> = { WEEKLY: "Every week", FORTNIGHTLY: "Every second week", MONTHLY: "Once a month" };
+
+/** Where a harvest's site form stands, as on Satisfy's paper template. */
+export type SiteFormStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "NEEDS_UPDATE";
+export const SITE_FORM_STATUSES = ["DRAFT", "IN_REVIEW", "APPROVED", "NEEDS_UPDATE"] as const satisfies readonly SiteFormStatus[];
+export const SITE_FORM_STATUS_LABEL: Record<SiteFormStatus, string> = { DRAFT: "Draft", IN_REVIEW: "In review", APPROVED: "Approved", NEEDS_UPDATE: "Needs update" };
+
+/** A first aid certificate is recorded, not required: it marks trained
+ *  first aiders on shifts and harvests while it is current. */
+export function firstAidCurrent(v: { firstAidOn: string | null; firstAidExpiresOn: string | null }, today: string): boolean {
+  if (v.firstAidOn === null && v.firstAidExpiresOn === null) return false;
+  return v.firstAidExpiresOn === null || v.firstAidExpiresOn >= today;
+}
+export const FIRST_AID_LABEL = "First aider";
 
 /** A Ministry of Justice check is renewed this often. */
 export const MOJ_CHECK_YEARS = 3;

@@ -127,6 +127,39 @@ export function formatDayRange(startISO: string, endISO: string): string {
   return startISO === endISO ? formatDay(startISO) : `${formatDay(startISO)} to ${formatDay(endISO)}`;
 }
 
+/** "Mon to Fri", "Mon to Wed, Fri", "Tue, Thu": ISO weekdays, with runs of
+ *  three or more days shown as a range. */
+export function formatWeekdays(weekdays: readonly number[]): string {
+  const days = [...new Set(weekdays)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < days.length; ) {
+    let j = i;
+    while (j + 1 < days.length && days[j + 1] === days[j]! + 1) j++;
+    if (j - i >= 2) parts.push(`${WEEKDAY_SHORT[days[i]!]} to ${WEEKDAY_SHORT[days[j]!]}`);
+    else for (let k = i; k <= j; k++) parts.push(WEEKDAY_SHORT[days[k]!]!);
+    i = j + 1;
+  }
+  return parts.join(", ");
+}
+
+/** The same duty on several days of one week reads once: "Mon to Fri ·
+ *  8am - 11:30am · Driver help, driver" rather than five lines that differ
+ *  only by the day. A duty on one day keeps its date ("Mon 7 Dec"). Groups
+ *  keep the order of their first day. */
+export function groupWeekDuties<T extends { iso: string; time: string; text: string }>(duties: readonly T[]): { key: string; days: string; time: string; text: string }[] {
+  const groups = new Map<string, T[]>();
+  for (const d of [...duties].sort((a, b) => a.iso.localeCompare(b.iso))) {
+    const key = `${d.time}|${d.text}`;
+    groups.set(key, [...(groups.get(key) ?? []), d]);
+  }
+  return [...groups.entries()].map(([key, list]) => ({
+    key,
+    days: list.length === 1 ? formatDay(list[0]!.iso) : formatWeekdays(list.map((d) => weekdayOf(d.iso))),
+    time: list[0]!.time,
+    text: list[0]!.text,
+  }));
+}
+
 /** "6 Oct" */
 export function formatDayShort(iso: string): string {
   const d = isoToDate(iso);

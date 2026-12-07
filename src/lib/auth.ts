@@ -33,7 +33,7 @@ export async function sendSignInLink(volunteer: Volunteer, purpose: LinkPurpose)
   const url = absoluteUrl(`/reset-password?token=${raw}`);
   const draft =
     purpose === "INVITE"
-      ? accountInvite({ firstName: volunteer.firstName, expiresDays: hours / 24, coordinator: volunteer.role === "ADMIN" })
+      ? accountInvite({ firstName: volunteer.firstName, expiresDays: hours / 24, coordinator: volunteer.role === "ADMIN", staff: volunteer.role === "STAFF" })
       : passwordReset({ firstName: volunteer.firstName, expiresHours: hours, hasPassword: volunteer.passwordHash !== null });
   return sendSignInLinkEmail(volunteer, draft, url);
 }

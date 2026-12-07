@@ -172,6 +172,23 @@ const TRAINING_OVERDUE = spec({
   ctaLabel: "{button}",
 });
 
+// Employees do not book shifts or hold a regular slot, so theirs leaves out
+// what an overdue module blocks.
+const TRAINING_OVERDUE_STAFF = spec({
+  key: "training-overdue-staff",
+  kind: "TRAINING_OVERDUE",
+  channel: "EMAIL",
+  name: "Training overdue (employee)",
+  audience: "volunteer",
+  when: "When an employee's module runs out, then weekly until it is refreshed.",
+  placeholders: { firstName: FIRST_NAME, moduleName: "The module", expiredDate: "The date it ran out", howToRefresh: "How to refresh it: online in the app, or at an in-person session", button: "Complete it now, or Book a session" },
+  sample: { firstName: "Dave", moduleName: "Manual Handling", expiredDate: "20 October 2026", howToRefresh: "This one is quick: open the Training tab, read the short refresher and tick the confirmation box. Your record updates straight away.", button: "Complete it now" },
+  subject: "Action needed: {moduleName} refresher is overdue",
+  preview: "{moduleName} expired on {expiredDate}.",
+  body: `Kia ora {firstName},\n\nYour {moduleName} training expired on {expiredDate}. Please refresh it so your record stays current.\n\n{howToRefresh}\n\nWe send this reminder weekly while the training is overdue.\n\n${SIGN_OFF}`,
+  ctaLabel: "{button}",
+});
+
 export function trainingOverdue(p: { firstName: string; moduleName: string; expiredISO: string; online: boolean; blocks: string }): EmailDraft {
   return build(
     TRAINING_OVERDUE,
@@ -180,6 +197,22 @@ export function trainingOverdue(p: { firstName: string; moduleName: string; expi
       moduleName: p.moduleName,
       expiredDate: formatDate(p.expiredISO),
       blocks: p.blocks,
+      howToRefresh: p.online
+        ? "This one is quick: open the Training tab, read the short refresher and tick the confirmation box. Your record updates straight away."
+        : "Please book into the next in-person session from the Training tab, or reply to this email and we will find a time that suits.",
+      button: p.online ? "Complete it now" : "Book a session",
+    },
+    { ctaHref: "/app/training" },
+  );
+}
+
+export function trainingOverdueStaff(p: { firstName: string; moduleName: string; expiredISO: string; online: boolean }): EmailDraft {
+  return build(
+    TRAINING_OVERDUE_STAFF,
+    {
+      firstName: p.firstName,
+      moduleName: p.moduleName,
+      expiredDate: formatDate(p.expiredISO),
       howToRefresh: p.online
         ? "This one is quick: open the Training tab, read the short refresher and tick the confirmation box. Your record updates straight away."
         : "Please book into the next in-person session from the Training tab, or reply to this email and we will find a time that suits.",
@@ -1180,26 +1213,110 @@ const APPLICATION_APPROVED = spec({
   channel: "EMAIL",
   name: "Application approved",
   audience: "volunteer",
-  when: "When you approve their application.",
-  placeholders: { firstName: FIRST_NAME, firstStep: "Their first step: the initial visit" },
-  sample: { firstName: "Jess", firstStep: "Your first step is your initial visit to the warehouse. Our volunteer coordinator will give you a call to find a time that suits, or you can book one from the Training tab." },
+  when: "When you approve their application, or straight away when harvests are all they signed up for.",
+  placeholders: { firstName: FIRST_NAME, firstStep: "Their first step: the initial visit, or the harvest training for harvest volunteers" },
+  sample: { firstName: "Jess", firstStep: "Your first step is your initial visit to the warehouse. Our volunteer coordinator will give you a call to find a time that suits, or you can book one from the Training tab. Once your in-person training is complete you can book shifts, choose a regular slot, and join the harvest pool for seasonal picking." },
   subject: "Welcome to Satisfy Food Rescue",
   preview: "Your volunteer application has been approved.",
-  body: `Kia ora {firstName},\n\nGreat news, your application to volunteer with Satisfy has been approved. Nau mai, haere mai.\n\n{firstStep}\n\nOnce your in-person training is complete you can book shifts, choose a regular weekly slot, and join the harvest pool for seasonal picking.\n\n${SIGN_OFF}`,
+  body: `Kia ora {firstName},\n\nGreat news, your application to volunteer with Satisfy has been approved. Nau mai, haere mai.\n\n{firstStep}\n\n${SIGN_OFF}`,
   ctaLabel: "Open the volunteer app",
 });
 
-export function applicationApproved(p: { firstName: string; inductionAt?: Date; inductionLocation?: string }): EmailDraft {
+/** `harvestOnly`: they signed up for harvests alone, so they are in the
+ *  harvest pool with its online training to do, and no initial visit. */
+export function applicationApproved(p: { firstName: string; inductionAt?: Date; inductionLocation?: string; harvestOnly?: boolean }): EmailDraft {
   return build(
     APPLICATION_APPROVED,
     {
       firstName: p.firstName,
-      firstStep: p.inductionAt
-        ? `Your first step is your initial visit to the warehouse on ${formatInstant(p.inductionAt)} at ${p.inductionLocation ?? "the Rangiora warehouse"}. We have pencilled you in; please confirm from the Training tab.`
-        : "Your first step is your initial visit to the warehouse. Our volunteer coordinator will give you a call to find a time that suits, or you can book one from the Training tab.",
+      firstStep: p.harvestOnly
+        ? "You are in our harvest pool. Your first step is the harvest training, which you can do online in the volunteer app. Once it is done you can sign up for harvests as they come up, and we will let you know about each one."
+        : p.inductionAt
+          ? `Your first step is your initial visit to the warehouse on ${formatInstant(p.inductionAt)} at ${p.inductionLocation ?? "the Rangiora warehouse"}. We have pencilled you in; please confirm from the Training tab. Once your in-person training is complete you can book shifts, choose a regular slot, and join the harvest pool for seasonal picking.`
+          : "Your first step is your initial visit to the warehouse. Our volunteer coordinator will give you a call to find a time that suits, or you can book one from the Training tab. Once your in-person training is complete you can book shifts, choose a regular slot, and join the harvest pool for seasonal picking.",
     },
     { ctaHref: "/app" },
   );
+}
+
+const HARVEST_SIGNUP = spec({
+  key: "harvest-signup",
+  kind: "HARVEST_SIGNUP",
+  channel: "EMAIL",
+  name: "New harvest volunteer",
+  audience: "coordinator",
+  when: "When someone signs up for harvests alone. They are approved straight away and join the harvest pool.",
+  placeholders: { name: "Their full name", suburb: "Their suburb", source: "website or app", availability: "When they are free, as they wrote it", message: "Their message, when they left one" },
+  sample: { name: "Tom Walker", suburb: "Oxford", source: "website", availability: "Most weekends.", message: "We have a feijoa tree too." },
+  subject: "{name} joined the harvest pool",
+  preview: "Signed up for harvests on the {source}. {availability}",
+  body: `{name} from {suburb} signed up for harvests on the {source}, so they were approved straight away and are now in the harvest pool. They have been emailed an invite to sign in and do the harvest training.\n\nAvailability: {availability}\n\nTheir message: "{message}"\n\n${COORDINATOR_SIGN_OFF}`,
+  ctaLabel: "Open their profile",
+});
+
+/** Tells the harvest coordinators about someone who joined the harvest pool
+ *  by signing up for harvests alone. */
+export function harvestSignup(p: { volunteerId: string; name: string; source: "website" | "app"; suburb: string; availability: string; message: string | null }): EmailDraft {
+  return build(HARVEST_SIGNUP, { name: p.name, suburb: p.suburb, source: p.source, availability: sentence(p.availability), message: p.message ?? "" }, { ctaHref: `/admin/volunteers/${p.volunteerId}` });
+}
+
+const OUTCOME_PLACEHOLDERS = { firstName: "Their first name", note: "Your note to them, when you write one" };
+
+const APPLICATION_WAITLISTED = spec({
+  key: "application-waitlisted",
+  kind: "APPLICATION_WAITLISTED",
+  channel: "EMAIL",
+  name: "Application waitlisted",
+  audience: "applicant",
+  when: "When you put an application on the waiting list.",
+  placeholders: OUTCOME_PLACEHOLDERS,
+  sample: { firstName: "Aroha", note: "Saturday mornings fill up fast, so we'll call you as soon as a place comes up." },
+  subject: "You're on our volunteer waiting list",
+  preview: "We don't have a place for you just yet, but we will be in touch.",
+  body: `Kia ora {firstName},
+
+Thank you so much for wanting to volunteer with Satisfy Food Rescue. Right now all our volunteer places for the roles you chose are filled, so we have put you on our waiting list.
+
+{note}
+
+We will be in touch as soon as a place comes up. If anything changes in the meantime, just reply to this email.
+
+${SIGN_OFF}`,
+});
+
+/** To an applicant put on the waiting list: no account yet. */
+export function applicationWaitlisted(p: { firstName: string; note: string | null }): EmailDraft {
+  return build(APPLICATION_WAITLISTED, { firstName: p.firstName, note: p.note ? sentence(p.note) : "" });
+}
+
+const APPLICATION_DECLINED = spec({
+  key: "application-declined",
+  kind: "APPLICATION_DECLINED",
+  channel: "EMAIL",
+  name: "Application not approved",
+  audience: "applicant",
+  when: "When you decline an application and choose to email them.",
+  placeholders: OUTCOME_PLACEHOLDERS,
+  sample: { firstName: "Aroha", note: "Our driver roles need a full licence, which you mentioned you are still working towards." },
+  subject: "Your volunteer application",
+  preview: "Thank you for wanting to volunteer with Satisfy.",
+  body: `Kia ora {firstName},
+
+Thank you for wanting to volunteer with Satisfy Food Rescue, and for taking the time to sign up.
+
+Unfortunately we are not able to offer you a volunteer place at the moment.
+
+{note}
+
+We really appreciate your support for rescuing kai in our community. If you have any questions, just reply to this email.
+
+${SIGN_OFF}`,
+});
+
+/** To an applicant whose application is declined, when the coordinator
+ *  chooses to tell them. */
+export function applicationDeclined(p: { firstName: string; note: string | null }): EmailDraft {
+  return build(APPLICATION_DECLINED, { firstName: p.firstName, note: p.note ? sentence(p.note) : "" });
 }
 
 const INVITE_PLACEHOLDERS = { firstName: "Their first name", days: "How many days the link works" };
@@ -1234,11 +1351,27 @@ const COORDINATOR_INVITE = spec({
   ctaLabel: "Set up my account",
 });
 
+const STAFF_INVITE = spec({
+  key: "staff-invite",
+  kind: "ACCOUNT_INVITE",
+  channel: "EMAIL",
+  name: "Employee account invite",
+  audience: "volunteer",
+  when: "When an employee account is made for a member of staff. The button signs them in.",
+  placeholders: INVITE_PLACEHOLDERS,
+  sample: { firstName: "Sam", days: "7" },
+  subject: "Set up your Satisfy staff account",
+  preview: "Choose a password to sign in. The link works for {days} days.",
+  body: `Kia ora {firstName},\n\nYou have a staff account for the Satisfy volunteer system. Choose a password to sign in, on the website or in the Satisfy volunteer app, to see the roster (including the days you drive, supervise or train) and to do your own training.\n\nThe link works once and for {days} days. If this address is your Google account, you can also just sign in with Google.\n\nNot expecting this? You can ignore it.\n\n${SIGN_OFF}`,
+  ctaLabel: "Set up my account",
+});
+
 /** Sent when an admin creates an account. The button carries a single-use
- *  link that is never stored, so the logged copy has no link. A coordinator
- *  account gets its own wording, since it opens the admin, not the app. */
-export function accountInvite(p: { firstName: string; expiresDays: number; coordinator?: boolean }): EmailDraft {
-  return build(p.coordinator ? COORDINATOR_INVITE : ACCOUNT_INVITE, { firstName: p.firstName, days: String(p.expiresDays) });
+ *  link that is never stored, so the logged copy has no link. Coordinator
+ *  and employee accounts get their own wording, since they do not book
+ *  shifts. */
+export function accountInvite(p: { firstName: string; expiresDays: number; coordinator?: boolean; staff?: boolean }): EmailDraft {
+  return build(p.coordinator ? COORDINATOR_INVITE : p.staff ? STAFF_INVITE : ACCOUNT_INVITE, { firstName: p.firstName, days: String(p.expiresDays) });
 }
 
 const RESET_PLACEHOLDERS = { firstName: FIRST_NAME, hours: "How many hours the link works" };
@@ -1398,6 +1531,179 @@ export function accountDeleted(p: { volunteerName: string; releasedShifts: numbe
 }
 
 // ---------------------------------------------------------------------------
+// Staff on shifts and training sessions
+// ---------------------------------------------------------------------------
+
+const STAFF_CHANGE_PLACEHOLDERS = { firstName: FIRST_NAME, shiftName: SHIFT_NAME, day: DAY, date: LONG_DATE, time: TIME, who: "Who they are with now, e.g. You'll be with Sarah Jones, your driver for the day." };
+const STAFF_CHANGE_SAMPLE = { firstName: "Tony", shiftName: "Route 2: Rangiora and Woodend", day: "Tue 10 Nov", date: "Tuesday 10 November", time: "8:30am - 12:30pm", who: "You'll be with Sarah Jones, your driver for the day." };
+
+const STAFF_CHANGED = spec({
+  key: "staff-changed",
+  kind: "STAFF_CHANGED",
+  channel: "EMAIL",
+  name: "Change of staff on a shift",
+  audience: "volunteer",
+  when: "When you change the staff member (driver or supervisor) on a shift they are booked on.",
+  placeholders: STAFF_CHANGE_PLACEHOLDERS,
+  sample: STAFF_CHANGE_SAMPLE,
+  subject: "Change for {shiftName}, {day}",
+  preview: "{who}",
+  body: `Kia ora {firstName},
+
+A quick heads-up about {shiftName} on {date}, {time}. {who}
+
+Nothing else has changed, and you are still on the shift.
+
+${SIGN_OFF}`,
+  ctaLabel: "Open the shift",
+});
+
+const STAFF_CHANGED_PUSH = spec({
+  key: "staff-changed-push",
+  kind: "STAFF_CHANGED",
+  channel: "PUSH",
+  name: "Change of staff on a shift (push)",
+  audience: "volunteer",
+  when: "With the email, to volunteers with the app on their phone.",
+  placeholders: STAFF_CHANGE_PLACEHOLDERS,
+  sample: STAFF_CHANGE_SAMPLE,
+  subject: "Change for {day}",
+  preview: "{who}",
+  body: "{shiftName}, {date}, {time}. {who}",
+  ctaLabel: "Open the shift",
+});
+
+type StaffChangeParams = { firstName: string; shiftName: string; dateISO: string; start: string; end: string; shiftId: string; staffName: string | null; staffTitle: string };
+
+function staffChangeValues(p: StaffChangeParams) {
+  const who = p.staffName ? `You'll be with ${p.staffName}, your ${p.staffTitle} for the day.` : `Your ${p.staffTitle} for the day is still to be confirmed. We'll let you know.`;
+  return { firstName: p.firstName, shiftName: p.shiftName, day: formatDay(p.dateISO), date: formatDayLong(p.dateISO), time: formatTimeRange(p.start, p.end), who };
+}
+
+/** To the crew of a shift when its staff member changes, so driver help
+ *  know who they are riding with. */
+export function staffChanged(p: StaffChangeParams): EmailDraft {
+  return build(STAFF_CHANGED, staffChangeValues(p), { ctaHref: `/app/shifts/${p.shiftId}` });
+}
+
+export function staffChangedPush(p: StaffChangeParams): EmailDraft {
+  return build(STAFF_CHANGED_PUSH, staffChangeValues(p), { ctaHref: `/app/shifts/${p.shiftId}` });
+}
+
+const STAFF_ASSIGNED_PLACEHOLDERS = { firstName: "The employee's first name", shiftName: SHIFT_NAME, day: DAY, date: LONG_DATE, time: TIME, staffTitle: "What they are on the shift: driver, supervisor", crew: "Who is on it, e.g. Working with Tony Ratana." , changedBy: "Your first name" };
+const STAFF_ASSIGNED_SAMPLE = { firstName: "Sarah", shiftName: "Route 2: Rangiora and Woodend", day: "Tue 10 Nov", date: "Tuesday 10 November", time: "8:30am - 12:30pm", staffTitle: "driver", crew: "Working with Tony Ratana.", changedBy: "Phillipa" };
+
+const STAFF_ASSIGNED = spec({
+  key: "staff-assigned",
+  kind: "STAFF_ASSIGNED",
+  channel: "EMAIL",
+  name: "Put on a shift as staff",
+  audience: "volunteer",
+  when: "When you put an employee on one day's shift as its driver or supervisor (not their usual weekly days).",
+  placeholders: STAFF_ASSIGNED_PLACEHOLDERS,
+  sample: STAFF_ASSIGNED_SAMPLE,
+  subject: "You're on {shiftName}, {day}",
+  preview: "{date}, {time}, as the {staffTitle}.",
+  body: `Kia ora {firstName},
+
+{changedBy} has put you on {shiftName} on {date}, {time}, as the {staffTitle}.
+
+{crew}
+
+The whole roster is in the app and on the website.
+
+${SIGN_OFF}`,
+  ctaLabel: "Open the roster",
+});
+
+const STAFF_ASSIGNED_PUSH = spec({
+  key: "staff-assigned-push",
+  kind: "STAFF_ASSIGNED",
+  channel: "PUSH",
+  name: "Put on a shift as staff (push)",
+  audience: "volunteer",
+  when: "With the email, to employees with the app on their phone.",
+  placeholders: STAFF_ASSIGNED_PLACEHOLDERS,
+  sample: STAFF_ASSIGNED_SAMPLE,
+  subject: "You're on {shiftName}",
+  preview: "{day}, {time}, as the {staffTitle}.",
+  body: "{changedBy} has put you on {shiftName} on {date}, {time}, as the {staffTitle}. {crew}",
+  ctaLabel: "Open the roster",
+});
+
+type StaffAssignedParams = { firstName: string; shiftName: string; dateISO: string; start: string; end: string; staffTitle: string; crew: string[]; changedBy: string };
+
+function staffAssignedValues(p: StaffAssignedParams) {
+  const crew = p.crew.length === 0 ? "Nobody is booked on it yet." : `Working with ${p.crew.length === 1 ? p.crew[0] : `${p.crew.slice(0, -1).join(", ")} and ${p.crew.at(-1)}`}.`;
+  return { firstName: p.firstName, shiftName: p.shiftName, day: formatDay(p.dateISO), date: formatDayLong(p.dateISO), time: formatTimeRange(p.start, p.end), staffTitle: p.staffTitle, crew, changedBy: p.changedBy };
+}
+
+/** To an employee put on one day's shift, so a swap for sickness reaches
+ *  them in writing and on their phone. */
+export function staffAssigned(p: StaffAssignedParams): EmailDraft {
+  return build(STAFF_ASSIGNED, staffAssignedValues(p), { ctaHref: `/app/roster?date=${p.dateISO}` });
+}
+
+export function staffAssignedPush(p: StaffAssignedParams): EmailDraft {
+  return build(STAFF_ASSIGNED_PUSH, staffAssignedValues(p), { ctaHref: `/app/roster?date=${p.dateISO}` });
+}
+
+const SESSION_TRAINER_PLACEHOLDERS = { firstName: "The trainer's first name", moduleName: "The module", when: "The day and time", location: "Where it is", going: "How many are booked in, e.g. 4 people are booked in so far.", changedBy: "Your first name" };
+const SESSION_TRAINER_SAMPLE = { firstName: "Sarah", moduleName: "T2 Sorting", when: "Fri 13 Nov, 10:30am", location: "Satisfy warehouse, Rangiora", going: "4 people are booked in so far.", changedBy: "Phillipa" };
+
+const SESSION_TRAINER = spec({
+  key: "session-trainer",
+  kind: "SESSION_TRAINER",
+  channel: "EMAIL",
+  name: "Running a training session",
+  audience: "volunteer",
+  when: "When you make someone the trainer for an in-person training session.",
+  placeholders: SESSION_TRAINER_PLACEHOLDERS,
+  sample: SESSION_TRAINER_SAMPLE,
+  subject: "You're running {moduleName}, {when}",
+  preview: "At {location}.",
+  body: `Kia ora {firstName},
+
+{changedBy} has put you down to run the {moduleName} training session on {when} at {location}.
+
+{going}
+
+Who is booked in is on the roster in the app and on the website. If you can't make it, let the volunteer coordinator know so they can find someone else.
+
+${SIGN_OFF}`,
+  ctaLabel: "Open the roster",
+});
+
+const SESSION_TRAINER_PUSH = spec({
+  key: "session-trainer-push",
+  kind: "SESSION_TRAINER",
+  channel: "PUSH",
+  name: "Running a training session (push)",
+  audience: "volunteer",
+  when: "With the email, to trainers with the app on their phone.",
+  placeholders: SESSION_TRAINER_PLACEHOLDERS,
+  sample: SESSION_TRAINER_SAMPLE,
+  subject: "You're running {moduleName}",
+  preview: "{when}, at {location}.",
+  body: "{changedBy} has put you down to run {moduleName} on {when} at {location}. {going}",
+  ctaLabel: "Open the roster",
+});
+
+type SessionTrainerParams = { firstName: string; moduleName: string; startsAt: Date; dateISO: string; location: string; going: number; changedBy: string };
+
+function sessionTrainerValues(p: SessionTrainerParams) {
+  return { firstName: p.firstName, moduleName: p.moduleName, when: formatInstant(p.startsAt), location: p.location, going: p.going === 0 ? "Nobody is booked in yet." : `${p.going} ${p.going === 1 ? "person is" : "people are"} booked in so far.`, changedBy: p.changedBy };
+}
+
+export function sessionTrainer(p: SessionTrainerParams): EmailDraft {
+  return build(SESSION_TRAINER, sessionTrainerValues(p), { ctaHref: `/app/roster?date=${p.dateISO}` });
+}
+
+export function sessionTrainerPush(p: SessionTrainerParams): EmailDraft {
+  return build(SESSION_TRAINER_PUSH, sessionTrainerValues(p), { ctaHref: `/app/roster?date=${p.dateISO}` });
+}
+
+// ---------------------------------------------------------------------------
 // Coordinators' wording
 // ---------------------------------------------------------------------------
 
@@ -1443,6 +1749,10 @@ export const TEMPLATES = [
   HARVEST_LEAD_PUSH,
   SITE_INDUCTION_UPDATED,
   SITE_INDUCTION_UPDATED_PUSH,
+  STAFF_CHANGED,
+  STAFF_CHANGED_PUSH,
+  STAFF_ASSIGNED,
+  STAFF_ASSIGNED_PUSH,
   SHIFT_CANCELLED,
   SHIFT_CANCELLED_PUSH,
   SHIFT_PUBLISHED,
@@ -1451,11 +1761,14 @@ export const TEMPLATES = [
   HARVEST_CALLOUT_PUSH,
   TRAINING_DUE_SOON,
   TRAINING_OVERDUE,
+  TRAINING_OVERDUE_STAFF,
   TRAINING_COMPLETED,
   SESSION_CONFIRMED,
   SESSION_CHANGED,
   SESSION_CANCELLED,
   INITIAL_VISIT_BOOKED,
+  SESSION_TRAINER,
+  SESSION_TRAINER_PUSH,
   MOJ_CHECK_RECORDED,
   MOJ_RENEWAL_DUE,
   MOJ_EXPIRED,
@@ -1468,8 +1781,11 @@ export const TEMPLATES = [
   APPLICATION_RECEIVED,
   ALREADY_REGISTERED,
   APPLICATION_APPROVED,
+  APPLICATION_WAITLISTED,
+  APPLICATION_DECLINED,
   ACCOUNT_INVITE,
   COORDINATOR_INVITE,
+  STAFF_INVITE,
   PASSWORD_RESET,
   PASSWORD_SET,
   ADMIN_ACCESS_GRANTED,
@@ -1478,6 +1794,7 @@ export const TEMPLATES = [
   GAP_ESCALATION,
   HARVEST_SHORT,
   APPLICATION_NEW,
+  HARVEST_SIGNUP,
   TRAINING_OVERDUE_COORDINATOR,
   MOJ_RENEWAL_COORDINATOR,
   ROLE_CHANGE_REQUEST,

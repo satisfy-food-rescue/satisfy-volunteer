@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { addDays, dateToISO, daysBetween, isoToDate, nzInstant, todayISO } from "./dates";
 import { DUE_SOON_DAYS, MOJ_CHECK_URL, MOJ_RENEWAL_DAYS, fullName } from "./domain";
-import { mojExpired, mojRenewalCoordinator, mojRenewalDue, shiftReminder, shiftReminderPush, trainingDueSoon, trainingOverdue, trainingOverdueCoordinator } from "./email-templates";
+import { mojExpired, mojRenewalCoordinator, mojRenewalDue, shiftReminder, shiftReminderPush, trainingDueSoon, trainingOverdue, trainingOverdueCoordinator, trainingOverdueStaff } from "./email-templates";
 import { moduleRoles, mojRenewsISO } from "./induction";
 import { ACTIVE_POOL } from "./pool";
 import { getSettings } from "./settings";
@@ -123,7 +123,10 @@ export async function runReminders(today: string) {
         where: { ref, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
       });
       if (!recent) {
-        await queueEmail(person, trainingOverdue({ firstName: person.firstName, moduleName: r.module.name, expiredISO: expISO, online, blocks }), ref);
+        const draft = r.volunteer.role === "STAFF"
+          ? trainingOverdueStaff({ firstName: person.firstName, moduleName: r.module.name, expiredISO: expISO, online })
+          : trainingOverdue({ firstName: person.firstName, moduleName: r.module.name, expiredISO: expISO, online, blocks });
+        await queueEmail(person, draft, ref);
         overdue++;
       }
       if (-days >= COORDINATOR_OVERDUE_DAYS) {
