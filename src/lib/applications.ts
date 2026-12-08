@@ -111,7 +111,10 @@ export async function submitSignUp(raw: unknown, source: ApplicationSource, ip: 
   }
 
   const application = await db.application.create({ data: { ...details, email, source } });
-  if (!startingRoles(details.interests).includes(TRAINING_ROLE)) {
+  // Only brand-new emails are approved automatically: an existing account that
+  // is not active (deactivated, deleted) waits for a coordinator, who is
+  // warned that approving reactivates it.
+  if (!existing && !startingRoles(details.interests).includes(TRAINING_ROLE)) {
     const approved = await approveSignUp(null, application.id);
     if (approved.ok) {
       const volunteerId = (await db.application.findUnique({ where: { id: application.id }, select: { volunteerId: true } }))?.volunteerId;
@@ -122,7 +125,8 @@ export async function submitSignUp(raw: unknown, source: ApplicationSource, ip: 
           `harvest-signup:${application.id}`,
         );
       }
-      return { ok: true, message: `Thanks, ${d.firstName}. You are in the harvest pool: check your email for a link to sign in and do the harvest training.` };
+      // The same reply as every other path, so it never shows whether an email has an account.
+      return { ok: true, message };
     }
     // Could not approve it (an account in the way): it waits for review.
   }

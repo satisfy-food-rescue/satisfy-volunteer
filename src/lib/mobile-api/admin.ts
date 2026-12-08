@@ -424,7 +424,7 @@ export async function adminVolunteerDetail(id: string): Promise<AdminVolunteerDe
 /** Sign-ups waiting for review, or on the waitlist, newest first. */
 export async function adminApplications(status: "PENDING" | "WAITLISTED" = "PENDING"): Promise<AdminApplication[]> {
   const today = todayISO();
-  const pending = await db.application.findMany({ where: { status }, orderBy: { submittedAt: "desc" } });
+  const pending = await db.application.findMany({ where: { status }, orderBy: { submittedAt: status === "WAITLISTED" ? "asc" : "desc" } });
   const known = await db.volunteer.findMany({ where: { email: { in: pending.map((a) => a.email) } }, select: { email: true, status: true, role: true } });
   const accountFor = new Map(known.map((v) => [v.email, v]));
   return pending.map((a) => {
