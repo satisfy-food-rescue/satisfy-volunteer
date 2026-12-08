@@ -6,7 +6,7 @@ test.describe("landing page", () => {
     await page.goto("/");
     await expect(page).toHaveTitle("Volunteer with Satisfy Food Rescue");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rescue good kai with us.");
-    for (const role of ["Warehouse sorting", "Driver help", "Volunteer driver", "Harvest"]) {
+    for (const role of ["Sorting", "Distribution", "Site support", "Volunteer driver", "Driver help", "Harvest"]) {
       await expect(page.getByRole("heading", { level: 3, name: role })).toBeVisible();
     }
 

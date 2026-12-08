@@ -64,6 +64,6 @@ describe("role history", () => {
     const [header, row, ...rest] = csv.replace(/^﻿/, "").trim().split("\r\n");
     expect(rest).toHaveLength(0);
     const cells = Object.fromEntries(header!.split(",").map((h, i) => [h, row!.split(",")[i]]));
-    expect(cells).toMatchObject({ Name: "Grace Test", "Warehouse sorting since": "2024-03-01", "In training since": "", "MOJ check dated": "2025-06-01", "MOJ check renews": "2028-06-01", "T1 in-person training": "Not applicable" });
+    expect(cells).toMatchObject({ Name: "Grace Test", "Sorting since": "2024-03-01", "In training since": "", "MOJ check dated": "2025-06-01", "MOJ check renews": "2028-06-01", "T1 in-person training": "Not applicable" });
   });
 });

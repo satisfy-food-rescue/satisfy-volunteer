@@ -3,7 +3,7 @@ import { AlertTriangle, Ban, ChevronLeft, ChevronRight, GraduationCap, PencilLin
 import type { ShiftView } from "@/lib/roster";
 import type { SessionView } from "@/lib/sessions";
 import { addDays, formatDayShort, formatMonth, monthEnd, monthStart, weekdayOf, workWeek, WEEKDAY_SHORT, isoToDate, dateToISO, formatDay, formatTime } from "@/lib/dates";
-import { SHIFT_KIND_LABEL, crewNamesHidden, staffTitle } from "@/lib/domain";
+import { SHIFT_KIND_LABEL, crewNamesHidden, isRoadKind, staffTitle } from "@/lib/domain";
 import { ShiftKindIcon } from "@/components/app/shift-card";
 import { cn } from "@/lib/utils";
 
@@ -85,7 +85,7 @@ function CompactShift({ view, readOnly, mine }: { view: ShiftView; readOnly: boo
         {route && <span className="sr-only">, {SHIFT_KIND_LABEL[view.kind]}</span>}
       </span>
       <span className="flex items-start gap-1 text-xs text-muted-foreground">
-        <ShiftKindIcon kind={view.kind} className={cn("mt-px size-3.5 shrink-0", cancelled ? "text-muted-foreground" : view.kind === "WAREHOUSE" || view.kind === "HARVEST" ? "text-green-deep" : "text-sky-text")} />
+        <ShiftKindIcon kind={view.kind} className={cn("mt-px size-3.5 shrink-0", cancelled ? "text-muted-foreground" : isRoadKind(view.kind) ? "text-sky-text" : "text-green-deep")} />
         <span className="tabular">
           {formatTime(view.shift.startTime)}
           {route && <span aria-hidden> · {SHIFT_KIND_LABEL[view.kind]}</span>}

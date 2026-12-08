@@ -5,8 +5,10 @@
 export const VOLUNTEER_ROLES = [
   "TRAINING",
   "WAREHOUSE",
-  "DRIVERS_ASSISTANT",
+  "DISTRIBUTION",
+  "SITE_SUPPORT",
   "VOLUNTEER_DRIVER",
+  "DRIVERS_ASSISTANT",
   "HARVEST",
   "STAFF",
 ] as const;
@@ -14,18 +16,22 @@ export type VolunteerRole = (typeof VOLUNTEER_ROLES)[number];
 
 export const ROLE_LABEL: Record<VolunteerRole, string> = {
   TRAINING: "In training",
-  WAREHOUSE: "Warehouse sorting",
-  DRIVERS_ASSISTANT: "Driver help",
+  WAREHOUSE: "Sorting",
+  DISTRIBUTION: "Distribution",
+  SITE_SUPPORT: "Site support",
   VOLUNTEER_DRIVER: "Volunteer driver",
+  DRIVERS_ASSISTANT: "Driver help",
   HARVEST: "Harvest",
   STAFF: "Employee",
 };
 
 export const ROLE_SHORT: Record<VolunteerRole, string> = {
   TRAINING: "Trainee",
-  WAREHOUSE: "Warehouse",
-  DRIVERS_ASSISTANT: "Driver help",
+  WAREHOUSE: "Sorting",
+  DISTRIBUTION: "Distribution",
+  SITE_SUPPORT: "Site support",
   VOLUNTEER_DRIVER: "Driver",
+  DRIVERS_ASSISTANT: "Driver help",
   HARVEST: "Harvest",
   STAFF: "Employee",
 };
@@ -34,8 +40,10 @@ export const ROLE_SHORT: Record<VolunteerRole, string> = {
 export const ROLE_DESCRIPTION: Record<VolunteerRole, string> = {
   TRAINING: "Induction and the in-person training stages, before the coordinator gives you a role.",
   WAREHOUSE: "Sort and pack rescued kai at the warehouse in Rangiora.",
-  DRIVERS_ASSISTANT: "Ride along on a pickup route and help the driver load and deliver.",
+  DISTRIBUTION: "Help get rescued kai out to the community groups and people who need it.",
+  SITE_SUPPORT: "Lend a hand around the warehouse site: tidying, loading bays, and whatever the day needs.",
   VOLUNTEER_DRIVER: "Drive a pickup route. Needs a current full driver licence.",
+  DRIVERS_ASSISTANT: "Ride along on a pickup route and help the driver load and deliver.",
   HARVEST: "Pick fruit from local trees and orchards when it is in season.",
   STAFF: "Paid Satisfy staff: training, the roster to look at, and the shifts and sessions they are on.",
 };
@@ -60,7 +68,7 @@ export const STAFF_ROLE: VolunteerRole = "STAFF";
 export const VOLUNTEER_ROLE_CHOICES = VOLUNTEER_ROLES.filter((r) => r !== "STAFF");
 
 /** The roles a coordinator gives after training. */
-export const REGULAR_ROLES = ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"] as const satisfies readonly VolunteerRole[];
+export const REGULAR_ROLES = ["WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT"] as const satisfies readonly VolunteerRole[];
 
 export function isRegularRole(role: VolunteerRole): boolean {
   return (REGULAR_ROLES as readonly VolunteerRole[]).includes(role);
@@ -74,12 +82,20 @@ export const SHIFT_KINDS = VOLUNTEER_ROLES.filter((r) => r !== "TRAINING" && r !
 
 export const SHIFT_KIND_LABEL: Record<ShiftKind, string> = {
   TRAINING: "Training",
-  WAREHOUSE: "Warehouse sorting",
-  DRIVERS_ASSISTANT: "Driver help",
+  WAREHOUSE: "Sorting",
+  DISTRIBUTION: "Distribution",
+  SITE_SUPPORT: "Site support",
   VOLUNTEER_DRIVER: "Volunteer driver",
+  DRIVERS_ASSISTANT: "Driver help",
   HARVEST: "Harvest",
   STAFF: "Staff",
 };
+
+/** Shifts that go out on the road in a van: the green/warehouse look is for
+ *  everything else (sorting, distribution, site support and harvests). */
+export function isRoadKind(kind: string): boolean {
+  return kind === "DRIVERS_ASSISTANT" || kind === "VOLUNTEER_DRIVER";
+}
 
 /** What the staff member on a shift is to the crew: the driver on a route,
  *  the supervisor at the warehouse. */

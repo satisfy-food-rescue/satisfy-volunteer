@@ -231,7 +231,7 @@ export async function seedDemo() {
   let before = ref.moduleIds.get(INITIAL_VISIT_CODE)!;
   for (let n = 1; n <= TRAINING_STAGES; n++) {
     const row = await db.trainingModule.create({
-      data: { code: `T${n}`, name: `T${n} in-person training`, description: `In-person training with a supervisor, stage ${n} of ${TRAINING_STAGES}. The supervisor records it on the day.`, validityMonths: null, requiredRoles: ["TRAINING", "WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], mandatoryBeforeFirstShift: false, delivery: "IN_PERSON", order: 1 + n, prerequisiteId: before },
+      data: { code: `T${n}`, name: `T${n} in-person training`, description: `In-person training with a supervisor, stage ${n} of ${TRAINING_STAGES}. The supervisor records it on the day.`, validityMonths: null, requiredRoles: ["TRAINING", "WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT"], mandatoryBeforeFirstShift: false, delivery: "IN_PERSON", order: 1 + n, prerequisiteId: before },
     });
     ref.moduleIds.set(row.code, row.id);
     before = row.id;
@@ -547,7 +547,7 @@ export async function seedDemo() {
   // The check is asked of everyone but the harvest-only pool. Most were
   // sighted when they joined; Margaret's is due for renewal, Frank's has run
   // out and Jess has not sent hers yet.
-  const MOJ_ROLES: VolunteerRole[] = ["TRAINING", "WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"];
+  const MOJ_ROLES: VolunteerRole[] = ["TRAINING", "WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT"];
   await db.settings.upsert({ where: { id: 1 }, create: { id: 1, mojCheckRoles: MOJ_ROLES }, update: { mojCheckRoles: MOJ_ROLES } });
   const frank = byName("Frank", "Doyle");
   const mojRows: { volunteerId: string; checkedOn: Date; recordedById: string; createdAt: Date }[] = [];
@@ -575,7 +575,7 @@ export async function seedDemo() {
 
   // Sample agreements and policies. The real ones live in Satisfy's Google
   // Drive and are linked from Admin > Agreements and policies.
-  const ALL_ROLES: VolunteerRole[] = ["TRAINING", "WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER", "HARVEST"];
+  const ALL_ROLES: VolunteerRole[] = ["TRAINING", "WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT", "HARVEST"];
   const agreement = await db.document.create({
     data: {
       kind: "AGREEMENT", title: "Volunteer Agreement", summary: "What we offer you, and what we ask of you as a Satisfy volunteer.", roles: ALL_ROLES, order: 1, versionAt: nzInstant(addDays(TODAY, -400), "09:00"),

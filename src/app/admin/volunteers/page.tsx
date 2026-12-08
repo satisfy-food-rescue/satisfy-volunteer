@@ -5,7 +5,8 @@ import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
 import { IN_POOL } from "@/lib/pool";
 import { todayISO } from "@/lib/dates";
-import { ROLE_SHORT, fullName, inHarvestPool, isVolunteerRole } from "@/lib/domain";
+import { ROLE_SHORT, fullName, inHarvestPool, isRoadKind, isVolunteerRole } from "@/lib/domain";
+import { shiftTypeShortName } from "@/lib/roster";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { PageHeader } from "@/components/shared/page-header";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
@@ -101,7 +102,7 @@ export default async function VolunteersPage({ searchParams }: { searchParams: P
                   </td>
                   <td className="hidden px-4 py-2.5 text-ink-soft @2xl/admin:table-cell">{v.roles.map((r) => ROLE_SHORT[r]).join(", ")}</td>
                   <td className="hidden px-4 py-2.5 text-ink-soft @4xl/admin:table-cell">
-                    {v.regularSlots.length === 0 ? <span className="text-muted-foreground">None</span> : v.regularSlots.map((s) => `${slotShortLabel(patternOf(s))} ${s.template.kind === "WAREHOUSE" ? "warehouse" : s.template.name.split(": ")[1]}`).join(", ")}
+                    {v.regularSlots.length === 0 ? <span className="text-muted-foreground">None</span> : v.regularSlots.map((s) => `${slotShortLabel(patternOf(s))} ${(isRoadKind(s.template.kind) ? shiftTypeShortName(s.template.kind, s.template.name) : shiftTypeShortName(s.template.kind, s.template.name).toLowerCase())}`).join(", ")}
                   </td>
                   <td className="px-4 py-2.5"><TrainingChip status={summary.worst} size="sm" /></td>
                   <td className="hidden px-4 py-2.5 text-right @xl/admin:table-cell">

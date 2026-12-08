@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Document, TrainingModule, TrainingRecord } from "@/generated/prisma/client";
 import { formatTenure, isoToDate } from "@/lib/dates";
-import { SHIFT_KINDS, harvestOnly, inTraining, toggleRole } from "@/lib/domain";
+import { REGULAR_ROLES, ROLE_LABEL, SHIFT_KINDS, harvestOnly, inTraining, sortRoles, toggleRole } from "@/lib/domain";
 import { startingRoles } from "@/lib/applications";
 import { inductionBlockers, inductionStatus, inductionToDo } from "@/lib/induction";
 import { eligibilityFor, lockFix, moduleStatuses, trainingSummary } from "@/lib/training";
@@ -26,7 +26,14 @@ describe("the training role", () => {
 
   it("is not a kind of shift, so nobody signs up for it", () => {
     expect(SHIFT_KINDS).not.toContain("TRAINING");
-    expect(SHIFT_KINDS).toEqual(["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER", "HARVEST"]);
+    expect(SHIFT_KINDS).toEqual(["WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT", "HARVEST"]);
+  });
+
+  it("treats sorting, distribution and site support like the other regular roles", () => {
+    expect(REGULAR_ROLES).toEqual(["WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT"]);
+    expect(toggleRole(["TRAINING", "HARVEST"], "SITE_SUPPORT")).toEqual(["SITE_SUPPORT", "HARVEST"]);
+    expect(sortRoles(["HARVEST", "DRIVERS_ASSISTANT", "SITE_SUPPORT", "DISTRIBUTION", "WAREHOUSE", "TRAINING"])).toEqual(["TRAINING", "WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "DRIVERS_ASSISTANT", "HARVEST"]);
+    expect([ROLE_LABEL.WAREHOUSE, ROLE_LABEL.DISTRIBUTION, ROLE_LABEL.SITE_SUPPORT]).toEqual(["Sorting", "Distribution", "Site support"]);
   });
 
   it("ends when a coordinator ticks a regular role, and can be ticked back", () => {

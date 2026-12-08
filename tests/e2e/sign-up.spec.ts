@@ -9,9 +9,9 @@ async function fillSignUp(page: Page, email: string) {
   await page.getByLabel("Mobile", { exact: true }).fill("021 555 0199");
   await page.getByLabel("Suburb or town").fill("Woodend");
   // The checkboxes are drawn; their labels take the click.
-  await page.getByText("Warehouse sorting", { exact: true }).click();
+  await page.getByText("Sorting", { exact: true }).click();
   await page.getByText("Harvest", { exact: true }).click();
-  await expect(page.getByRole("checkbox", { name: /Warehouse sorting/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /^Sorting/ })).toBeChecked();
   await page.getByLabel("Usual availability").fill("Thursday mornings");
   await page.getByLabel("Their name").fill("Mere Rewi");
   await page.getByLabel("Their phone").fill("027 555 0198");
