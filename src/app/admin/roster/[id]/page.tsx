@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, ChevronLeft, Clock, ExternalLink, HandHelping, HardHat, Mail, MapPin, Megaphone, MessageSquareText, Pencil, PencilLine, Smartphone, Store, UserRound, Users, CheckCircle2, XCircle } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, ClipboardList, Clock, ExternalLink, HandHelping, HardHat, Mail, MapPin, Megaphone, MessageSquareText, Navigation, Pencil, PencilLine, Smartphone, Store, UserRound, UserX, Users, CheckCircle2, XCircle } from "lucide-react";
 import { moduleParagraphs } from "@satisfy/core/training";
 import { documentSiteLabel } from "@satisfy/core/documents";
 import { requireAdmin } from "@/lib/session";
@@ -8,12 +8,17 @@ import { db } from "@/lib/db";
 import { ACTIVE_POOL } from "@/lib/pool";
 import { formatDay, formatDayLong, formatInstant, formatTimeRange, relativeDay, todayISO, dateToISO, formatDayRange } from "@/lib/dates";
 import { availableForShift, shiftById } from "@/lib/roster";
-import { ABSENCE_REASON_LABEL, ROLE_LABEL, fullName, isAdHocKind } from "@/lib/domain";
+import { ABSENCE_REASON_LABEL, ROLE_LABEL, SITE_FORM_STATUS_LABEL, fullName, isAdHocKind, needsStaff, staffTitle } from "@/lib/domain";
+import { isFirstAider } from "@/lib/first-aid";
+import { notStarted } from "@/lib/regulars";
+import { staffOptions } from "@/lib/staff";
+import { siteFormSummary } from "@/lib/site-forms";
+import { FirstAidMark } from "@/components/shared/first-aid-mark";
 import { Button } from "@/components/ui/button";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { ShiftKindIcon, kindTileClass } from "@/components/app/shift-card";
-import { AddVolunteerPanel, AttendanceControls, CancelShiftButton, DeleteDraftButton, HarvestLeadPicker, PublishShiftButton, SourceChip } from "@/components/admin/shift-admin-controls";
+import { AddVolunteerPanel, AttendanceControls, CancelShiftButton, DeleteDraftButton, HarvestLeadPicker, PublishShiftButton, ShiftStaffPicker, SourceChip } from "@/components/admin/shift-admin-controls";
 import { SignTimes } from "@/components/shared/sign-times";
 import { leadCandidates } from "@/lib/harvest-admin";
 import { hasSiteInduction, siteInductionStatus } from "@/lib/site-induction";
@@ -33,7 +38,9 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
   const adHoc = isAdHocKind(view.kind);
   const harvest = view.kind === "HARVEST";
   const back = harvest ? { href: "/admin/harvests", label: "Harvests" } : { href: "/admin/roster", label: "Roster" };
-  const [candidates, donors, pushes, cancelNotices, callouts, roleHolders, leads] = await Promise.all([
+  const staffed = !harvest && needsStaff(view.kind, view.shift.template.route?.isVolunteerDriven ?? false);
+  const staffChangeable = !harvest && !cancelled && notStarted(view.shift);
+  const [candidates, donors, pushes, cancelNotices, callouts, roleHolders, leads, staff, siteForm] = await Promise.all([
     view.shift.status === "SCHEDULED" && !isPast ? availableForShift(view) : Promise.resolve([]),
     view.shift.template.routeId ? db.donor.findMany({ where: { routeId: view.shift.template.routeId } }) : Promise.resolve([]),
     db.email.findMany({ where: { ref: { startsWith: `last-minute:${id}:` } }, include: { volunteer: { select: { firstName: true, lastName: true } } }, orderBy: { createdAt: "asc" } }),
@@ -43,6 +50,8 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
     db.email.findMany({ where: { ref: { startsWith: `callout:${id}:` }, channel: "EMAIL" }, select: { createdAt: true }, orderBy: { createdAt: "asc" } }),
     draft ? db.volunteer.findMany({ where: { ...ACTIVE_POOL, roles: { has: view.kind } }, select: { roles: true } }) : Promise.resolve([]),
     harvest && !cancelled && !isPast ? leadCandidates() : Promise.resolve([]),
+    staffChangeable ? staffOptions({ iso: view.iso, shiftId: view.shift.id }) : Promise.resolve([]),
+    harvest ? siteFormSummary(view.shift.id) : Promise.resolve(null),
   ]);
   const induction = hasSiteInduction(view.shift);
   const inductionParagraphs = moduleParagraphs(view.shift.siteInduction);
@@ -76,10 +85,15 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
             <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-ink-soft">
               <span className="inline-flex items-center gap-1.5"><Clock className="size-4 text-sky" aria-hidden />{formatDayLong(view.iso)}, <span className="tabular">{formatTimeRange(view.shift.startTime, view.shift.endTime)}</span></span>
               <span className="inline-flex items-center gap-1.5"><MapPin className="size-4 text-sky" aria-hidden />{view.location}</span>
+              {view.shift.mapUrl && (
+                <a href={view.shift.mapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-teal hover:underline">
+                  <Navigation className="size-4" aria-hidden />Map<span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              )}
               {harvest && view.shift.lead ? (
                 <span className="inline-flex items-center gap-1.5"><UserRound className="size-4 text-sky" aria-hidden />Led by {fullName(view.shift.lead)}</span>
               ) : (
-                view.shift.template.workingWith && <span className="inline-flex items-center gap-1.5"><UserRound className="size-4 text-sky" aria-hidden />With {view.shift.template.workingWith}</span>
+                view.workingWith && <span className="inline-flex items-center gap-1.5"><UserRound className="size-4 text-sky" aria-hidden />With {view.workingWith}</span>
               )}
               {donors.length > 0 && <span className="inline-flex items-center gap-1.5"><Store className="size-4 text-sky" aria-hidden />{donors.map((d) => d.name).join(", ")}</span>}
             </p>
@@ -114,6 +128,26 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
           )}
         </div>
       </header>
+
+      {!harvest && (staffed || view.shift.staff) && (
+        <section aria-labelledby="staff-h" className="grid gap-4 rounded-2xl border border-border bg-card p-4 @4xl/admin:grid-cols-2">
+          <h2 id="staff-h" className="sr-only">Staff</h2>
+          {staffChangeable && staff.length > 0 ? (
+            <ShiftStaffPicker shiftId={view.shift.id} staffId={view.shift.staffId} title={staffTitle(view.kind)} options={staff} />
+          ) : (
+            <div>
+              <p className="text-sm font-semibold text-ink">{staffTitle(view.kind).replace(/^./, (c) => c.toUpperCase())}</p>
+              <p className="mt-1 text-ink-soft">{view.shift.staff ? fullName(view.shift.staff) : staffChangeable ? <>Nobody to pick yet. <Link href="/admin/employees" className="font-semibold text-teal hover:underline">Add employees</Link></> : "Nobody was picked."}</p>
+            </div>
+          )}
+          {view.staffMissing && (
+            <p className="flex items-start gap-2 self-center rounded-xl bg-orange-tint px-3 py-2 text-sm font-semibold text-orange-text">
+              <UserX className="mt-0.5 size-4 shrink-0" aria-hidden />
+              No {staffTitle(view.kind)} picked for this day yet. Volunteers on it see &ldquo;Working with {view.workingWith}&rdquo; until one is.
+            </p>
+          )}
+        </section>
+      )}
 
       {harvest && (
         <section aria-labelledby="onsite-h" className="grid gap-4 rounded-2xl border border-border bg-card p-4 @4xl/admin:grid-cols-2">
@@ -151,6 +185,18 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
               <p className="text-sm text-muted-foreground">None. {!isPast && !cancelled && <Link href={`/admin/roster/${view.shift.id}/edit`} className="font-semibold text-teal hover:underline">Add one</Link>}</p>
             )}
           </div>
+          {siteForm && (
+            <Link href={`/admin/roster/${view.shift.id}/site-form`} className="group flex items-center gap-3 rounded-xl border border-border px-4 py-3 hover:border-teal/60 @4xl/admin:col-span-2">
+              <ClipboardList className="size-5 shrink-0 text-teal" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-ink">Site scope and induction form</span>
+                <span className="block text-sm text-muted-foreground tabular">
+                  {siteForm.status ? `${SITE_FORM_STATUS_LABEL[siteForm.status]} · ${siteForm.done} of ${siteForm.total} answered` : "Not started. Fill it in on the site visit, here or in the app."}
+                </span>
+              </span>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground group-hover:text-ink" aria-hidden />
+            </Link>
+          )}
         </section>
       )}
 
@@ -187,7 +233,10 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
                 <li key={a.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
                   <AvatarBadge person={a.volunteer} size="sm" />
                   <span className="min-w-0 flex-1">
-                    <Link href={`/admin/volunteers/${a.volunteerId}`} className="block truncate text-sm font-bold text-ink hover:underline">{fullName(a.volunteer)}</Link>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Link href={`/admin/volunteers/${a.volunteerId}`} className="truncate text-sm font-bold text-ink hover:underline">{fullName(a.volunteer)}</Link>
+                      {isFirstAider(a.volunteer, today) && <FirstAidMark />}
+                    </span>
                     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <SourceChip source={a.source} />
                       <SignTimes signedInAt={a.signedInAt} signedOutAt={a.signedOutAt} />

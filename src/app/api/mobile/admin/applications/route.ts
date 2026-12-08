@@ -4,4 +4,7 @@ import { adminApplications } from "@/lib/mobile-api/admin";
 
 export const dynamic = "force-dynamic";
 
-export const GET = adminHandler(async () => json<AdminApplications>({ pending: await adminApplications() }));
+export const GET = adminHandler(async () => {
+  const [pending, waitlisted] = await Promise.all([adminApplications("PENDING"), adminApplications("WAITLISTED")]);
+  return json<AdminApplications>({ pending, waitlisted });
+});

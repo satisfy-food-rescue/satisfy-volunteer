@@ -1,8 +1,10 @@
 import "server-only";
 // Signing up to volunteer, shared by the website's /sign-up action and the
 // native app's POST /api/mobile/apply so both follow the same rules. Signing
-// up never creates an account: it sends an application to the coordinator,
-// and approving it (approveSignUp, from Admin > Applications) does.
+// up sends an application to the coordinator, and approving it (approveSignUp,
+// from Admin > Applications) creates the account. The exception is someone
+// who signs up for harvests alone: they are approved straight away into the
+// harvest pool, as harvest volunteers need no interview or in-person training.
 import { z } from "zod";
 import type { SignUpField, SignUpInput } from "@satisfy/core/api";
 import type { Volunteer } from "@/generated/prisma/client";
@@ -100,15 +102,30 @@ export async function submitSignUp(raw: unknown, source: ApplicationSource, ip: 
     emergencyPhone: d.emergencyPhone,
     message: d.message || null,
   };
-  // Someone correcting their details: keep their place in the queue and do
-  // not tell the coordinator twice.
-  const waiting = await db.application.findFirst({ where: { email, status: "PENDING" }, orderBy: { submittedAt: "desc" } });
+  // Someone correcting their details: keep their place in the queue (or on
+  // the waitlist) and do not tell the coordinator twice.
+  const waiting = await db.application.findFirst({ where: { email, status: { in: ["PENDING", "WAITLISTED"] } }, orderBy: { submittedAt: "desc" } });
   if (waiting) {
     await db.application.update({ where: { id: waiting.id }, data: details });
     return { ok: true, message };
   }
 
   const application = await db.application.create({ data: { ...details, email, source } });
+  if (!startingRoles(details.interests).includes(TRAINING_ROLE)) {
+    const approved = await approveSignUp(null, application.id);
+    if (approved.ok) {
+      const volunteerId = (await db.application.findUnique({ where: { id: application.id }, select: { volunteerId: true } }))?.volunteerId;
+      if (volunteerId) {
+        await queueCoordinatorEmail(
+          { roles: [HARVEST_ROLE] },
+          T.harvestSignup({ volunteerId, name: `${d.firstName} ${d.lastName}`, source: source === "APP" ? "app" : "website", suburb: d.suburb, availability: d.availability, message: details.message }),
+          `harvest-signup:${application.id}`,
+        );
+      }
+      return { ok: true, message: `Thanks, ${d.firstName}. You are in the harvest pool: check your email for a link to sign in and do the harvest training.` };
+    }
+    // Could not approve it (an account in the way): it waits for review.
+  }
   await queueEmail({ applicationId: application.id, firstName: d.firstName, lastName: d.lastName, email }, T.applicationReceived({ firstName: d.firstName }), `application-received:${application.id}`);
   await queueCoordinatorEmail(
     { roles: details.interests },
@@ -126,7 +143,9 @@ export async function submitSignUp(raw: unknown, source: ApplicationSource, ip: 
   return { ok: true, message };
 }
 
-type Actor = Pick<Volunteer, "id" | "firstName">;
+/** Who approved it: a coordinator, or null when it was approved
+ *  automatically (harvests alone). */
+type Actor = Pick<Volunteer, "id" | "firstName"> | null;
 
 /** Where someone starts: in training, unless harvests are all they want to
  *  do, since harvest volunteers skip the in-person stages. Their interests
@@ -137,18 +156,21 @@ export function startingRoles(interests: readonly VolunteerRole[]): VolunteerRol
   return sortRoles([...(regular ? [TRAINING_ROLE] : []), ...(harvest ? [HARVEST_ROLE] : [])]);
 }
 
-/** Approves a pending application: a new account, or a returning volunteer's
+/** Approves a pending or waitlisted application: a new account, or a returning volunteer's
  *  old one reactivated with its history and training. Someone who signs up
  *  comes back as a volunteer, never as a coordinator: a former coordinator's
  *  access is only given back from Admin > Coordinators. Emails them a link to
  *  set a password. */
 export async function approveSignUp(actor: Actor, id: string): Promise<ActionResult> {
   const app = await db.application.findUnique({ where: { id } });
-  if (!app || app.status !== "PENDING") return { ok: false, error: "Application already reviewed." };
+  if (!app || (app.status !== "PENDING" && app.status !== "WAITLISTED")) return { ok: false, error: "Application already reviewed." };
   const email = normaliseEmail(app.email);
   const existing = await db.volunteer.findUnique({ where: { email } });
   if (existing?.status === "ACTIVE") return { ok: false, error: `${fullName(existing)} already has an active account with this email. Decline this application and update their profile instead.` };
-  const induction = await db.trainingSession.findFirst({ where: { startsAt: { gte: new Date() }, module: { code: INITIAL_VISIT_CODE } }, include: { rsvps: { where: { status: "GOING" } } }, orderBy: { startsAt: "asc" } });
+  const roles = startingRoles(app.interests);
+  // Harvest volunteers skip the initial visit, so are never pencilled in.
+  const harvestOnly = !roles.includes(TRAINING_ROLE);
+  const induction = harvestOnly ? null : await db.trainingSession.findFirst({ where: { startsAt: { gte: new Date() }, module: { code: INITIAL_VISIT_CODE } }, include: { rsvps: { where: { status: "GOING" } } }, orderBy: { startsAt: "asc" } });
   // Undefined leaves a returning volunteer's existing value alone.
   const details = {
     firstName: app.firstName, lastName: app.lastName, phone: app.phone ?? undefined, suburb: app.suburb ?? undefined, birthYear: app.birthYear ?? undefined,
@@ -157,7 +179,6 @@ export async function approveSignUp(actor: Actor, id: string): Promise<ActionRes
   };
   const wasCoordinator = existing?.role === "ADMIN";
   // Someone coming back keeps their account, history and training records.
-  const roles = startingRoles(app.interests);
   const volunteer = await db.$transaction(async (tx) => {
     if (existing) {
       await changeRoles(existing.id, existing.roles, roles, tx);
@@ -171,15 +192,15 @@ export async function approveSignUp(actor: Actor, id: string): Promise<ActionRes
   if (visit) {
     await db.sessionRsvp.upsert({ where: { sessionId_volunteerId: { sessionId: visit.id, volunteerId: volunteer.id } }, create: { sessionId: visit.id, volunteerId: volunteer.id, status: "GOING" }, update: { status: "GOING" } });
   }
-  await db.application.update({ where: { id }, data: { status: "APPROVED", reviewedAt: new Date(), volunteerId: volunteer.id } });
+  await db.application.update({ where: { id }, data: { status: "APPROVED", reviewedAt: new Date(), volunteerId: volunteer.id, ...(actor ? {} : { reviewNote: "Approved automatically: harvests only" }) } });
   // What they were sent as an applicant joins their communication history.
   await db.email.updateMany({ where: { applicationId: id, volunteerId: null }, data: { volunteerId: volunteer.id } });
   await db.contactLog.create({
     data: existing
-      ? { volunteerId: volunteer.id, authorId: actor.id, kind: "STATUS_CHANGED", summary: `Signed up again. Application approved and account reactivated${wasCoordinator ? " as a volunteer, without coordinator access" : ""}.` }
-      : { volunteerId: volunteer.id, authorId: actor.id, kind: "ACCOUNT_CREATED", summary: "Application approved." },
+      ? { volunteerId: volunteer.id, authorId: actor?.id ?? null, kind: "STATUS_CHANGED", summary: `Signed up again. ${actor ? "Application approved" : "Signed up for harvests, so approved automatically,"} and account reactivated${wasCoordinator ? " as a volunteer, without coordinator access" : ""}.` }
+      : { volunteerId: volunteer.id, authorId: actor?.id ?? null, kind: "ACCOUNT_CREATED", summary: actor ? "Application approved." : "Signed up for harvests, so approved automatically into the harvest pool." },
   });
-  await queueEmail(volunteer, T.applicationApproved({ firstName: volunteer.firstName, inductionAt: visit?.startsAt, inductionLocation: visit?.location }));
+  await queueEmail(volunteer, T.applicationApproved({ firstName: volunteer.firstName, inductionAt: visit?.startsAt, inductionLocation: visit?.location, harvestOnly }));
   const invited = await sendSignInLink(volunteer, volunteer.passwordHash || volunteer.lastSignInAt ? "PASSWORD_RESET" : "INVITE");
   return { ok: true, message: `${app.firstName} approved. ${existing ? `Their old account is active again${wasCoordinator ? ", as a volunteer" : ""}` : "Account created"}${visit ? " and pencilled into the next initial visit" : ""}.${invited ? "" : " The sign-in invite could not be sent; resend it from their profile."}` };
 }

@@ -4,7 +4,7 @@ import { Camera, ShieldCheck, Sprout, Zap } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
 import { IN_POOL } from "@/lib/pool";
-import { todayISO, WEEKDAY_SHORT } from "@/lib/dates";
+import { todayISO } from "@/lib/dates";
 import { ROLE_SHORT, fullName, inHarvestPool, isVolunteerRole } from "@/lib/domain";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { PageHeader } from "@/components/shared/page-header";
@@ -13,6 +13,10 @@ import { Chip, TrainingChip } from "@/components/shared/status-chip";
 import { VolunteerFilters } from "@/components/admin/volunteer-filters";
 import { AddVolunteerButton } from "@/components/admin/volunteer-admin-controls";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { FirstAidMark } from "@/components/shared/first-aid-mark";
+import { isFirstAider } from "@/lib/first-aid";
+import { patternOf } from "@/lib/regulars";
+import { slotShortLabel } from "@satisfy/core/slots";
 
 export const metadata = { title: "Volunteers" };
 
@@ -90,14 +94,14 @@ export default async function VolunteersPage({ searchParams }: { searchParams: P
                     <Link href={`/admin/volunteers/${v.id}`} className="flex items-center gap-3">
                       <AvatarBadge person={v} size="sm" />
                       <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="font-bold text-ink hover:underline">{fullName(v)}</span>{v.role === "ADMIN" && <Chip tone="info" size="sm" icon={ShieldCheck}>Coordinator</Chip>}</span>
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="font-bold text-ink hover:underline">{fullName(v)}</span>{isFirstAider(v, today) && <FirstAidMark />}{v.role === "ADMIN" && <Chip tone="info" size="sm" icon={ShieldCheck}>Coordinator</Chip>}</span>
                         <span className="block text-xs text-muted-foreground">{[v.suburb, v.birthYear && `aged ${new Date().getFullYear() - v.birthYear}`, v.status !== "ACTIVE" && "inactive"].filter(Boolean).join(" · ")}</span>
                       </span>
                     </Link>
                   </td>
                   <td className="hidden px-4 py-2.5 text-ink-soft @2xl/admin:table-cell">{v.roles.map((r) => ROLE_SHORT[r]).join(", ")}</td>
                   <td className="hidden px-4 py-2.5 text-ink-soft @4xl/admin:table-cell">
-                    {v.regularSlots.length === 0 ? <span className="text-muted-foreground">None</span> : v.regularSlots.map((s) => `${WEEKDAY_SHORT[s.weekday]} ${s.template.kind === "WAREHOUSE" ? "warehouse" : s.template.name.split(": ")[1]}`).join(", ")}
+                    {v.regularSlots.length === 0 ? <span className="text-muted-foreground">None</span> : v.regularSlots.map((s) => `${slotShortLabel(patternOf(s))} ${s.template.kind === "WAREHOUSE" ? "warehouse" : s.template.name.split(": ")[1]}`).join(", ")}
                   </td>
                   <td className="px-4 py-2.5"><TrainingChip status={summary.worst} size="sm" /></td>
                   <td className="hidden px-4 py-2.5 text-right @xl/admin:table-cell">

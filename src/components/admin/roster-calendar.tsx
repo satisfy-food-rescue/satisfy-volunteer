@@ -1,27 +1,32 @@
 import Link from "next/link";
-import { AlertTriangle, Ban, ChevronLeft, ChevronRight, GraduationCap, PencilLine } from "lucide-react";
+import { AlertTriangle, Ban, ChevronLeft, ChevronRight, GraduationCap, PencilLine, UserRound, UserX } from "lucide-react";
 import type { ShiftView } from "@/lib/roster";
 import type { SessionView } from "@/lib/sessions";
 import { addDays, formatDayShort, formatMonth, monthEnd, monthStart, weekdayOf, workWeek, WEEKDAY_SHORT, isoToDate, dateToISO, formatDay, formatTime } from "@/lib/dates";
-import { SHIFT_KIND_LABEL } from "@/lib/domain";
+import { SHIFT_KIND_LABEL, crewNamesHidden, staffTitle } from "@/lib/domain";
 import { ShiftKindIcon } from "@/components/app/shift-card";
 import { cn } from "@/lib/utils";
 
-export function WeekView({ monday, shifts, sessions, today }: { monday: string; shifts: ShiftView[]; sessions: SessionView[]; today: string }) {
+/** Monday to Friday, shifts and training sessions by start time. Lays itself
+ *  out by its own width, so it works in the admin and the volunteer layout.
+ *  `readOnly` (employees): nothing links to the admin pages, and the staff
+ *  member signed in (`meId`) sees their own days marked. */
+export function WeekView({ monday, shifts, sessions, today, readOnly = false, meId }: { monday: string; shifts: ShiftView[]; sessions: SessionView[]; today: string; readOnly?: boolean; meId?: string }) {
   const days = workWeek(monday);
   return (
-    <div className="grid grid-cols-1 gap-4 @2xl/admin:grid-cols-5 @2xl/admin:gap-2 @6xl/admin:gap-3">
+    <div className="@container/roster">
+    <div className="grid grid-cols-1 gap-4 @2xl/roster:grid-cols-5 @2xl/roster:gap-2 @6xl/roster:gap-3">
       {days.map((iso) => {
         const items = shifts.filter((s) => s.iso === iso);
         const daySessions = sessions.filter((s) => s.iso === iso);
         const gaps = items.filter((s) => s.isGap).length;
         // Shifts and training sessions in one list, by start time.
         const entries = [
-          ...items.map((s) => ({ key: s.shift.id, start: s.shift.startTime, node: <CompactShift key={s.shift.id} view={s} /> })),
-          ...daySessions.map((s) => ({ key: s.session.id, start: s.startTime, node: <CompactSession key={s.session.id} view={s} /> })),
+          ...items.map((s) => ({ key: s.shift.id, start: s.shift.startTime, node: <CompactShift key={s.shift.id} view={s} readOnly={readOnly} mine={Boolean(meId) && s.shift.staffId === meId} /> })),
+          ...daySessions.map((s) => ({ key: s.session.id, start: s.startTime, node: <CompactSession key={s.session.id} view={s} readOnly={readOnly} mine={Boolean(meId) && s.session.trainerId === meId} /> })),
         ].sort((a, b) => a.start.localeCompare(b.start));
         return (
-          <section key={iso} className={cn("flex min-w-0 flex-col gap-2 rounded-2xl border bg-card/50 p-3 @2xl/admin:p-2 @6xl/admin:p-2.5", iso === today ? "border-teal" : "border-border")}>
+          <section key={iso} className={cn("flex min-w-0 flex-col gap-2 rounded-2xl border bg-card/50 p-3 @2xl/roster:p-2 @6xl/roster:p-2.5", iso === today ? "border-teal" : "border-border")}>
             <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 px-0.5">
               <h2 className={cn("text-lg text-ink", iso === today && "text-teal")}>{WEEKDAY_SHORT[weekdayOf(iso)]} <span className="font-sans text-sm text-muted-foreground tabular">{formatDayShort(iso)}</span></h2>
               {gaps > 0 && <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-status-warn-bg px-2 py-0.5 text-xs font-bold text-status-warn"><AlertTriangle className="size-3" aria-hidden />{gaps} gap{gaps === 1 ? "" : "s"}</span>}
@@ -35,6 +40,7 @@ export function WeekView({ monday, shifts, sessions, today }: { monday: string; 
         );
       })}
     </div>
+    </div>
   );
 }
 
@@ -44,17 +50,24 @@ function shortName(view: ShiftView) {
   return view.shift.template.route?.name ?? view.name;
 }
 
-function CompactShift({ view }: { view: ShiftView }) {
+/** A link to the admin page, or for employees a plain card. */
+function Card({ href, readOnly, className, title, children }: { href: string; readOnly: boolean; className: string; title: string; children: React.ReactNode }) {
+  if (readOnly) return <div title={title} className={className}>{children}</div>;
+  return <Link href={href} title={title} className={className}>{children}</Link>;
+}
+
+function CompactShift({ view, readOnly, mine }: { view: ShiftView; readOnly: boolean; mine: boolean }) {
   const cancelled = view.shift.status === "CANCELLED";
   const draft = view.isDraft;
   const route = view.shift.template.route;
   const fill = Math.min(100, Math.round((view.confirmedCount / Math.max(1, view.shift.capacity)) * 100));
   return (
-    <Link
+    <Card
       href={`/admin/roster/${view.shift.id}`}
+      readOnly={readOnly}
       title={view.name}
       className={cn(
-        "flex flex-col gap-1 rounded-xl p-2 shadow-sm transition-colors @6xl/admin:p-2.5",
+        "flex flex-col gap-1 rounded-xl p-2 shadow-sm transition-colors @6xl/roster:p-2.5",
         cancelled
           ? "border border-dashed border-border bg-card/60"
           : draft
@@ -62,6 +75,7 @@ function CompactShift({ view }: { view: ShiftView }) {
             : view.isGap
             ? "bg-orange-tint/40 ring-1 ring-orange/50 hover:ring-orange"
             : "bg-card ring-1 ring-border hover:ring-teal/60",
+        mine && "ring-2 ring-teal",
       )}
     >
       {/* The name gets the full width; long route names hyphenate rather than
@@ -79,7 +93,21 @@ function CompactShift({ view }: { view: ShiftView }) {
       </span>
       {!cancelled && !draft && (
         <span className="text-xs leading-snug text-ink-soft">
-          {view.confirmed.map((a) => a.volunteer.firstName).join(", ") || "Nobody rostered"}
+          {readOnly && crewNamesHidden(view.kind)
+            ? `${view.confirmedCount} ${view.confirmedCount === 1 ? "picker" : "pickers"}`
+            : view.confirmed.map((a) => a.volunteer.firstName).join(", ") || "Nobody rostered"}
+        </span>
+      )}
+      {!cancelled && view.shift.staff && (
+        <span className="flex items-start gap-1 text-xs leading-snug text-ink">
+          <UserRound className="mt-px size-3.5 shrink-0 text-teal" aria-hidden />
+          <span>{mine ? "You" : view.shift.staff.firstName}<span className="text-muted-foreground"> · {staffTitle(view.kind)}</span></span>
+        </span>
+      )}
+      {view.staffMissing && (
+        <span className="flex items-start gap-1 text-xs font-semibold leading-snug text-orange-text">
+          <UserX className="mt-px size-3.5 shrink-0" aria-hidden />
+          No {staffTitle(view.kind)}
         </span>
       )}
       <span className="mt-0.5 flex items-center gap-2">
@@ -116,19 +144,20 @@ function CompactShift({ view }: { view: ShiftView }) {
           )}
         </span>
       </span>
-    </Link>
+    </Card>
   );
 }
 
 /** A training session on the week board: who is booked in, against its
  *  capacity. Teal, the colour of training, so it reads apart from shifts. */
-function CompactSession({ view }: { view: SessionView }) {
+function CompactSession({ view, readOnly, mine }: { view: SessionView; readOnly: boolean; mine: boolean }) {
   const fill = Math.min(100, Math.round((view.going.length / Math.max(1, view.session.capacity)) * 100));
   return (
-    <Link
+    <Card
       href={`/admin/training/sessions/${view.session.id}`}
+      readOnly={readOnly}
       title={`Training: ${view.session.module.name}`}
-      className="flex flex-col gap-1 rounded-xl bg-teal-tint-soft p-2 shadow-sm ring-1 ring-teal/40 transition-colors hover:ring-teal @6xl/admin:p-2.5"
+      className={cn("flex flex-col gap-1 rounded-xl bg-teal-tint-soft p-2 shadow-sm ring-1 ring-teal/40 transition-colors hover:ring-teal @6xl/roster:p-2.5", mine && "ring-2 ring-teal")}
     >
       <span lang="en-NZ" className="hyphens-auto break-words text-sm font-bold leading-tight text-ink">
         <span className="sr-only">Training: </span>
@@ -142,6 +171,12 @@ function CompactSession({ view }: { view: SessionView }) {
         </span>
       </span>
       <span className="text-xs leading-snug text-ink-soft">{view.going.map((v) => v.firstName).join(", ") || "Nobody booked yet"}</span>
+      {view.session.trainer && (
+        <span className="flex items-start gap-1 text-xs leading-snug text-ink">
+          <UserRound className="mt-px size-3.5 shrink-0 text-teal" aria-hidden />
+          <span>{mine ? "You" : view.session.trainer.firstName}<span className="text-muted-foreground"> · trainer</span></span>
+        </span>
+      )}
       <span className="mt-0.5 flex items-center gap-2">
         <span className="block h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-card" aria-hidden>
           <span className="block h-full rounded-full bg-teal" style={{ width: `${fill}%` }} />
@@ -151,7 +186,7 @@ function CompactSession({ view }: { view: SessionView }) {
           <span className="sr-only"> booked</span>
         </span>
       </span>
-    </Link>
+    </Card>
   );
 }
 
@@ -205,25 +240,31 @@ export function MonthView({ anchor, shifts, sessions, today }: { anchor: string;
   );
 }
 
-export function RosterNav({ view, anchor, today }: { view: "week" | "month"; anchor: string; today: string }) {
+export function RosterNav({ view, anchor, today, basePath = "/admin/roster", views = true }: { view: "week" | "month"; anchor: string; today: string; basePath?: string; views?: boolean }) {
   const prev = view === "week" ? addDays(anchor, -7) : dateToISO(new Date(Date.UTC(isoToDate(anchor).getUTCFullYear(), isoToDate(anchor).getUTCMonth() - 1, 1)));
   const next = view === "week" ? addDays(anchor, 7) : dateToISO(new Date(Date.UTC(isoToDate(anchor).getUTCFullYear(), isoToDate(anchor).getUTCMonth() + 1, 1)));
-  const label = view === "week" ? `${formatDay(anchor)} - ${formatDayShort(addDays(anchor, 4))}` : formatMonth(anchor);
+  const friday = addDays(anchor, 4);
+  const label = view === "week" ? `${formatDay(anchor)} - ${formatDayShort(friday)}` : formatMonth(anchor);
+  // On a phone the week reads "14 - 18 Dec" so the arrows and Today fit on one row.
+  const shortLabel = view === "week" ? `${anchor.slice(0, 7) === friday.slice(0, 7) ? isoToDate(anchor).getUTCDate() : formatDayShort(anchor)} - ${formatDayShort(friday)}` : label;
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="@container flex flex-wrap items-center gap-3">
       <div className="flex items-center rounded-xl border border-border bg-card p-1">
-        <Link href={`/admin/roster?view=${view}&date=${prev}`} className="tap flex items-center justify-center rounded-lg hover:bg-muted" aria-label={`Previous ${view}`}><ChevronLeft className="size-5" aria-hidden /></Link>
-        <span className="min-w-44 px-2 text-center font-bold text-ink tabular">{label}</span>
-        <Link href={`/admin/roster?view=${view}&date=${next}`} className="tap flex items-center justify-center rounded-lg hover:bg-muted" aria-label={`Next ${view}`}><ChevronRight className="size-5" aria-hidden /></Link>
+        <Link href={`${basePath}?view=${view}&date=${prev}`} className="tap flex items-center justify-center rounded-lg hover:bg-muted" aria-label={`Previous ${view}`}><ChevronLeft className="size-5" aria-hidden /></Link>
+        <span className="min-w-32 px-2 text-center font-bold text-ink tabular @md:min-w-44">
+          <span className="@md:hidden" aria-hidden>{shortLabel}</span>
+          <span className="@max-md:sr-only">{label}</span>
+        </span>
+        <Link href={`${basePath}?view=${view}&date=${next}`} className="tap flex items-center justify-center rounded-lg hover:bg-muted" aria-label={`Next ${view}`}><ChevronRight className="size-5" aria-hidden /></Link>
       </div>
-      <Link href={`/admin/roster?view=${view}&date=${today}`} className="flex h-11 items-center rounded-xl border border-border bg-card px-3 text-sm font-semibold hover:bg-muted">Today</Link>
-      <nav className="ml-auto flex rounded-xl border border-border bg-card p-1" aria-label="Roster view">
+      <Link href={`${basePath}?view=${view}&date=${today}`} className="flex min-h-11 items-center self-stretch rounded-xl border border-border bg-card px-3 text-sm font-semibold hover:bg-muted">Today</Link>
+      {views && <nav className="ml-auto flex rounded-xl border border-border bg-card p-1" aria-label="Roster view">
         {(["week", "month"] as const).map((v) => (
           <Link key={v} href={`/admin/roster?view=${v}&date=${anchor}`} aria-current={view === v ? "page" : undefined} className={cn("flex h-9 items-center rounded-lg px-3 text-sm font-semibold capitalize", view === v ? "bg-teal-tint text-teal-deep" : "text-muted-foreground hover:text-ink")}>
             {v}
           </Link>
         ))}
-      </nav>
+      </nav>}
     </div>
   );
 }

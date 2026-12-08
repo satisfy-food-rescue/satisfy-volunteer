@@ -22,6 +22,10 @@ import type {
   AudienceInput,
   AudiencePreview,
   ContactInput,
+  DeclineInput,
+  FirstAidInput,
+  HarvestInput,
+  HarvestSaved,
   RecordTrainingInput,
   AgreementList,
   AttendanceDetail,
@@ -45,9 +49,13 @@ import type {
   ShiftsWeek,
   SignAgreementsInput,
   SignUpInput,
+  SiteFormDetail,
+  SiteFormInput,
   SlotOverview,
+  StaffWeek,
   TrainingModuleDetail,
   TrainingOverview,
+  WaitlistInput,
 } from "@satisfy/core/api";
 import { useToast } from "@/components/toast";
 
@@ -72,6 +80,7 @@ export const keys = {
   attendance: ["attendance"],
   attendanceShift: (id: string) => ["attendance", id],
   authConfig: ["auth-config"],
+  staffWeek: (day: string | null) => ["staff", "week", day ?? "current"],
   admin: {
     today: ["admin", "today"],
     week: (day: string | null) => ["admin", "week", day ?? "current"],
@@ -83,6 +92,7 @@ export const keys = {
     absences: ["admin", "absences"],
     sessions: ["admin", "sessions"],
     session: (id: string) => ["admin", "session", id],
+    siteForm: (shiftId: string) => ["admin", "site-form", shiftId],
     announcementOptions: ["admin", "announcement-options"],
     audience: (target: AudienceInput) => ["admin", "audience", target],
   },
@@ -111,6 +121,10 @@ export const useResource = (id: string) => useQuery({ queryKey: keys.resource(id
 export const useAttendance = () => useQuery({ queryKey: keys.attendance, queryFn: () => api<AttendanceList>("/attendance") });
 export const useAttendanceShift = (id: string) => useQuery({ queryKey: keys.attendanceShift(id), queryFn: () => api<AttendanceDetail>(`/attendance/${encodeURIComponent(id)}`) });
 
+// Employees (MobileSession.staff) ---------------------------------------------
+export const useStaffWeek = (day: string | null) =>
+  useQuery({ queryKey: keys.staffWeek(day), queryFn: () => api<StaffWeek>(day ? `/staff/roster?week=${day}` : "/staff/roster"), placeholderData: (previous) => previous });
+
 // Coordinators (MobileSession.coordinator) ------------------------------------
 const enc = encodeURIComponent;
 export const useAdminToday = () => useQuery({ queryKey: keys.admin.today, queryFn: () => api<AdminToday>("/admin") });
@@ -124,6 +138,7 @@ export const useAdminApplications = () => useQuery({ queryKey: keys.admin.applic
 export const useAdminAbsences = () => useQuery({ queryKey: keys.admin.absences, queryFn: () => api<AdminAbsences>("/admin/absences") });
 export const useAdminSessions = () => useQuery({ queryKey: keys.admin.sessions, queryFn: () => api<AdminSessions>("/admin/training/sessions") });
 export const useAdminSession = (id: string) => useQuery({ queryKey: keys.admin.session(id), queryFn: () => api<AdminSessionDetail>(`/admin/training/sessions/${enc(id)}`) });
+export const useAdminSiteForm = (shiftId: string) => useQuery({ queryKey: keys.admin.siteForm(shiftId), queryFn: () => api<SiteFormDetail>(`/admin/shifts/${enc(shiftId)}/site-form`) });
 export const useAnnouncementOptions = () => useQuery({ queryKey: keys.admin.announcementOptions, queryFn: () => api<AnnouncementOptions>("/admin/announcements") });
 /** Who an announcement would reach. Off until an audience is complete. */
 export const useAudiencePreview = (target: AudienceInput | null) =>
@@ -160,8 +175,8 @@ export function useRefreshOnFocus(refetch: () => unknown) {
  *  and signing an agreement opens up training and shifts.
  *  The returned promise settles after the refresh, so buttons stay busy until
  *  the screen shows the new state. */
-export function useAction<TInput = void>(
-  run: (input: TInput) => Promise<MutationOk>,
+export function useAction<TInput = void, TResult extends MutationOk = MutationOk>(
+  run: (input: TInput) => Promise<TResult>,
   options: { onSuccess?: () => void; /** In place of the server's message. */ message?: (input: TInput) => string } = {},
 ) {
   const queryClient = useQueryClient();
@@ -221,7 +236,19 @@ export const adminActions = {
   logContact: ({ volunteerId, ...input }: ContactInput & { volunteerId: string }) => api<MutationOk>(`/admin/volunteers/${enc(volunteerId)}/contact`, { method: "POST", body: input }),
   recordTraining: ({ volunteerId, ...input }: RecordTrainingInput & { volunteerId: string }) => api<MutationOk>(`/admin/volunteers/${enc(volunteerId)}/training`, { method: "POST", body: input }),
   approve: (applicationId: string) => api<MutationOk>(`/admin/applications/${enc(applicationId)}/approve`, { method: "POST" }),
-  decline: ({ applicationId, note }: { applicationId: string; note: string }) => api<MutationOk>(`/admin/applications/${enc(applicationId)}/decline`, { method: "POST", body: { note } }),
+  decline: ({ applicationId, ...input }: DeclineInput & { applicationId: string }) => api<MutationOk>(`/admin/applications/${enc(applicationId)}/decline`, { method: "POST", body: input }),
+  waitlist: ({ applicationId, ...input }: WaitlistInput & { applicationId: string }) => api<MutationOk>(`/admin/applications/${enc(applicationId)}/waitlist`, { method: "POST", body: input }),
   markSession: ({ rsvpId, attended }: { rsvpId: string; attended: boolean }) => api<MutationOk>(`/admin/training/rsvps/${enc(rsvpId)}/attendance`, { method: "POST", body: { attended } }),
   announce: (input: AnnouncementInput) => api<MutationOk>("/admin/announcements", { method: "POST", body: input }),
+  setShiftStaff: ({ shiftId, staffId }: { shiftId: string; staffId: string | null }) => api<MutationOk>(`/admin/shifts/${enc(shiftId)}/staff`, { method: "PUT", body: { staffId } }),
+  setTrainer: ({ sessionId, trainerId }: { sessionId: string; trainerId: string | null }) => api<MutationOk>(`/admin/training/sessions/${enc(sessionId)}/trainer`, { method: "PUT", body: { trainerId } }),
+  setFirstAid: ({ volunteerId, ...input }: FirstAidInput & { volunteerId: string }) => api<MutationOk>(`/admin/volunteers/${enc(volunteerId)}/first-aid`, { method: "PUT", body: input }),
+  /** Plans a harvest (no `shiftId`) or edits one still to come. */
+  saveHarvest: ({ shiftId, ...input }: HarvestInput & { shiftId?: string }) =>
+    api<HarvestSaved>(shiftId ? `/admin/shifts/${enc(shiftId)}` : "/admin/harvests", { method: shiftId ? "PUT" : "POST", body: input }),
+  saveSiteForm: ({ shiftId, ...input }: SiteFormInput & { shiftId: string }) => api<MutationOk>(`/admin/shifts/${enc(shiftId)}/site-form`, { method: "PUT", body: input }),
 };
+
+/** An earlier harvest's site form to start from. Nothing is saved, so it
+ *  is a plain request rather than an action that refreshes everything. */
+export const copySiteForm = (shiftId: string, fromShiftId: string) => api<SiteFormDetail>(`/admin/shifts/${enc(shiftId)}/site-form/copy`, { method: "POST", body: { fromShiftId } });

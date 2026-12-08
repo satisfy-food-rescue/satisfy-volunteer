@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { isDemo } from "@/lib/env";
 import { normaliseEmail } from "@/lib/domain";
-import { postSignInPath } from "@/lib/auth-shared";
+import { homePath, postSignInPath } from "@/lib/auth-shared";
 import { createSession, destroySession } from "@/lib/session";
 import { sendSignInLink } from "@/lib/auth";
 import { LIMITS, clientIp, take } from "@/lib/rate-limit";
@@ -72,5 +72,5 @@ export async function signInAsPersona(formData: FormData) {
   const volunteer = email ? await db.volunteer.findUnique({ where: { email } }) : null;
   if (!volunteer) redirect("/sign-in");
   await createSession(volunteer.id);
-  redirect(volunteer.role === "ADMIN" ? "/admin" : "/app");
+  redirect(homePath(volunteer.role));
 }

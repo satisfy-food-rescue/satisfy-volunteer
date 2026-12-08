@@ -40,7 +40,7 @@ export default async function EditShiftPage({ params }: { params: Promise<{ id: 
           status={view.isDraft ? "DRAFT" : "SCHEDULED"}
           inductionSources={view.kind === "HARVEST" ? await inductionSources(s.id) : []}
           today={today}
-          initial={{ id: s.id, templateId: s.templateId, date: view.iso, startTime: s.startTime, endTime: s.endTime, title: s.title ?? "", location: s.location ?? "", notes: s.notes ?? "", siteInduction: s.siteInduction ?? "", siteInductionUrl: s.siteInductionUrl ?? "", capacity: s.capacity, needed: s.needed, callout: view.kind === "HARVEST" }}
+          initial={{ id: s.id, templateId: s.templateId, date: view.iso, startTime: s.startTime, endTime: s.endTime, title: s.title ?? "", location: s.location ?? "", mapUrl: s.mapUrl ?? "", notes: s.notes ?? "", siteInduction: s.siteInduction ?? "", siteInductionUrl: s.siteInductionUrl ?? "", capacity: s.capacity, needed: s.needed, callout: view.kind === "HARVEST" }}
         />
       ) : (
         <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center text-muted-foreground">

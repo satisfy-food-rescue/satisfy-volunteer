@@ -1,5 +1,6 @@
 // Auth constants and pure helpers with no server dependencies, shared by the
 // proxy (src/proxy.ts), server code and tests.
+import type { AccountRole } from "@satisfy/core/domain";
 
 export const SESSION_COOKIE = "sfr_session";
 
@@ -29,12 +30,29 @@ export function safeNextPath(next: string | null | undefined): string | null {
   return url.pathname + url.search + url.hash;
 }
 
+/** The parts of /app an employee (STAFF) can open: the read-only roster,
+ *  their training, the agreements and resources aimed at employees, and their
+ *  own profile and sign-in. Anything else under /app sends them home. */
+export const STAFF_PATHS = ["/app/roster", "/app/training", "/app/agreements", "/app/policies", "/app/resources", "/app/profile", "/app/security"];
+
+export function staffMayVisit(path: string): boolean {
+  return STAFF_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+/** Where someone's home is: the admin for coordinators, the read-only
+ *  roster for employees, the volunteer app for everyone else. */
+export function homePath(role: AccountRole): string {
+  return role === "ADMIN" ? "/admin" : role === "STAFF" ? "/app/roster" : "/app";
+}
+
 /** Where someone lands after signing in. Admins cannot be sent into the
- *  volunteer app by a stale `next`, and volunteers never into /admin. */
-export function postSignInPath(role: "ADMIN" | "VOLUNTEER", next?: string | null): string {
-  const home = role === "ADMIN" ? "/admin" : "/app";
+ *  volunteer app by a stale `next`, and volunteers never into /admin; employees
+ *  only reach the pages open to them. */
+export function postSignInPath(role: AccountRole, next?: string | null): string {
+  const home = homePath(role);
   const safe = safeNextPath(next);
   if (!safe) return home;
   if (role !== "ADMIN" && safe.startsWith("/admin")) return home;
+  if (role === "STAFF" && !staffMayVisit(new URL(safe, "http://same.origin").pathname)) return home;
   return safe;
 }

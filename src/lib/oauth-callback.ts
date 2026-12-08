@@ -28,7 +28,7 @@ async function identify(provider: OAuthProvider, search: URLSearchParams, trip: 
   };
 }
 
-function securityPath(role: "ADMIN" | "VOLUNTEER") {
+function securityPath(role: Volunteer["role"]) {
   return role === "ADMIN" ? "/admin/security" : "/app/security";
 }
 

@@ -6,14 +6,15 @@ import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import type { AbsenceReason, VolunteerRole } from "@satisfy/core/domain";
-import { ROLE_LABEL, VOLUNTEER_ROLES, fullName } from "@satisfy/core/domain";
+import { ROLE_LABEL, VOLUNTEER_ROLE_CHOICES, fullName } from "@satisfy/core/domain";
 import { DateField } from "@/components/date-field";
 import { Button } from "@/components/ui/button";
+import { CheckRow } from "@/components/ui/check-row";
 import { Field } from "@/components/ui/field";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { LoadingState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
-import { adminActions, useAction, useAdminShift, useAdminVolunteer, useAdminVolunteers, useSession } from "@/lib/queries";
+import { adminActions, useAction, useAdminSession, useAdminShift, useAdminVolunteer, useAdminVolunteers, useSession } from "@/lib/queries";
 import { radius, useTheme } from "@/theme";
 
 import { VolunteerList } from "./volunteers";
@@ -137,7 +138,7 @@ function RolesForm({ volunteerId, firstName, current }: { volunteerId: string; f
   return (
     <Sheet title={`${firstName}'s roles`} intro="Roles decide which shifts and training apply. The coordinators are emailed about the change.">
       <View style={{ gap: 8 }}>
-        {VOLUNTEER_ROLES.map((r) => <Option key={r} multi label={ROLE_LABEL[r]} selected={roles.includes(r)} onPress={() => toggle(r)} />)}
+        {VOLUNTEER_ROLE_CHOICES.map((r) => <Option key={r} multi label={ROLE_LABEL[r]} selected={roles.includes(r)} onPress={() => toggle(r)} />)}
       </View>
       <Button label="Save roles" block disabled={!changed || roles.length === 0} loading={save.isPending} onPress={() => save.mutate({ volunteerId, roles })} />
     </Sheet>
@@ -243,16 +244,123 @@ export function LeadSheet() {
   );
 }
 
+/** Who drives or supervises on one day. Starts as the shift type's usual
+ *  person for the weekday. */
+export function StaffSheet() {
+  const { shiftId } = useLocalSearchParams<{ shiftId: string }>();
+  const { data: s } = useAdminShift(shiftId);
+  const [q, setQ] = useState("");
+  const setStaff = useAction(adminActions.setShiftStaff, { onSuccess: () => router.back() });
+  if (!s?.staffOptions) return <LoadingState />;
+  const title = s.staffTitle.charAt(0).toUpperCase() + s.staffTitle.slice(1);
+  const words = q.trim().toLowerCase();
+  const options = s.staffOptions.filter((o) => !words || o.name.toLowerCase().includes(words));
+  return (
+    <Sheet title={title} intro={`For this day only: the usual ${s.staffTitle} for the weekday is set on the website. The crew are told who they are with, and the new ${s.staffTitle} that they are on.`}>
+      {s.staffOptions.length > 8 && <Field label="Search" value={q} onChangeText={setQ} placeholder="Name" autoCorrect={false} returnKeyType="search" />}
+      <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+        {options.map((o) => (
+          <Option key={o.id} label={o.name} detail={[o.coordinator ? "Coordinator" : "Employee", o.busy].filter(Boolean).join(", ")} selected={s.staff?.id === o.id} onPress={() => setStaff.mutate({ shiftId, staffId: o.id })} />
+        ))}
+      </View>
+      {s.staffOptions.length === 0 && <Text variant="small" tone="mutedText">Add employees on the website first.</Text>}
+      {s.staff && <Button label={`Nobody as ${s.staffTitle}`} variant="ghost" loading={setStaff.isPending && setStaff.variables?.staffId === null} onPress={() => setStaff.mutate({ shiftId, staffId: null })} />}
+    </Sheet>
+  );
+}
+
+// Training sessions ---------------------------------------------------------------------------
+
+export function TrainerSheet() {
+  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { data: s } = useAdminSession(sessionId);
+  const setTrainer = useAction(adminActions.setTrainer, { onSuccess: () => router.back() });
+  if (!s) return <LoadingState />;
+  return (
+    <Sheet title="Who runs it" intro="An employee or a coordinator. They are emailed and sent a push notification.">
+      <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+        {s.trainerOptions.map((o) => (
+          <Option key={o.id} label={o.name} detail={o.coordinator ? "Coordinator" : "Employee"} selected={s.trainer?.id === o.id} onPress={() => setTrainer.mutate({ sessionId, trainerId: o.id })} />
+        ))}
+      </View>
+      {s.trainer && <Button label="Nobody yet" variant="ghost" loading={setTrainer.isPending && setTrainer.variables?.trainerId === null} onPress={() => setTrainer.mutate({ sessionId, trainerId: null })} />}
+    </Sheet>
+  );
+}
+
+// First aid ------------------------------------------------------------------------------------
+
+export function FirstAidSheet() {
+  const { volunteerId } = useLocalSearchParams<{ volunteerId: string }>();
+  const { data: v } = useAdminVolunteer(volunteerId);
+  const today = useSession().data?.today;
+  if (!v || !today) return <LoadingState />;
+  return <FirstAidForm volunteerId={volunteerId} firstName={v.firstName} onISO={v.firstAid.onISO} expiresISO={v.firstAid.expiresISO} today={today} />;
+}
+
+function FirstAidForm({ volunteerId, firstName, onISO, expiresISO, today }: { volunteerId: string; firstName: string; onISO: string | null; expiresISO: string | null; today: string }) {
+  const [gained, setGained] = useState(onISO ?? today);
+  const [expires, setExpires] = useState<string | null>(expiresISO);
+  const save = useAction(adminActions.setFirstAid, { onSuccess: () => router.back() });
+  const recorded = Boolean(onISO || expiresISO);
+  return (
+    <Sheet title="First aid certificate" intro={`A record only: ${firstName} gets a "+" beside their name while it is current.`}>
+      <DateField label="Gained on" value={gained} max={today} onChange={setGained} />
+      {expires ? (
+        <View style={{ gap: 6 }}>
+          <DateField label="Expires on" value={expires} min={gained} onChange={setExpires} />
+          <View style={{ flexDirection: "row" }}>
+            <Button label="No expiry date" variant="ghost" size="md" onPress={() => setExpires(null)} />
+          </View>
+        </View>
+      ) : (
+        <Button label="Add an expiry date" icon="calendar" variant="outline" size="md" onPress={() => setExpires(addYears(gained, 2))} />
+      )}
+      <Button label="Save certificate" icon="check" block loading={save.isPending && save.variables?.onISO !== null} onPress={() => save.mutate({ volunteerId, onISO: gained, expiresISO: expires })} />
+      {recorded && <Button label="Remove the record" variant="ghost" loading={save.isPending && save.variables?.onISO === null} onPress={() => save.mutate({ volunteerId, onISO: null, expiresISO: null })} />}
+    </Sheet>
+  );
+}
+
+/** First aid certificates usually last two years. */
+function addYears(iso: string, years: number): string {
+  return `${Number(iso.slice(0, 4)) + years}${iso.slice(4)}`;
+}
+
 // Applications ------------------------------------------------------------------------------
 
 export function DeclineSheet() {
   const { applicationId, name } = useLocalSearchParams<{ applicationId: string; name?: string }>();
+  const firstName = name ?? "them";
   const [note, setNote] = useState("");
+  const [email, setEmail] = useState(true);
+  const [message, setMessage] = useState("");
   const decline = useAction(adminActions.decline, { onSuccess: () => router.back() });
   return (
-    <Sheet title={`Decline ${name ?? "this application"}?`} intro="They are not emailed by the app, so let them know yourself.">
-      <Field label="Note for the coordinators" optional value={note} onChangeText={setNote} multiline maxLength={500} placeholder="Why, for the record" />
-      <Button label="Decline" variant="destructive" block loading={decline.isPending} onPress={() => decline.mutate({ applicationId, note: note.trim() })} />
+    <Sheet title={`Decline ${name ?? "this application"}?`}>
+      <Field label="Reason" optional value={note} onChangeText={setNote} multiline maxLength={500} placeholder="Only coordinators see this" hint="Kept on file." />
+      <CheckRow checked={email} onToggle={() => setEmail((e) => !e)}>
+        <Text variant="bodySemibold">Email {firstName} to let them know</Text>
+      </CheckRow>
+      {email && (
+        <Field label={`A line for ${firstName}`} optional value={message} onChangeText={setMessage} multiline maxLength={1500} placeholder="Added to the email, which thanks them and says we cannot offer a place at the moment" />
+      )}
+      <Button label={email ? "Decline and email" : "Decline"} variant="destructive" block loading={decline.isPending} onPress={() => decline.mutate({ applicationId, note: note.trim(), email, message: email ? message.trim() : undefined })} />
+    </Sheet>
+  );
+}
+
+/** Puts an application on hold until there is room. The applicant is
+ *  always told, with the coordinator's line if they add one. */
+export function WaitlistSheet() {
+  const { applicationId, name } = useLocalSearchParams<{ applicationId: string; name?: string }>();
+  const firstName = name ?? "them";
+  const [message, setMessage] = useState("");
+  const waitlist = useAction(adminActions.waitlist, { onSuccess: () => router.back() });
+  return (
+    <Sheet title="Put on the waiting list?" intro={`${firstName} is emailed that they are on the waiting list, with your line. Approve or decline them from the waiting list later.`}>
+      <Field label={`A line for ${firstName}`} optional value={message} onChangeText={setMessage} multiline maxLength={1500} placeholder="For example, Saturday mornings fill up fast, so we will call you as soon as a place comes up." />
+      <Button label="Put on the waiting list" icon="waitlist" block loading={waitlist.isPending} onPress={() => waitlist.mutate({ applicationId, message: message.trim() || undefined })} />
     </Sheet>
   );
 }

@@ -4,6 +4,7 @@ import type { AttendanceDetail, AttendancePerson } from "@satisfy/core/api";
 import { formatDayLong, formatTimeRange } from "@satisfy/core/dates";
 import { ATTENDANCE_DAYS_AFTER, fullName } from "@satisfy/core/domain";
 import { QueryScreen } from "@/components/screen";
+import { FirstAidMark } from "@/components/first-aid-mark";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -79,7 +80,10 @@ function Person({ p, shiftId, open, onTheDay, first }: { p: AttendancePerson; sh
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Avatar person={p} size="sm" />
         <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="bodyBold">{p.isMe ? `${name} (you)` : name}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text variant="bodyBold" style={{ flexShrink: 1 }}>{p.isMe ? `${name} (you)` : name}</Text>
+            {p.firstAider && <FirstAidMark />}
+          </View>
           {p.signedInTime && (
             <Text variant="small" tone="inkSoft" tabular>
               In {p.signedInTime}{p.signedOutTime ? `, out ${p.signedOutTime}` : ""}

@@ -13,14 +13,17 @@
 //   is written for the volunteer and shown as is.
 
 import type { LinkKind } from "./documents";
+import type { GlossaryEntry, SiteContact, SiteFormAnswers } from "./site-form";
 import type { ModuleLink } from "./training";
 import type {
   AbsenceReason,
   AssignmentSource,
   DocumentAcceptance,
   Delivery,
+  RegularFrequency,
   ResourceKind,
   ShiftKind,
+  SiteFormStatus,
   TrainingStatus,
   VolunteerRole,
   VolunteerStatus,
@@ -186,6 +189,10 @@ export type MobileSession = {
    *  too, so keep the volunteer tabs. `applications`: sign-ups waiting for
    *  review, for a badge. Read from app 1.0.6. */
   coordinator: { alsoVolunteers: boolean; applications: number } | null;
+  /** An employee (paid staff, not a volunteer): the app shows the roster to
+   *  read, their training and Me, and none of the volunteer tabs. Read from
+   *  app 1.0.8. */
+  staff: boolean;
 };
 
 // Shifts --------------------------------------------------------------------
@@ -197,6 +204,9 @@ export type CrewMember = {
   lastName: string | null;
   source: AssignmentSource;
   isMe: boolean;
+  /** Holds a current first aid certificate: the app shows a "+" beside the
+   *  name. Read from app 1.0.8. */
+  firstAider: boolean;
 };
 
 /** What the volunteer can do with a shift, worked out on the server so the
@@ -248,7 +258,12 @@ export type ShiftSummary = {
 export type ShiftDetail = ShiftSummary & {
   /** Details from the coordinator, e.g. where to park at the orchard. */
   notes: string | null;
+  /** Who they are with: the staff driver or supervisor rostered that day,
+   *  e.g. "Sam Smith (driver)", "a driver to be confirmed" when nobody is
+   *  picked on a shift type with usual staff, or the shift type's wording. */
   workingWith: string | null;
+  /** A map link for the location, such as Google Maps. Read from app 1.0.8. */
+  mapUrl: string | null;
   volunteerDriven: boolean;
   /** Donor stops for route shifts. */
   stops: string[];
@@ -304,6 +319,8 @@ export type BookedSession = {
   /** "10am - 11:30am" */
   timeLabel: string;
   location: string;
+  /** The staff member running it. Read from app 1.0.8. */
+  trainerName: string | null;
 };
 
 export type ShiftsWeek = {
@@ -399,6 +416,8 @@ export type TrainingSessionItem = {
   whenLabel: string;
   startsAt: string;
   location: string;
+  /** The staff member running it. Read from app 1.0.8. */
+  trainerName: string | null;
   capacity: number;
   going: number;
   mine: "GOING" | "DECLINED" | null;
@@ -562,7 +581,9 @@ export type AcknowledgeInput = { version: number };
 /** GET /api/mobile/slot */
 export type SlotOverview = {
   today: string;
-  slots: { id: string; weekday: number; name: string; startTime: string; endTime: string }[];
+  /** `label` says how often, e.g. "Every second Tuesday"; `next` is the
+   *  next few dates it falls on. Read from app 1.0.8. */
+  slots: { id: string; weekday: number; name: string; startTime: string; endTime: string; frequency: RegularFrequency; label: string; next: string[] }[];
   absences: {
     id: string;
     startISO: string;
@@ -714,6 +735,8 @@ export type AttendancePerson = {
   /** Null when the harvest has no site induction. */
   siteInductionAccepted: boolean | null;
   isMe: boolean;
+  /** Holds a current first aid certificate. Read from app 1.0.8. */
+  firstAider: boolean;
 };
 
 /** GET /api/mobile/attendance/:id. */
@@ -767,6 +790,11 @@ export type AdminShiftSummary = {
   leadName: string | null;
   /** On the crew and not marked yet, once the day has come. */
   toMark: number;
+  /** The staff driver or supervisor rostered that day. `staffMissing`: a
+   *  driven route or warehouse shift still to come with nobody picked.
+   *  Read from app 1.0.8. */
+  staffName: string | null;
+  staffMissing: boolean;
 };
 
 /** A training session on the coordinator's roster. */
@@ -785,6 +813,8 @@ export type AdminSessionSummary = {
   going: number;
   /** Booked in and not marked yet, once it has started. */
   toMark: number;
+  /** The staff member running it. Read from app 1.0.8. */
+  trainerName: string | null;
 };
 
 /** A sign-up waiting for review, in the Today list. */
@@ -837,7 +867,39 @@ export type AdminHarvests = {
    *  harvest module current. */
   pool: number;
   trained: number;
+  /** Harvest types to plan a new harvest from, with their defaults. Empty
+   *  until one is set up on the website. Read from app 1.0.8. */
+  harvestTypes: HarvestType[];
 };
+
+export type HarvestType = { id: string; name: string; startTime: string; endTime: string; capacity: number; needed: number };
+
+/** POST /api/mobile/admin/harvests plans a harvest and returns HarvestSaved;
+ *  PUT /api/mobile/admin/shifts/:id edits one still to come (the harvest
+ *  type cannot change). Errors about one field name it in `fields`. */
+export type HarvestInput = {
+  templateId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  /** A name for the harvest; empty uses the harvest type's. */
+  title: string;
+  location: string;
+  /** A map link such as a Google Maps share link; empty for none. */
+  mapUrl: string;
+  notes: string;
+  siteInduction: string;
+  siteInductionUrl: string;
+  capacity: number;
+  /** Pickers needed. */
+  needed: number;
+  /** False keeps it a draft, which only coordinators see. */
+  publish: boolean;
+  /** On publishing, email and push the harvest pool. */
+  callout: boolean;
+};
+export type HarvestField = keyof HarvestInput;
+export type HarvestSaved = MutationOk & { id: string };
 
 export type AdminCrewMember = {
   assignmentId: string;
@@ -850,6 +912,8 @@ export type AdminCrewMember = {
   /** For a harvest with a site induction: accepted as it stands, accepted
    *  before it changed, or not yet. Null otherwise. */
   siteInduction: "ACCEPTED" | "CHANGED" | "NOT_ACCEPTED" | null;
+  /** Holds a current first aid certificate. Read from app 1.0.8. */
+  firstAider: boolean;
 };
 
 /** Someone who could be added: holds the role, training current, not away,
@@ -891,8 +955,23 @@ export type AdminShiftDetail = AdminShiftSummary & {
   /** What has been sent about this shift: the callout, a last-minute push,
    *  the cancellation. */
   notices: string[];
-  /** Editing the shift and its site induction is done on the website. */
+  /** The shift on the website. */
   webUrl: string;
+  /** Read from app 1.0.8 on. */
+  mapUrl: string | null;
+  /** The staff member rostered, what they are called on this kind of shift
+   *  ("driver", "supervisor"), and who can be picked. `staffOptions` is null
+   *  when it can no longer change (a harvest, cancelled or started). */
+  staff: { id: string; name: string } | null;
+  staffTitle: string;
+  /** `busy` is "away", or "on <shift>" when already staff on another shift
+   *  that day; they can still be picked. Read from app 1.0.8. */
+  staffOptions: { id: string; name: string; coordinator: boolean; busy?: string | null }[] | null;
+  /** A harvest still to come, as its form fills in, to edit it. */
+  edit: HarvestInput | null;
+  /** A harvest's site scope and induction form: null for other shifts.
+   *  `status` is null until one is started. */
+  siteForm: { status: SiteFormStatus | null; done: number; total: number } | null;
 };
 
 /** POST /api/mobile/admin/shifts/:id/publish */
@@ -900,6 +979,55 @@ export type PublishShiftInput = { callout: boolean };
 /** POST /api/mobile/admin/shifts/:id/cancel. Everyone booked is emailed and
  *  sent a push, with the reason. */
 export type CancelShiftInput = { reason: string };
+/** PUT /api/mobile/admin/shifts/:id/staff. Null leaves nobody rostered.
+ *  The crew are told who they are with now, and the new staff member who
+ *  they have. */
+export type ShiftStaffInput = { staffId: string | null };
+
+/** GET /api/mobile/admin/shifts/:id/site-form: a harvest's site scope and
+ *  induction form (the sections are in @satisfy/core/site-form). Before one
+ *  is started, the fields come empty with `status` null. */
+export type SiteFormDetail = {
+  shiftId: string;
+  shiftName: string;
+  iso: string;
+  status: SiteFormStatus | null;
+  siteName: string;
+  visitedOn: string | null;
+  completedBy: string;
+  reviewedBy: string;
+  answers: SiteFormAnswers;
+  contacts: SiteContact[];
+  glossary: GlossaryEntry[];
+  /** "Updated 3 Dec by Kylie Brown", or null before it is saved. */
+  updatedLabel: string | null;
+  /** Earlier forms to start from, newest first, e.g. for another harvest at
+   *  the same orchard. */
+  earlier: { shiftId: string; label: string }[];
+  /** The harvest's site induction differs from what this form would give:
+   *  offer to use the form for it. */
+  inductionDiffers: boolean;
+  webUrl: string;
+};
+/** PUT /api/mobile/admin/shifts/:id/site-form saves it. With
+ *  `useForInduction`, the harvest's site induction is replaced by the form's
+ *  summary and anyone signed up is asked to accept it again. */
+export type SiteFormInput = {
+  status: SiteFormStatus;
+  siteName: string;
+  visitedOn: string | null;
+  completedBy: string;
+  reviewedBy: string;
+  answers: SiteFormAnswers;
+  contacts: SiteContact[];
+  glossary: GlossaryEntry[];
+  useForInduction?: boolean;
+};
+/** POST /api/mobile/admin/shifts/:id/site-form/copy fills an unsaved form
+ *  from an earlier one and returns the SiteFormDetail to edit (nothing is
+ *  saved until PUT). */
+export type CopySiteFormInput = { fromShiftId: string };
+
 /** PUT /api/mobile/admin/shifts/:id/lead. Null takes the lead off. */
 export type HarvestLeadInput = { volunteerId: string | null };
 /** POST /api/mobile/admin/shifts/:id/crew adds someone; they are emailed
@@ -926,6 +1054,8 @@ export type AdminVolunteerRow = {
   inHarvestPool: boolean;
   /** Holds the In training role. */
   inTraining: boolean;
+  /** Holds a current first aid certificate. Read from app 1.0.8. */
+  firstAider: boolean;
 };
 
 /** GET /api/mobile/admin/volunteers: everyone in the pool except deleted
@@ -980,7 +1110,11 @@ export type AdminVolunteerDetail = {
   upcoming: { shiftId: string; iso: string; name: string; startTime: string; endTime: string }[];
   /** Absences that have not ended. */
   absences: { id: string; startISO: string; endISO: string; reason: AbsenceReason; note: string | null }[];
-  slots: { weekday: number; name: string }[];
+  /** `label` says how often, e.g. "Every second Tuesday" (read from app
+   *  1.0.8). */
+  slots: { weekday: number; name: string; label?: string }[];
+  /** Their first aid certificate, as recorded. Read from app 1.0.8. */
+  firstAid: { onISO: string | null; expiresISO: string | null; current: boolean };
   stats: { attended: number; noShows: number; hours: number };
   /** The latest calls, notes and changes on their contact timeline. */
   contact: { id: string; kind: string; summary: string; whenLabel: string; author: string | null }[];
@@ -989,6 +1123,9 @@ export type AdminVolunteerDetail = {
 
 /** PUT /api/mobile/admin/volunteers/:id/roles */
 export type RolesInput = { roles: VolunteerRole[] };
+/** PUT /api/mobile/admin/volunteers/:id/first-aid records their first aid
+ *  certificate. Both null clears it. */
+export type FirstAidInput = { onISO: string | null; expiresISO: string | null };
 /** PUT /api/mobile/admin/volunteers/:id/notes */
 export type NotesInput = { notes: string };
 /** POST /api/mobile/admin/volunteers/:id/absences marks them away; shifts in
@@ -1017,10 +1154,15 @@ export type AdminApplication = AdminApplicationSummary & {
    *  brought back as a volunteer, with their history and training. */
   existing: "ACTIVE" | "INACTIVE" | "COORDINATOR" | null;
 };
-export type AdminApplications = { pending: AdminApplication[] };
+/** `waitlisted`: on hold until there is room (read from app 1.0.8). */
+export type AdminApplications = { pending: AdminApplication[]; waitlisted?: AdminApplication[] };
 /** POST /api/mobile/admin/applications/:id/approve creates the account and
- *  emails an invite. POST .../decline with DeclineInput. */
-export type DeclineInput = { note: string };
+ *  emails an invite. POST .../decline with DeclineInput: `note` is kept on
+ *  the record; with `email`, the applicant is told, with `message` if
+ *  given. POST .../waitlist with WaitlistInput puts it on hold and tells
+ *  the applicant. */
+export type DeclineInput = { note: string; email?: boolean; message?: string };
+export type WaitlistInput = { message?: string };
 
 /** GET /api/mobile/admin/absences: absences that have not ended, from this
  *  Monday to four weeks ahead, soonest first. */
@@ -1044,6 +1186,9 @@ export type AdminSessions = { today: string; upcoming: AdminSessionSummary[]; re
 /** GET /api/mobile/admin/training/sessions/:id */
 export type AdminSessionDetail = AdminSessionSummary & {
   notes: string | null;
+  /** Who runs it, and who can be picked. Read from app 1.0.8. */
+  trainer: { id: string; name: string } | null;
+  trainerOptions: { id: string; name: string; coordinator: boolean }[];
   /** Attendance can be marked once it has started. */
   started: boolean;
   /** When attending makes it due again. */
@@ -1052,6 +1197,9 @@ export type AdminSessionDetail = AdminSessionSummary & {
   declined: number;
   webUrl: string;
 };
+/** PUT /api/mobile/admin/training/sessions/:id/trainer. They are emailed
+ *  and sent a push; null leaves it unpicked. */
+export type SessionTrainerInput = { trainerId: string | null };
 /** POST /api/mobile/admin/training/rsvps/:id/attendance records the module
  *  for them, or clears it. */
 export type SessionAttendanceInput = { attended: boolean };
@@ -1071,3 +1219,54 @@ export type AudiencePreview = { label: string; count: number; names: string[] };
 /** POST /api/mobile/admin/announcements sends it by email and, with `push`,
  *  to their phones. */
 export type AnnouncementInput = { subject: string; body: string; push: boolean; target: AudienceInput };
+
+// Employees ---------------------------------------------------------------------
+//
+// Paid staff sign in to read the roster and do their training
+// (MobileSession.staff). They change nothing on it.
+
+/** A shift as an employee sees it: who is on it and who they are with. */
+export type StaffShift = {
+  id: string;
+  iso: string;
+  kind: ShiftKind;
+  name: string;
+  startTime: string;
+  endTime: string;
+  location: string;
+  mapUrl: string | null;
+  notes: string | null;
+  /** Donor stops for route shifts. */
+  stops: string[];
+  /** The staff member rostered, e.g. "Sam Smith (driver)". */
+  staffName: string | null;
+  /** The employee signed in is the staff member. */
+  mine: boolean;
+  cancelled: boolean;
+  needed: number;
+  /** How many are booked on it. */
+  booked: number;
+  /** Who is booked; empty for a harvest, whose pickers stay private. */
+  crew: { firstName: string; lastName: string | null; firstAider: boolean }[];
+};
+
+export type StaffSession = {
+  id: string;
+  moduleName: string;
+  timeLabel: string;
+  startTime: string;
+  location: string;
+  trainerName: string | null;
+  /** The employee signed in runs it. */
+  mine: boolean;
+  going: number;
+};
+
+/** GET /api/mobile/staff/roster?week=YYYY-MM-DD (any day in the week;
+ *  defaults to this week). Monday to Sunday, published shifts only. 403 for
+ *  anyone who is neither an employee nor a coordinator. */
+export type StaffWeek = {
+  today: string;
+  monday: string;
+  days: { iso: string; shifts: StaffShift[]; sessions: StaffSession[] }[];
+};

@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { OptionSelect } from "@/components/shared/option-select";
-import { ROLE_LABEL, VOLUNTEER_ROLES, type VolunteerRole } from "@/lib/domain";
+import { ROLE_LABEL, VOLUNTEER_ROLE_CHOICES, type VolunteerRole } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 export type ShiftOption = { id: string; label: string };
@@ -120,7 +120,7 @@ export function AnnouncementForm({ shifts, shiftTypes, initialShiftId, from }: {
           </div>
           {audience === "ROLES" && (
             <div className="mt-1 flex flex-wrap gap-2" role="group" aria-label="Roles">
-              {VOLUNTEER_ROLES.map((r) => {
+              {VOLUNTEER_ROLE_CHOICES.map((r) => {
                 const on = roles.includes(r);
                 return (
                   <label key={r} className={cn(pill(on), "h-10")}>

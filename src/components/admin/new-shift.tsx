@@ -33,7 +33,7 @@ export async function NewShift({ kind, date: requested, from }: { kind?: string;
         status={null}
         today={today}
         inductionSources={sources}
-        initial={{ templateId: t.id, date, startTime: t.startTime, endTime: t.endTime, title: "", location: "", notes: "", siteInduction: "", siteInductionUrl: "", capacity: t.capacity, needed: t.needed, callout: harvest }}
+        initial={{ templateId: t.id, date, startTime: t.startTime, endTime: t.endTime, title: "", location: "", mapUrl: "", notes: "", siteInduction: "", siteInductionUrl: "", capacity: t.capacity, needed: t.needed, callout: harvest }}
       />
     </div>
   );

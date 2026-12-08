@@ -3,6 +3,7 @@ import type { AttendanceDetail, AttendanceShift } from "@satisfy/core/api";
 import type { Volunteer } from "@/generated/prisma/client";
 import { formatInstantTime } from "../dates";
 import { fullName } from "../domain";
+import { isFirstAider } from "../first-aid";
 import type { ShiftView } from "../roster";
 import { attendanceWindow, leadsShift, unmarked } from "../attendance";
 import { hasSiteInduction, siteInductionStatus } from "../site-induction";
@@ -39,6 +40,7 @@ export function attendanceDetail(view: ShiftView, me: Pick<Volunteer, "id">, tod
       signedOutTime: a.signedOutAt ? formatInstantTime(a.signedOutAt) : null,
       siteInductionAccepted: induction ? Boolean(siteInductionStatus(view.shift, a.volunteerId)?.current) : null,
       isMe: a.volunteerId === me.id,
+      firstAider: isFirstAider(a.volunteer, today),
     })),
   };
 }

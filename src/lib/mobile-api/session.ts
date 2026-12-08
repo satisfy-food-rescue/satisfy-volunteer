@@ -33,6 +33,7 @@ export function meView(v: Volunteer): Me {
 export async function mobileSession(me: Volunteer): Promise<MobileSession> {
   const today = todayISO();
   const coordinator = me.role === "ADMIN";
+  const staff = me.role === "STAFF";
   const [gaps, training, attendance, applications] = await Promise.all([
     coverGaps(me.id, today),
     trainingContext(me, today),
@@ -49,11 +50,13 @@ export async function mobileSession(me: Volunteer): Promise<MobileSession> {
     demo: isDemo(),
     badges: {
       cover: volunteering ? coverable.length : 0,
-      training: volunteering ? training.summary.overdue + training.summary.notStarted : 0,
+      // Employees do training too, though they are not in the pool.
+      training: volunteering || staff ? training.summary.overdue + training.summary.notStarted : 0,
       induction: volunteering ? training.induction.outstanding + (consentAnswered(me) ? 0 : 1) : 0,
       policies: 0,
     },
     attendance,
     coordinator: coordinator ? { alsoVolunteers: volunteering, applications } : null,
+    staff,
   };
 }

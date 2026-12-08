@@ -195,8 +195,24 @@ export function ModuleEditor({ module, modules }: { module?: ModuleForm; modules
   );
 }
 
-export function NewSessionForm({ modules, today }: { modules: { id: string; name: string }[]; today: string }) {
-  const blank = { moduleId: modules[0]?.id ?? "", date: today, startTime: "12:30", endTime: "13:15", location: "Satisfy warehouse, Rangiora", capacity: 10, notes: "" };
+/** Who can run a session: employees and coordinators. */
+export type TrainerOption = { id: string; name: string; coordinator: boolean };
+
+const NO_TRAINER = "none";
+
+function TrainerSelect({ id, value, options, onChange }: { id: string; value: string | null; options: TrainerOption[]; onChange: (trainerId: string | null) => void }) {
+  return (
+    <OptionSelect
+      id={id}
+      value={value ?? NO_TRAINER}
+      onValueChange={(v) => onChange(v === NO_TRAINER ? null : v)}
+      options={[{ value: NO_TRAINER, label: "Not picked yet" }, ...options.map((o) => ({ value: o.id, label: o.coordinator ? `${o.name} (coordinator)` : o.name }))]}
+    />
+  );
+}
+
+export function NewSessionForm({ modules, today, trainers }: { modules: { id: string; name: string }[]; today: string; trainers: TrainerOption[] }) {
+  const blank = { moduleId: modules[0]?.id ?? "", date: today, startTime: "12:30", endTime: "13:15", location: "Satisfy warehouse, Rangiora", capacity: 10, notes: "", trainerId: null as string | null };
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(blank);
   const [pending, run] = useTransition();
@@ -213,6 +229,11 @@ export function NewSessionForm({ modules, today }: { modules: { id: string; name
       <div className="flex flex-col gap-1.5"><Label htmlFor="s-end">End</Label><OptionSelect id="s-end" value={v.endTime} onValueChange={(endTime) => setV({ ...v, endTime })} options={TIMES.filter((t) => t.value > v.startTime)} /></div>
       <div className="flex flex-col gap-1.5 @xl/admin:col-span-2"><Label htmlFor="s-loc">Location</Label><Input id="s-loc" value={v.location} onChange={(e) => setV({ ...v, location: e.target.value })} className="h-11 text-base" /></div>
       <div className="flex flex-col gap-1.5"><Label htmlFor="s-cap">Capacity</Label><Input id="s-cap" type="number" min={1} max={60} value={v.capacity} onChange={(e) => setV({ ...v, capacity: Number(e.target.value) })} className="h-11 text-base" /></div>
+      <div className="flex flex-col gap-1.5 @xl/admin:col-span-2 @4xl/admin:col-span-3">
+        <Label htmlFor="s-trainer">Trainer</Label>
+        <TrainerSelect id="s-trainer" value={v.trainerId} options={trainers} onChange={(trainerId) => setV({ ...v, trainerId })} />
+        <p className="text-xs text-muted-foreground">They are emailed, and sent a push notification if they use the app.</p>
+      </div>
       <div className="flex flex-col gap-1.5 @4xl/admin:col-span-3"><Label htmlFor="s-notes">Notes for volunteers</Label><Textarea id="s-notes" rows={2} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} className="text-base" /></div>
       <div className="flex gap-2 @4xl/admin:col-span-3">
         <Button type="submit" size="sm" className="h-10" disabled={pending}>{pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Schedule</Button>
@@ -222,10 +243,10 @@ export function NewSessionForm({ modules, today }: { modules: { id: string; name
   );
 }
 
-export type SessionValues = { date: string; startTime: string; endTime: string; location: string; capacity: number; notes: string };
+export type SessionValues = { date: string; startTime: string; endTime: string; location: string; capacity: number; notes: string; trainerId: string | null };
 
-/** Changes an upcoming session's time, place, size or notes. */
-export function EditSessionButton({ sessionId, initial, today, booked }: { sessionId: string; initial: SessionValues; today: string; booked: number }) {
+/** Changes an upcoming session's time, place, size, trainer or notes. */
+export function EditSessionButton({ sessionId, initial, today, booked, trainers }: { sessionId: string; initial: SessionValues; today: string; booked: number; trainers: TrainerOption[] }) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(initial);
   const [pending, run] = useTransition();
@@ -258,6 +279,7 @@ export function EditSessionButton({ sessionId, initial, today, booked }: { sessi
             <div className="flex flex-col gap-1.5"><Label htmlFor="e-end">End</Label><OptionSelect id="e-end" value={v.endTime} onValueChange={(endTime) => setV({ ...v, endTime })} options={TIMES.filter((t) => t.value > v.startTime)} /></div>
             <div className="flex flex-col gap-1.5"><Label htmlFor="e-cap">Capacity</Label><Input id="e-cap" type="number" min={Math.max(1, booked)} max={60} value={v.capacity} onChange={(e) => setV({ ...v, capacity: Number(e.target.value) })} className="h-11 text-base" /></div>
             <div className="flex flex-col gap-1.5 sm:col-span-3"><Label htmlFor="e-loc">Location</Label><Input id="e-loc" value={v.location} onChange={(e) => setV({ ...v, location: e.target.value })} className="h-11 text-base" /></div>
+            <div className="flex flex-col gap-1.5 sm:col-span-3"><Label htmlFor="e-trainer">Trainer</Label><TrainerSelect id="e-trainer" value={v.trainerId} options={trainers} onChange={(trainerId) => setV({ ...v, trainerId })} /></div>
             <div className="flex flex-col gap-1.5 sm:col-span-3"><Label htmlFor="e-notes">Notes for volunteers</Label><Textarea id="e-notes" rows={2} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} className="text-base" /></div>
           </div>
           <DialogFooter>

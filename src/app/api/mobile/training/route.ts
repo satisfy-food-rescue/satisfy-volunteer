@@ -12,7 +12,7 @@ export const GET = mobileHandler(async (me) => {
   const today = todayISO();
   const [{ statuses, summary, induction }, sessions] = await Promise.all([
     trainingContext(me, today),
-    db.trainingSession.findMany({ where: { startsAt: { gte: new Date() } }, include: { module: true, rsvps: true }, orderBy: { startsAt: "asc" } }),
+    db.trainingSession.findMany({ where: { startsAt: { gte: new Date() } }, include: { module: true, rsvps: true, trainer: true }, orderBy: { startsAt: "asc" } }),
   ]);
   const required = statuses.filter((s) => s.required);
   const viewer = { me, induction };

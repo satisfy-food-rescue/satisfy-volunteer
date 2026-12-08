@@ -1,7 +1,7 @@
 import { requireAdmin } from "@/lib/session";
 import { isDemo } from "@/lib/env";
 import { db } from "@/lib/db";
-import { ACTIVE_POOL } from "@/lib/pool";
+import { ACTIVE_TRAINING } from "@/lib/pool";
 import { addDays, todayISO } from "@/lib/dates";
 import { gapsBetween } from "@/lib/roster";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
@@ -18,7 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const [applications, gaps, volunteers, modules] = await Promise.all([
     db.application.count({ where: { status: "PENDING" } }),
     gapsBetween(today, addDays(today, 14)),
-    db.volunteer.findMany({ where: ACTIVE_POOL, include: { trainingRecords: true } }),
+    db.volunteer.findMany({ where: ACTIVE_TRAINING, include: { trainingRecords: true } }),
     db.trainingModule.findMany(),
   ]);
   const overdue = volunteers.filter((v) => trainingSummary(moduleStatuses(v, modules, v.trainingRecords, today)).overdue > 0).length;

@@ -16,7 +16,7 @@ export function BookedSessionCard({ session, past }: { session: BookedSession; p
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Training: ${session.moduleName}, ${session.timeLabel}, ${session.location}`}
+      accessibilityLabel={`Training: ${session.moduleName}, ${session.timeLabel}, ${session.location}${session.trainerName ? `, with ${session.trainerName}` : ""}`}
       accessibilityHint="Opens your training"
       onPress={() => router.navigate(TAB.training)}
       style={({ pressed }) => ({
@@ -48,6 +48,14 @@ export function BookedSessionCard({ session, past }: { session: BookedSession; p
             {session.location}
           </Text>
         </View>
+        {session.trainerName && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="person" size={14} color={t.mutedText} />
+            <Text variant="small" tone="mutedText" style={{ flexShrink: 1 }}>
+              With {session.trainerName}
+            </Text>
+          </View>
+        )}
         <View style={{ flexDirection: "row", marginTop: 2 }}>
           <Chip tone={past ? "neutral" : "info"} icon={past ? undefined : "checkCircle"} small label={past ? "You were booked in" : "You're booked in"} />
         </View>

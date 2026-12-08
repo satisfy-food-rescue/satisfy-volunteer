@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { Section } from "@/components/ui/section";
 import { EmptyState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { adminActions, useAction, useAdminApplications, useSession } from "@/lib/queries";
@@ -21,25 +22,34 @@ const EXISTING: Record<NonNullable<AdminApplication["existing"]>, string> = {
   COORDINATOR: "Was a coordinator. Approving brings their account back as a volunteer; coordinator access is given back on the website",
 };
 
-/** Sign-ups waiting for review. Approving creates the account and emails
- *  them an invite to sign in. */
+/** Sign-ups waiting for review, then the waiting list. Approving creates
+ *  the account and emails them an invite to sign in. Harvest-only sign-ups
+ *  are approved straight away and never wait here. */
 export function AdminApplicationsScreen() {
   const query = useAdminApplications();
   const today = useSession().data?.today ?? "";
   return (
     <QueryScreen query={query}>
-      {({ pending }) =>
-        pending.length === 0 ? (
-          <EmptyState icon="inbox" title="Queue is clear" text="New volunteers who sign up on the website or in the app wait here for you." />
-        ) : (
-          <>
-            <Text variant="body" tone="inkSoft">
-              Approving creates their account and emails them a sign-in invite. Then give them a call, and book their initial visit if they need one.
-            </Text>
-            {pending.map((a) => <ApplicationCard key={a.id} a={a} today={today} />)}
-          </>
-        )
-      }
+      {({ pending, waitlisted = [] }) => (
+        <>
+          {pending.length === 0 ? (
+            <EmptyState icon="inbox" title="Queue is clear" text="New volunteers who sign up on the website or in the app wait here for you. Harvest-only sign-ups are approved straight away." />
+          ) : (
+            <>
+              <Text variant="body" tone="inkSoft">
+                Approving creates their account and emails them a sign-in invite. Then give them a call, and book their initial visit if they need one.
+              </Text>
+              {pending.map((a) => <ApplicationCard key={a.id} a={a} today={today} />)}
+            </>
+          )}
+          {waitlisted.length > 0 && (
+            <Section title={`Waiting list (${waitlisted.length})`}>
+              <Text variant="small" tone="mutedText">Oldest first. They know they are waiting; approve them when there is room.</Text>
+              {waitlisted.map((a) => <ApplicationCard key={a.id} a={a} today={today} waitlisted />)}
+            </Section>
+          )}
+        </>
+      )}
     </QueryScreen>
   );
 }
@@ -53,7 +63,7 @@ function Line({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ApplicationCard({ a, today }: { a: AdminApplication; today: string }) {
+function ApplicationCard({ a, today, waitlisted = false }: { a: AdminApplication; today: string; waitlisted?: boolean }) {
   const t = useTheme();
   const approve = useAction(adminActions.approve);
   const confirmApprove = () =>
@@ -85,8 +95,11 @@ function ApplicationCard({ a, today }: { a: AdminApplication; today: string }) {
         {a.phone && <Button label="Call" icon="phone" variant="outline" size="md" onPress={() => callNumber(a.phone!)} accessibilityHint={a.phone} />}
         <Button label="Email" icon="mail" variant="outline" size="md" onPress={() => Linking.openURL(`mailto:${a.email}`)} accessibilityHint={a.email} />
       </View>
+      <Button label={`Approve ${a.firstName}`} icon="check" block loading={approve.isPending} disabled={a.existing === "ACTIVE"} onPress={confirmApprove} />
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}><Button label="Approve" icon="check" block loading={approve.isPending} disabled={a.existing === "ACTIVE"} onPress={confirmApprove} /></View>
+        {!waitlisted && (
+          <View style={{ flex: 1 }}><Button label="Waiting list" icon="waitlist" variant="outline" block onPress={() => router.push({ pathname: "/manage/waitlist", params: { applicationId: a.id, name: a.firstName } })} /></View>
+        )}
         <View style={{ flex: 1 }}><Button label="Decline" variant="outline" block onPress={() => router.push({ pathname: "/manage/decline", params: { applicationId: a.id, name: a.firstName } })} /></View>
       </View>
     </Card>

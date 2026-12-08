@@ -30,4 +30,6 @@ export type EnumsMatch = [
   Assert<Same<Core.ContactLogKind, Db.ContactLogKind>>,
   Assert<Same<Core.DocumentKind, Db.DocumentKind>>,
   Assert<Same<Core.DocumentAcceptance, Db.DocumentAcceptance>>,
+  Assert<Same<Core.RegularFrequency, Db.RegularFrequency>>,
+  Assert<Same<Core.SiteFormStatus, Db.SiteFormStatus>>,
 ];

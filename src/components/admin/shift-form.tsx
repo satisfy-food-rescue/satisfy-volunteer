@@ -39,9 +39,9 @@ export type ShiftFormTemplate = {
   roleLabel: string;
 };
 
-type Values = Omit<ShiftFormInput, "publish">;
+type Values = Omit<ShiftFormInput, "publish" | "mapUrl"> & { mapUrl: string };
 type Field = keyof ShiftFormInput;
-const FIELD_INPUT: Partial<Record<Field, string>> = { date: "sf-date", endTime: "sf-end", title: "sf-title", location: "sf-loc", needed: "sf-needed", capacity: "sf-cap", siteInductionUrl: "sf-induction-url" };
+const FIELD_INPUT: Partial<Record<Field, string>> = { date: "sf-date", endTime: "sf-end", title: "sf-title", location: "sf-loc", mapUrl: "sf-map", needed: "sf-needed", capacity: "sf-cap", siteInductionUrl: "sf-induction-url" };
 
 /** Creates or edits a one-off shift. A new shift can be saved as a draft
  *  (coordinators only) or published straight away; publishing can send a
@@ -150,6 +150,12 @@ export function ShiftForm({
         <Label htmlFor="sf-loc">{harvest ? "Where" : "Location (optional)"}</Label>
         <Input id="sf-loc" value={v.location} required={harvest} maxLength={160} onChange={(e) => update({ location: e.target.value })} className="h-11 text-base" placeholder={harvest ? "Orchard or address" : template.defaultLocation} {...errorProps("location")} />
         {errorFor("location")}
+      </div>
+      <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
+        <Label htmlFor="sf-map">Map link (optional)</Label>
+        <Input id="sf-map" type="url" inputMode="url" value={v.mapUrl} maxLength={500} onChange={(e) => update({ mapUrl: e.target.value.trim() })} className="h-11 text-base" placeholder="https://maps.app.goo.gl/..." aria-describedby="sf-map-hint" {...errorProps("mapUrl")} />
+        {errorFor("mapUrl")}
+        <p id="sf-map-hint" className="text-xs text-muted-foreground">In Google Maps, tap Share on the place or a dropped pin and paste the link. Volunteers get a Directions button.</p>
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="sf-needed">{harvest ? "Pickers needed" : "Minimum crew"}</Label>

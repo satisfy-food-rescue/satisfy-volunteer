@@ -14,6 +14,7 @@ import { trainingLock } from "./induction";
 import { joinPoolIfCoordinator } from "./admin-access";
 import { shiftById } from "./roster";
 import { afterShiftReleased } from "./cover";
+import { releaseStaff } from "./staff";
 import { trainingContext } from "./volunteer-data";
 import { inductionFor } from "./induction-data";
 import { queueCoordinatorEmail, queueEmail } from "./emails";
@@ -163,6 +164,9 @@ export async function markAway(me: Volunteer, input: z.infer<typeof awaySchema>)
     data: { status: "RELEASED", absenceId: absence.id },
   });
   await queueEmail(me, T.absenceConfirmed({ firstName: me.firstName, startISO: startDate, endISO: endDate, reasonLabel: ABSENCE_REASON_LABEL[reason], releasedCount: affected.length }));
+  // A coordinator who volunteers is also taken off the days they drive,
+  // supervise or train, which then show as needing someone.
+  if (me.role !== "VOLUNTEER") await releaseStaff(me.id, startDate, endDate);
   for (const a of affected) {
     await afterShiftReleased(a.shiftId, { cause: `${fullName(me)} marked away (${ABSENCE_REASON_LABEL[reason].toLowerCase()})`, key: `${a.id}:${absence.id}` });
   }

@@ -39,7 +39,7 @@ Still as Tony:
 ## 5. Applications and the welcome call - 2 min
 
 - **Sign up**. Signed out, open **/sign-up** (linked from the persona picker, and **Sign up to volunteer** in the app). Fill it in and send: the applicant sees what happens next, and the application lands in Phillipa's Applications with a confirmation and a coordinator email in the Outbox.
-- **Applications**. Three pending, from the website and the app sign-up forms. Open Aroha Ngata and click **Approve**: account created and an invite to set a password emailed (it shows in the Outbox without its link, which is never stored).
+- **Applications**. Three pending, from the website and the app sign-up forms. Open Aroha Ngata and click **Approve**: account created and an invite to set a password emailed (it shows in the Outbox without its link, which is never stored). **Waiting list** holds Hannah Brooks, who wants Wednesday sorting when there is room; approve or decline her from there. **Decline** keeps a note for coordinators and only emails the applicant if you tick it. A sign-up for harvests only skips the queue: it is approved straight away and the harvest coordinators are told.
 - Open **Volunteers > Jess Moorhouse**. The banner says she has not had an initial visit yet, with her number to call. Click **Book initial visit**, pick a new time or the open slot, and book. Jess gets an email and the banner flips to the booked time.
 - While "on the call": **Edit details** to update her emergency contact or availability, and **Log a call** in Communication history. The timeline shows the call alongside every email she has been sent.
 - Under **Training record**, **Mark complete** asks for the date the stage was done, not just today.
@@ -70,6 +70,7 @@ As **Phillipa**:
 - **Plan a harvest** opens the one-off shift form: what's being picked, where, pickers needed and details for volunteers. **Save as draft** or **Publish and send callout**. The same form (**New shift** on the Roster) adds a one-off sorting morning.
 - Open the lemon and grapefruit harvest: **Harvest lead** is Fiona, and **Site induction** shows what volunteers read and that 2 of the 3 signed up have accepted it (Sione was added by a coordinator, so his says "Induction not accepted"). **Edit shift** has the site induction, with **Start from an earlier harvest** to copy one; changing it asks everyone signed up to read it again.
 - On a published harvest, **Message crew** opens **Announcements** with that crew picked. Announcements also go to everyone or to chosen roles, with a live recipient count and an email preview.
+- **Site scope and induction form** on the lemon and grapefruit harvest: Satisfy's site induction template, most of it done from Phillipa's visit. Each question is **Pending**, **Completed** or **N/A**, key people go in at the top, and **Use it for the harvest's site induction** turns the volunteer parts into what pickers read. On a return visit to a site, **Start from an earlier form** copies the answers from last time. The harvest's location has a **Map** link (**Directions** in the app).
 - **Add** someone to a shift and they get an email and a push notification saying who added them (Outbox, **Added to a shift**).
 - **Training > Modules > Edit module**: content and video links are edited here, and **Add a module** creates new ones (ladders, sun safety) as the SOPs arrive.
 
@@ -79,6 +80,18 @@ Switch to **Margaret** at phone width: **Me > Harvest**, **Count me in for harve
 
 Switch to **Emma**, who is in the harvest pool only: the app has just Home, Harvest, Training and Me, with no Book a shift or Mark me away. Her lemon picking says "You and 2 other pickers": names stay private on harvests, and its **Site induction** shows when she accepted it. She is leading today's orange picking: Home says **You're leading Orange picking today**, which opens the crew with phone numbers, an on-site head count and **Sign in**, **Sign out** and **No-show** buttons, the way a lead marks attendance from the orchard (also under **Me > Harvest attendance**). **Me > Ask to help regularly** emails the coordinators a request; her roles do not change until a coordinator changes them.
 
+## 7a. Employees, staff drivers and first aid - 2 min
+
+As **Phillipa**:
+
+- **Employees** in the sidebar: Dave, Kim and Sam, with their usual days ("Driver help: Rangiora / Kaiapoi", then "Driver, Mon to Fri"), next duty and training. Open Dave: what is coming up (his route days and the Route and Vehicle Safety session he runs), his training record, agreements, first aid and account. **Add employee** takes a name and work email and can send the invite.
+- **Shift types**: the staffed routes and the warehouse each have **Usual driver** or **Usual supervisor** per weekday. Changing one moves upcoming shifts that still had the old person.
+- **Roster**: Sam is away for two weekdays from three days out (**Employees > Sam** shows which). Phillipa drives the first, and the second shows that it needs a driver (its driver help see "a driver to be confirmed"). Open it and pick someone under **Driver**: the driver help on it is emailed and pushed who they are with.
+- **Volunteers > Margaret Fairweather**: **First aid** shows her certificate, and a green "+" sits beside her name in crews and the roster. **Training > Sessions**: each session has a trainer.
+- **Volunteers > Kevin Marshall** and **Robyn Ashworth**: regular slots every second Friday and on the first Friday of the month. They only come onto those Fridays.
+
+Switch to **Dave** (Employee app): the roster of the week, read-only, with his days highlighted, who is on each one (first aiders marked) and his session to run. **Training**, **Agreements**, **Resources** and **Profile** are his; booking, cover and slots are not there.
+
 ## 7b. The coordinator on a phone - 2 min
 
 In the app (or Expo Go), sign in as **Phillipa**. A coordinator who does not volunteer gets **Today**, **Roster**, **Volunteers** and **Me**.
@@ -87,7 +100,8 @@ In the app (or Expo Go), sign in as **Phillipa**. A coordinator who does not vol
 - Open a gap: the crew with **Call** buttons, then **Find cover**, which lists only who can do it. **Add** someone: they are emailed and pushed, and the gap closes. On the day, each person has **Attended** and **No-show**.
 - **Harvests**, then the lemon and grapefruit harvest: **Harvest lead** with **Change**, the site induction with who has accepted it, and **Message the crew**. The rhubarb draft has **Publish**, offering the callout.
 - **Volunteers**: search, or filter to Training to do, Regulars, Harvest pool. Open Tony: **Call**, **Text**, **Email**, his training with **Record as done**, **Change roles**, **Mark Tony away**, notes and **Log a call**.
-- **Today > Applications**: approve or decline from the phone.
+- **Today > Applications**: approve, decline or put on the waiting list from the phone.
+- **Harvests > Plan a harvest** adds a harvest on the phone, with times, map link and site induction; **Site form** on a harvest is the template to fill in walking round the site. A shift's **Driver** or **Supervisor** has **Change** for a sick day, a session has **Trainer**, and a volunteer has **First aid**.
 
 ## 8. Rebrand-ready and Infoodle - 1 min
 

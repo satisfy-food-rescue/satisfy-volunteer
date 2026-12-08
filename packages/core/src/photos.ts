@@ -44,6 +44,7 @@ export const SHIFT_KIND_PHOTO: Record<ShiftKind, PhotoKey> = {
   DRIVERS_ASSISTANT: "driverHelp",
   VOLUNTEER_DRIVER: "driver",
   HARVEST: "harvest",
+  STAFF: "team",
 };
 
 /** The crop anchor as a CSS object-position value, such as "50% 40%". */

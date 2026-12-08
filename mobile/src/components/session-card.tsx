@@ -33,6 +33,14 @@ export function SessionCard({ session }: { session: TrainingSessionItem }) {
             {session.going} of {session.capacity} booked
           </Text>
         </View>
+        {session.trainerName && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="person" size={14} color={t.mutedText} />
+            <Text variant="small" tone="mutedText">
+              With {session.trainerName}
+            </Text>
+          </View>
+        )}
       </View>
       {!session.relevant && (
         <Text variant="small" tone="mutedText">

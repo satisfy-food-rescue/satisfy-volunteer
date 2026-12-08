@@ -35,9 +35,10 @@ export function MeScreen() {
 
 function Profile({ session }: { session: MobileSession }) {
   const { me } = session;
-  // A coordinator who does not volunteer has no roles, shifts or induction
-  // of their own here.
-  const volunteers = !session.coordinator || session.coordinator.alsoVolunteers;
+  // A coordinator who does not volunteer, and an employee, have no roles,
+  // shifts or induction of their own here.
+  const staff = session.staff;
+  const volunteers = !staff && (!session.coordinator || session.coordinator.alsoVolunteers);
   return (
     <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
@@ -45,16 +46,16 @@ function Profile({ session }: { session: MobileSession }) {
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="title">{fullName(me)}</Text>
           <Text variant="small" tone="mutedText">
-            {session.coordinator ? (volunteers ? `Coordinator, volunteering since ${formatDate(me.joinedISO)}` : "Coordinator") : `Volunteer since ${formatDate(me.joinedISO)}`}
+            {staff ? `Employee, with Satisfy since ${formatDate(me.joinedISO)}` : session.coordinator ? (volunteers ? `Coordinator, volunteering since ${formatDate(me.joinedISO)}` : "Coordinator") : `Volunteer since ${formatDate(me.joinedISO)}`}
           </Text>
         </View>
       </View>
       {volunteers && <Roles me={me} />}
-      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} coordinator={session.coordinator} />
-      {volunteers && <NotificationsRow />}
+      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} coordinator={session.coordinator} staff={staff} />
+      {(volunteers || staff) && <NotificationsRow staff={staff} />}
       {!session.demo && <SignInSecurity />}
       <ProfileForm me={me} volunteers={volunteers} coordinator={!!session.coordinator} />
-      {volunteers && (
+      {(volunteers || staff) && (
         <Card style={{ gap: 12 }}>
           <Text variant="title">Photos and video</Text>
           <ConsentForm key={`${me.photoConsent}-${me.videoConsent}`} photo={me.photoConsent} video={me.videoConsent} />
@@ -62,7 +63,8 @@ function Profile({ session }: { session: MobileSession }) {
       )}
       <SignOut demo={session.demo} />
       <LegalLinks />
-      {!session.demo && <DeleteAccountLink />}
+      {/* Employees are taken off by a coordinator, not by themselves. */}
+      {!session.demo && !staff && <DeleteAccountLink />}
     </>
   );
 }
@@ -112,6 +114,9 @@ const NOT_FOR_HARVEST_ONLY = new Set<Href>(["/slot", "/harvest"]);
 /** A coordinator who does not volunteer only has these. */
 const COORDINATOR_ONLY = new Set<Href>(["/resources"]);
 
+/** An employee has the agreements and resources aimed at employees. */
+const STAFF_ONLY = new Set<Href>(["/agreements", "/resources"]);
+
 const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: MobileSession["badges"]) => number }[] = [
   // Coordinators have Admin in place of the Cover tab.
   { href: "/cover", label: "Shifts needing cover", icon: "cover", count: (b) => b.cover },
@@ -126,9 +131,10 @@ const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: Mobil
 /** Harvest attendance is for a harvest's lead, and coordinators (who also
  *  have it in the admin, so it is only listed for a lead). Cover is a tab
  *  for everyone but coordinators. */
-function Links({ badges, onlyHarvest, attendance, coordinator }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean; coordinator: MobileSession["coordinator"] }) {
+function Links({ badges, onlyHarvest, attendance, coordinator, staff }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean; coordinator: MobileSession["coordinator"]; staff: boolean }) {
   const t = useTheme();
   const links = LINKS.filter((l) => {
+    if (staff) return STAFF_ONLY.has(l.href);
     if (coordinator && !coordinator.alsoVolunteers) return COORDINATOR_ONLY.has(l.href);
     if (l.href === "/cover") return !!coordinator && !onlyHarvest;
     if (l.href === "/attendance") return attendance && !coordinator;
@@ -175,7 +181,7 @@ function Links({ badges, onlyHarvest, attendance, coordinator }: { badges: Mobil
 }
 
 /** Whether cover requests can reach this phone, and how to fix it if not. */
-function NotificationsRow() {
+function NotificationsRow({ staff = false }: { staff?: boolean }) {
   const t = useTheme();
   const availability = pushAvailability();
   const [status, setStatus] = useState<Awaited<ReturnType<typeof pushPermission>>>(null);
@@ -194,8 +200,12 @@ function NotificationsRow() {
       : availability === "unlinked"
         ? "This build isn't set up for notifications yet."
         : on
-          ? "Cover requests and reminders come straight to this phone."
-          : "Turn them on to hear about shifts that need cover.";
+          ? staff
+            ? "Changes to your shifts and training sessions come straight to this phone."
+            : "Cover requests and reminders come straight to this phone."
+          : staff
+            ? "Turn them on to hear when you are put on a shift or session."
+            : "Turn them on to hear about shifts that need cover.";
   return (
     <Card style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

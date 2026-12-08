@@ -1,7 +1,9 @@
 import { CalendarCheck, CalendarOff } from "lucide-react";
 import { redirect } from "next/navigation";
 import { requireVolunteer } from "@/lib/session";
-import { formatDay, formatTimeRange, todayISO, dateToISO, WEEKDAY_LONG } from "@/lib/dates";
+import { formatDay, formatTimeRange, todayISO, dateToISO } from "@/lib/dates";
+import { nextOccurrences, slotLabel } from "@satisfy/core/slots";
+import { patternOf } from "@/lib/regulars";
 import { myAbsences, myRegularSlots, myUpcomingShifts } from "@/lib/volunteer-data";
 import { ABSENCE_REASON_LABEL, harvestOnly } from "@/lib/domain";
 import { MarkAwayForm } from "@/components/app/mark-away-form";
@@ -37,7 +39,7 @@ export default async function SlotPage() {
             <EmptyState
               icon={CalendarCheck}
               title="No regular slot yet"
-              description="Most volunteers hold a weekly slot. Once your training is done, talk to the coordinator or book a few one-off shifts to find a morning that suits."
+              description="Most volunteers hold a regular slot, weekly or less often. Once your training is done, talk to the coordinator or book a few one-off shifts to find a morning that suits."
               action={<Button variant="outline" className="h-11" render={<Link href="/app/shifts" />}>Browse shifts</Button>}
             />
           ) : (
@@ -48,9 +50,10 @@ export default async function SlotPage() {
                     <CalendarCheck className="size-6" aria-hidden />
                   </span>
                   <span className="min-w-0">
-                    <span className="block font-display font-bold text-xl text-ink">{WEEKDAY_LONG[s.weekday]}s</span>
+                    <span className="block font-display font-bold text-xl text-ink">{slotLabel(patternOf(s))}</span>
                     <span className="block text-ink">{s.template.name}</span>
                     <span className="block text-sm text-ink-soft tabular">{formatTimeRange(s.template.startTime, s.template.endTime)}</span>
+                    {s.frequency !== "WEEKLY" && <span className="block text-sm text-ink-soft tabular">Next {nextOccurrences(patternOf(s), today, 2).map(formatDay).join(" and ")}</span>}
                   </span>
                 </li>
               ))}

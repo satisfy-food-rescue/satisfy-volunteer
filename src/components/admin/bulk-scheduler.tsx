@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
-import { addDays, formatDay, formatTimeRange, WEEKDAY_SHORT } from "@/lib/dates";
+import { addDays, formatDay, formatTimeRange, formatWeekdays, WEEKDAY_SHORT } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -66,7 +66,7 @@ export function BulkScheduler({ templates, today }: { templates: TemplateLite[];
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-bold text-ink">{t.name}</span>
                   <span className="block text-xs text-muted-foreground tabular">
-                    {formatTimeRange(t.startTime, t.endTime)} · {t.weekdays.map((d) => WEEKDAY_SHORT[d]).join(" ")} · capacity {t.capacity}, min {t.needed} · {plural(t.regulars, "regular", "regulars")}
+                    {formatTimeRange(t.startTime, t.endTime)} · {formatWeekdays(t.weekdays)} · capacity {t.capacity}, min {t.needed} · {plural(t.regulars, "regular", "regulars")}
                   </span>
                 </span>
               </label>

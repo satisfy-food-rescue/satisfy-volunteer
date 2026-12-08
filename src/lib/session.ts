@@ -5,7 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
-import { PATH_HEADER, SESSION_COOKIE } from "./auth-shared";
+import { homePath, PATH_HEADER, SESSION_COOKIE } from "./auth-shared";
 
 export { hashPassword, verifyPassword } from "./passwords";
 
@@ -95,6 +95,6 @@ export async function requireVolunteer(): Promise<Volunteer> {
 export async function requireAdmin(): Promise<Volunteer> {
   const user = await currentUser();
   if (!user) return signInRedirect();
-  if (user.role !== "ADMIN") redirect("/app");
+  if (user.role !== "ADMIN") redirect(homePath(user.role));
   return user;
 }

@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { Alert, Pressable, View } from "react-native";
 
 import type { SlotOverview } from "@satisfy/core/api";
-import { formatDayRange, formatTimeRange, WEEKDAY_LONG } from "@satisfy/core/dates";
+import { formatDayRange, formatDayShort, formatTimeRange } from "@satisfy/core/dates";
 import { ABSENCE_REASON_LABEL } from "@satisfy/core/domain";
 import { QueryScreen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
@@ -65,11 +65,17 @@ function Slots({ slots }: { slots: SlotOverview["slots"] }) {
             <Icon name="calendarCheck" size={24} color={t.tealText} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text variant="title">{WEEKDAY_LONG[s.weekday]}s</Text>
+            <Text variant="title">{s.label}</Text>
             <Text variant="body">{s.name}</Text>
             <Text variant="small" tone="inkSoft" tabular>
               {formatTimeRange(s.startTime, s.endTime)}
             </Text>
+            {/* A weekly slot is plain; one that skips weeks says when it is next. */}
+            {s.frequency !== "WEEKLY" && s.next.length > 0 && (
+              <Text variant="small" tone="mutedText" tabular>
+                Next on {s.next.slice(0, 3).map(formatDayShort).join(", ")}
+              </Text>
+            )}
           </View>
         </Card>
       ))}

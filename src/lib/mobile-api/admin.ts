@@ -17,12 +17,13 @@ import type {
   AdminVolunteerRow,
   AdminWeek,
   AnnouncementOptions,
+  HarvestInput,
 } from "@satisfy/core/api";
 import { documentEmbedUrl, linkKind } from "@satisfy/core/documents";
 import { moduleParagraphs } from "@satisfy/core/training";
-import type { Application, TrainingModule, TrainingSession } from "@/generated/prisma/client";
+import type { Application, TrainingModule, TrainingSession, Volunteer } from "@/generated/prisma/client";
 import { db } from "../db";
-import { ACTIVE_POOL, IN_POOL } from "../pool";
+import { ACTIVE_POOL, ACTIVE_TRAINING, IN_POOL } from "../pool";
 import { absoluteUrl } from "../env";
 import {
   addDays,
@@ -40,7 +41,7 @@ import {
   todayISO,
   weekMonday,
 } from "../dates";
-import { ABSENCE_REASON_LABEL, CONTACT_LOG_LABEL, HARVEST_ROLE, ROLE_LABEL, applicationSourceLabel, fullName, inHarvestPool, inTraining, sortRoles, type ContactLogKind } from "../domain";
+import { ABSENCE_REASON_LABEL, CONTACT_LOG_LABEL, HARVEST_ROLE, ROLE_LABEL, applicationSourceLabel, fullName, inHarvestPool, inTraining, sortRoles, staffTitle, type ContactLogKind } from "../domain";
 import { decorateShift, shiftById, shiftInclude, shiftsBetween, availableForShift, type ShiftView } from "../roster";
 import { unmarked } from "../attendance";
 import { leadCandidates } from "../harvest-admin";
@@ -50,6 +51,11 @@ import { inductionFor } from "../induction-data";
 import { MOJ_STATUS_LABEL, type Induction } from "../induction";
 import { currentRoleStarts } from "../roles";
 import { startingRoles } from "../applications";
+import { firstAidRecord, isFirstAider } from "../first-aid";
+import { notStarted, patternOf } from "../regulars";
+import { staffOptions } from "../staff";
+import { siteFormSummary } from "../site-forms";
+import { slotLabel } from "@satisfy/core/slots";
 
 // Shifts ------------------------------------------------------------------------
 
@@ -72,13 +78,15 @@ export function adminShiftSummary(view: ShiftView, today: string): AdminShiftSum
     causes: view.isShort ? view.causes : [],
     leadName: view.shift.lead ? fullName(view.shift.lead) : null,
     toMark: view.shift.status === "SCHEDULED" && view.iso <= today ? unmarked(view) : 0,
+    staffName: view.shift.staff ? fullName(view.shift.staff) : null,
+    staffMissing: view.staffMissing,
   };
 }
 
 // Training sessions ---------------------------------------------------------------
 
-const sessionInclude = { module: true, rsvps: { where: { status: "GOING" as const }, include: { volunteer: true }, orderBy: { createdAt: "asc" as const } } };
-type SessionRow = TrainingSession & { module: TrainingModule; rsvps: { id: string; attendedAt: Date | null; volunteer: { id: string; firstName: string; lastName: string | null; phone: string | null } }[] };
+const sessionInclude = { module: true, trainer: true, rsvps: { where: { status: "GOING" as const }, include: { volunteer: true }, orderBy: { createdAt: "asc" as const } } };
+type SessionRow = TrainingSession & { module: TrainingModule; trainer: Volunteer | null; rsvps: { id: string; attendedAt: Date | null; volunteer: { id: string; firstName: string; lastName: string | null; phone: string | null } }[] };
 
 function adminSession(s: SessionRow, now: Date): AdminSessionSummary {
   const startTime = nzClock(s.startsAt);
@@ -93,6 +101,7 @@ function adminSession(s: SessionRow, now: Date): AdminSessionSummary {
     capacity: s.capacity,
     going: s.rsvps.length,
     toMark: s.startsAt <= now ? s.rsvps.filter((r) => !r.attendedAt).length : 0,
+    trainerName: s.trainer ? fullName(s.trainer) : null,
   };
 }
 
@@ -119,7 +128,7 @@ export async function adminToday(): Promise<AdminToday> {
     db.shift.findMany({ where: { template: { kind: "HARVEST" }, date: { gte: isoToDate(today) }, status: { not: "CANCELLED" } }, include: shiftInclude, orderBy: [{ date: "asc" }, { startTime: "asc" }], take: 3 }),
     db.application.findMany({ where: { status: "PENDING" }, orderBy: { submittedAt: "desc" } }),
     db.trainingSession.findMany({ where: { startsAt: { gte: now } }, include: sessionInclude, orderBy: { startsAt: "asc" }, take: 3 }),
-    db.volunteer.findMany({ where: ACTIVE_POOL, include: { trainingRecords: true } }),
+    db.volunteer.findMany({ where: ACTIVE_TRAINING, include: { trainingRecords: true } }),
     db.trainingModule.findMany(),
     db.absence.count({ where: { startDate: { lte: isoToDate(today) }, endDate: { gte: isoToDate(today) }, volunteer: ACTIVE_POOL } }),
   ]);
@@ -163,10 +172,11 @@ export async function adminWeek(day: string): Promise<AdminWeek> {
 
 export async function adminHarvests(): Promise<AdminHarvests> {
   const today = todayISO();
-  const [shifts, volunteers, modules] = await Promise.all([
+  const [shifts, volunteers, modules, types] = await Promise.all([
     db.shift.findMany({ where: { template: { kind: "HARVEST" }, date: { gte: isoToDate(addDays(today, -60)) } }, include: shiftInclude, orderBy: [{ date: "asc" }, { startTime: "asc" }] }),
     db.volunteer.findMany({ where: { ...ACTIVE_POOL, roles: { has: HARVEST_ROLE } }, include: { trainingRecords: true } }),
     db.trainingModule.findMany({ where: { requiredRoles: { has: HARVEST_ROLE } } }),
+    db.shiftTemplate.findMany({ where: { kind: "HARVEST", active: true }, orderBy: { order: "asc" } }),
   ]);
   const views = shifts.map(decorateShift);
   const pool = volunteers.filter(inHarvestPool);
@@ -176,6 +186,7 @@ export async function adminHarvests(): Promise<AdminHarvests> {
     past: views.filter((v) => v.iso < today).reverse().map((v) => adminShiftSummary(v, today)),
     pool: pool.length,
     trained: pool.filter((v) => trainingSummary(moduleStatuses(v, modules, v.trainingRecords, today)).compliant).length,
+    harvestTypes: types.map((t) => ({ id: t.id, name: t.name, startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed })),
   };
 }
 
@@ -188,7 +199,8 @@ export async function adminShiftDetail(id: string): Promise<AdminShiftDetail | n
   const isPast = view.iso < today;
   const status = view.shift.status;
   const harvest = view.kind === "HARVEST";
-  const [candidates, donors, pushes, cancelNotices, callouts, holders, leads] = await Promise.all([
+  const staffChangeable = !harvest && status !== "CANCELLED" && notStarted(view.shift);
+  const [candidates, donors, pushes, cancelNotices, callouts, holders, leads, staff, siteForm] = await Promise.all([
     status === "SCHEDULED" && !isPast ? availableForShift(view) : Promise.resolve([]),
     view.shift.template.routeId ? db.donor.findMany({ where: { routeId: view.shift.template.routeId } }) : Promise.resolve([]),
     db.email.findMany({ where: { ref: { startsWith: `last-minute:${id}:` } }, include: { volunteer: { select: { firstName: true, lastName: true } } }, orderBy: { createdAt: "asc" } }),
@@ -198,6 +210,8 @@ export async function adminShiftDetail(id: string): Promise<AdminShiftDetail | n
     db.email.findMany({ where: { ref: { startsWith: `callout:${id}:` }, channel: "EMAIL" }, select: { createdAt: true }, orderBy: { createdAt: "asc" } }),
     view.isDraft ? db.volunteer.count({ where: { ...ACTIVE_POOL, roles: { has: view.kind } } }) : Promise.resolve(0),
     harvest && status !== "CANCELLED" && !isPast ? leadCandidates() : Promise.resolve(null),
+    staffChangeable ? staffOptions({ iso: view.iso, shiftId: view.shift.id }) : Promise.resolve(null),
+    harvest ? siteFormSummary(view.shift.id) : Promise.resolve(null),
   ]);
 
   const induction = harvest && hasSiteInduction(view.shift);
@@ -213,7 +227,7 @@ export async function adminShiftDetail(id: string): Promise<AdminShiftDetail | n
   return {
     ...adminShiftSummary(view, today),
     notes: view.shift.notes,
-    workingWith: view.shift.template.workingWith,
+    workingWith: view.workingWith,
     stops: donors.map((d) => d.name),
     crew: view.confirmed.map((a) => {
       const s = induction && a.status === "CONFIRMED" ? siteInductionStatus(view.shift, a.volunteerId) : null;
@@ -226,6 +240,7 @@ export async function adminShiftDetail(id: string): Promise<AdminShiftDetail | n
         source: a.source,
         status: a.status === "ATTENDED" || a.status === "NO_SHOW" ? a.status : "CONFIRMED",
         siteInduction: !induction || a.status !== "CONFIRMED" ? null : s?.current ? "ACCEPTED" : s?.acceptedAt ? "CHANGED" : "NOT_ACCEPTED",
+        firstAider: isFirstAider(a.volunteer, today),
       };
     }),
     released: view.released.map((r) => ({
@@ -253,6 +268,33 @@ export async function adminShiftDetail(id: string): Promise<AdminShiftDetail | n
       : null,
     notices,
     webUrl: absoluteUrl(`/admin/roster/${view.shift.id}`),
+    mapUrl: view.shift.mapUrl,
+    staff: view.shift.staff ? { id: view.shift.staff.id, name: fullName(view.shift.staff) } : null,
+    staffTitle: staffTitle(view.kind),
+    staffOptions: staff ? staff.map((o) => ({ id: o.id, name: o.name, coordinator: o.coordinator, busy: o.busy })) : null,
+    edit: harvest && status !== "CANCELLED" && !isPast ? harvestValues(view) : null,
+    siteForm,
+  };
+}
+
+/** A harvest as its form fills in, to edit it from the app. */
+function harvestValues(view: ShiftView): HarvestInput {
+  const s = view.shift;
+  return {
+    templateId: s.templateId,
+    date: view.iso,
+    startTime: s.startTime,
+    endTime: s.endTime,
+    title: s.title ?? "",
+    location: s.location ?? "",
+    mapUrl: s.mapUrl ?? "",
+    notes: s.notes ?? "",
+    siteInduction: s.siteInduction ?? "",
+    siteInductionUrl: s.siteInductionUrl ?? "",
+    capacity: s.capacity,
+    needed: s.needed,
+    publish: s.status === "SCHEDULED",
+    callout: false,
   };
 }
 
@@ -277,6 +319,7 @@ export async function adminVolunteerList(): Promise<AdminVolunteerRow[]> {
     isRegular: v.isRegular,
     inHarvestPool: inHarvestPool(v),
     inTraining: inTraining(v),
+    firstAider: isFirstAider(v, today),
   }));
 }
 
@@ -358,7 +401,8 @@ export async function adminVolunteerDetail(id: string): Promise<AdminVolunteerDe
     training,
     upcoming: upcoming.map((a) => ({ shiftId: a.shiftId, iso: dateToISO(a.shift.date), name: a.shift.title || a.shift.template.name, startTime: a.shift.startTime, endTime: a.shift.endTime })),
     absences: v.absences.map((a) => ({ id: a.id, startISO: dateToISO(a.startDate), endISO: dateToISO(a.endDate), reason: a.reason, note: a.note })),
-    slots: v.regularSlots.map((s) => ({ weekday: s.weekday, name: s.template.name })),
+    slots: v.regularSlots.map((s) => ({ weekday: s.weekday, name: s.template.name, label: slotLabel(patternOf(s)) })),
+    firstAid: firstAidRecord(v, today),
     stats: {
       attended: attended.length,
       noShows: history.filter((a) => a.status === "NO_SHOW").length,
@@ -377,9 +421,10 @@ export async function adminVolunteerDetail(id: string): Promise<AdminVolunteerDe
 
 // Applications ---------------------------------------------------------------------------
 
-export async function adminApplications(): Promise<AdminApplication[]> {
+/** Sign-ups waiting for review, or on the waitlist, newest first. */
+export async function adminApplications(status: "PENDING" | "WAITLISTED" = "PENDING"): Promise<AdminApplication[]> {
   const today = todayISO();
-  const pending = await db.application.findMany({ where: { status: "PENDING" }, orderBy: { submittedAt: "desc" } });
+  const pending = await db.application.findMany({ where: { status }, orderBy: { submittedAt: "desc" } });
   const known = await db.volunteer.findMany({ where: { email: { in: pending.map((a) => a.email) } }, select: { email: true, status: true, role: true } });
   const accountFor = new Map(known.map((v) => [v.email, v]));
   return pending.map((a) => {
@@ -448,7 +493,10 @@ export async function adminSessions(): Promise<AdminSessions> {
 }
 
 export async function adminSessionDetail(id: string): Promise<AdminSessionDetail | null> {
-  const s = await db.trainingSession.findUnique({ where: { id }, include: { module: true, rsvps: { include: { volunteer: true }, orderBy: { createdAt: "asc" } } } });
+  const [s, trainers] = await Promise.all([
+    db.trainingSession.findUnique({ where: { id }, include: { module: true, trainer: true, rsvps: { include: { volunteer: true }, orderBy: { createdAt: "asc" } } } }),
+    staffOptions(),
+  ]);
   if (!s) return null;
   const now = new Date();
   const going = s.rsvps.filter((r) => r.status === "GOING");
@@ -456,6 +504,8 @@ export async function adminSessionDetail(id: string): Promise<AdminSessionDetail
   return {
     ...adminSession({ ...s, rsvps: going }, now),
     notes: s.notes,
+    trainer: s.trainer ? { id: s.trainer.id, name: fullName(s.trainer) } : null,
+    trainerOptions: trainers.map((t) => ({ id: t.id, name: t.name, coordinator: t.coordinator })),
     started: s.startsAt <= now,
     nextDueISO: s.module.validityMonths ? addMonths(sessionISO, s.module.validityMonths) : null,
     people: going.map((r) => ({ rsvpId: r.id, volunteerId: r.volunteerId, firstName: r.volunteer.firstName, lastName: r.volunteer.lastName, phone: r.volunteer.phone, attended: Boolean(r.attendedAt) })),

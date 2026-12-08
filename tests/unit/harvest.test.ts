@@ -19,7 +19,7 @@ function shift(kind: string, over: Partial<ShiftFull> = {}): ShiftFull {
     title: null,
     location: null,
     notes: null,
-    template: { kind, name: kind === "HARVEST" ? "Harvest" : "Warehouse sorting (AM)", route: null },
+    template: { kind, name: kind === "HARVEST" ? "Harvest" : "Warehouse sorting (AM)", route: null, staffSlots: [] },
     assignments: [],
     ...over,
   } as unknown as ShiftFull;

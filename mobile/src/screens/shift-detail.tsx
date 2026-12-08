@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Pressable, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 
 import type { ShiftDetail, SiteInduction } from "@satisfy/core/api";
 import { formatDate, formatDayLong, formatTimeRange, relativeDays } from "@satisfy/core/dates";
@@ -8,6 +8,7 @@ import { Photo, shiftPhoto } from "@/components/photo";
 import { QueryScreen } from "@/components/screen";
 import { ShiftActions } from "@/components/shift/shift-actions";
 import { DocumentBody } from "@/components/document";
+import { FirstAidMark } from "@/components/first-aid-mark";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -69,6 +70,18 @@ function Detail({ shift, today }: { shift: ShiftDetail; today: string }) {
             <Text variant="small" tone="mutedText">
               Fully volunteer-driven route
             </Text>
+          )}
+          {shift.mapUrl && (
+            <Pressable
+              onPress={() => Linking.openURL(shift.mapUrl!)}
+              accessibilityRole="link"
+              accessibilityLabel={`Directions to ${shift.location}`}
+              hitSlop={8}
+              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: 44, opacity: pressed ? 0.6 : 1 })}
+            >
+              <Icon name="directions" size={18} color={t.tealText} />
+              <Text variant="bodySemibold" tone="tealText">Directions</Text>
+            </Pressable>
           )}
         </Row>
         {shift.workingWith && (
@@ -148,9 +161,12 @@ function Detail({ shift, today }: { shift: ShiftDetail; today: string }) {
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: t.border }}
               >
                 <Avatar person={c} size="sm" />
-                <Text variant="bodySemibold" style={{ flex: 1 }}>
-                  {c.isMe ? "You" : fullName(c)}
-                </Text>
+                <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text variant="bodySemibold" style={{ flexShrink: 1 }}>
+                    {c.isMe ? "You" : fullName(c)}
+                  </Text>
+                  {c.firstAider && <FirstAidMark />}
+                </View>
                 {c.source === "COVER" && <Chip tone="info" small label="Covering" />}
                 {c.source === "REGULAR" && (
                   <Text variant="caption" tone="mutedText">

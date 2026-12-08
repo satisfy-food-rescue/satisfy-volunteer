@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, addMonths, daysBetween, formatTime, formatTimeRange, nzInstant, todayISO, weekdayOf, weekMonday } from "@/lib/dates";
+import { addDays, addMonths, daysBetween, formatTime, formatTimeRange, formatWeekdays, nzInstant, todayISO, weekdayOf, weekMonday, groupWeekDuties } from "@/lib/dates";
 
 describe("calendar arithmetic", () => {
   it("adds days across month and year ends", () => {
@@ -42,5 +42,33 @@ describe("New Zealand time", () => {
     expect(formatTime("09:00")).toBe("9am");
     expect(formatTime("12:30")).toBe("12:30pm");
     expect(formatTimeRange("08:00", "11:30")).toBe("8am - 11:30am");
+  });
+});
+
+describe("formatWeekdays", () => {
+  it("shows runs of three or more days as a range", () => {
+    expect(formatWeekdays([1, 2, 3, 4, 5])).toBe("Mon to Fri");
+    expect(formatWeekdays([5, 1, 2, 3])).toBe("Mon to Wed, Fri");
+    expect(formatWeekdays([2, 4])).toBe("Tue, Thu");
+    expect(formatWeekdays([1, 2])).toBe("Mon, Tue");
+    expect(formatWeekdays([3])).toBe("Wed");
+    expect(formatWeekdays([])).toBe("");
+  });
+});
+
+describe("groupWeekDuties", () => {
+  const driver = { time: "8am - 11:30am", text: "Driver help: Rangiora, driver" };
+  it("reads the same duty on several days once", () => {
+    const week = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"].map((iso) => ({ iso, ...driver }));
+    expect(groupWeekDuties(week)).toEqual([{ key: `${driver.time}|${driver.text}`, days: "Mon to Fri", ...driver }]);
+  });
+
+  it("keeps a one-off on its date, in the order of first days", () => {
+    const groups = groupWeekDuties([
+      { iso: "2026-12-10", time: "1pm - 3pm", text: "Manual Handling training, trainer" },
+      { iso: "2026-12-07", ...driver },
+      { iso: "2026-12-09", ...driver },
+    ]);
+    expect(groups.map((g) => g.days)).toEqual(["Mon, Wed", "Thu 10 Dec"]);
   });
 });

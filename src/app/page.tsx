@@ -5,6 +5,7 @@ import { ArrowRight, CalendarCheck, Check, ClipboardList, Phone, Warehouse, type
 import { SHIFT_KIND_PHOTO } from "@satisfy/core/photos";
 import { ROLE_DESCRIPTION, ROLE_LABEL } from "@/lib/domain";
 import { currentUser } from "@/lib/session";
+import { homePath } from "@/lib/auth-shared";
 import { IMPACT, ORG, compactCount, formatCount } from "@/lib/brand";
 import { BrandFooter, FoodIcon, Logo, type FoodKind } from "@/components/brand/logo";
 import { LegalLinks } from "@/components/auth/auth-shell";
@@ -22,7 +23,7 @@ export const dynamic = "force-dynamic";
 // own area, as they always have.
 export default async function LandingPage() {
   const user = await currentUser();
-  if (user) redirect(user.role === "ADMIN" ? "/admin" : "/app");
+  if (user) redirect(homePath(user.role));
 
   return (
     <>

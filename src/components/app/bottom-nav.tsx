@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { badgeLabel, isActive, navFor, type NavBadges } from "./nav";
+import { badgeLabel, isActive, navFor, type NavAudience, type NavBadges } from "./nav";
 import { cn } from "@/lib/utils";
 
-export function BottomNav({ badges = {}, harvestOnly = false, className }: { badges?: NavBadges; harvestOnly?: boolean; className?: string }) {
+export function BottomNav({ badges = {}, audience = "volunteer", className }: { badges?: NavBadges; audience?: NavAudience; className?: string }) {
   const pathname = usePathname();
-  const nav = navFor(harvestOnly);
+  const nav = navFor(audience);
   const tabs = [...nav.primary, nav.me];
   return (
     <nav
       aria-label="Main"
       className={cn("fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur", className)}
     >
-      <ul className={cn("mx-auto grid w-full max-w-[36rem]", tabs.length === 4 ? "grid-cols-4" : "grid-cols-5")}>
+      <ul className={cn("mx-auto grid w-full max-w-[36rem]", tabs.length === 3 ? "grid-cols-3" : tabs.length === 4 ? "grid-cols-4" : "grid-cols-5")}>
         {tabs.map((t) => {
           const active = isActive(t, pathname);
           const Icon = t.icon;

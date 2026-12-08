@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postSignInPath, safeNextPath } from "@/lib/auth-shared";
+import { homePath, postSignInPath, safeNextPath, staffMayVisit } from "@/lib/auth-shared";
 
 describe("safeNextPath", () => {
   it("keeps same-origin paths", () => {
@@ -31,7 +31,26 @@ describe("postSignInPath", () => {
     expect(postSignInPath("VOLUNTEER", "/admin/outbox")).toBe("/app");
   });
 
+  it("sends an employee home to the roster, and only to pages open to them", () => {
+    expect(homePath("STAFF")).toBe("/app/roster");
+    expect(postSignInPath("STAFF", null)).toBe("/app/roster");
+    expect(postSignInPath("STAFF", "/app/training?tab=done")).toBe("/app/training?tab=done");
+    expect(postSignInPath("STAFF", "/app/shifts")).toBe("/app/roster");
+    expect(postSignInPath("STAFF", "/app")).toBe("/app/roster");
+    expect(postSignInPath("STAFF", "/admin")).toBe("/app/roster");
+  });
+
   it("ignores an unsafe destination", () => {
     expect(postSignInPath("VOLUNTEER", "//evil.example")).toBe("/app");
+  });
+});
+
+describe("staffMayVisit", () => {
+  it("allows the employee pages and their children only", () => {
+    expect(staffMayVisit("/app/roster")).toBe(true);
+    expect(staffMayVisit("/app/resources/abc")).toBe(true);
+    expect(staffMayVisit("/app/rosters")).toBe(false);
+    expect(staffMayVisit("/app")).toBe(false);
+    expect(staffMayVisit("/app/shifts")).toBe(false);
   });
 });

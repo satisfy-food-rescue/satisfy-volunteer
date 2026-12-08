@@ -41,6 +41,7 @@ function Profile({ v }: { v: AdminVolunteerDetail }) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6 }}>
           {v.status !== "ACTIVE" && <Chip tone="muted" label="Inactive" small />}
           {v.coordinator && <Chip tone="info" icon="shield" label="Coordinator" small />}
+          {v.firstAid.current && <Chip tone="good" icon="firstAid" label="First aider" small />}
           <TrainingChip status={v.trainingStatus} small />
           {inTraining(v) && <Chip tone="info" icon="training" label="In training" small />}
           {inHarvestPool(v) && <Chip tone="info" icon="leaf" label="Harvest pool" small />}
@@ -84,6 +85,15 @@ function Profile({ v }: { v: AdminVolunteerDetail }) {
         </Card>
       </Section>
 
+      <Section title="First aid">
+        <Card style={{ gap: 10 }}>
+          <Text variant="body" tone={v.firstAid.onISO ? "ink" : "mutedText"}>{firstAidLine(v.firstAid, today)}</Text>
+          <View style={{ flexDirection: "row" }}>
+            <Button label={v.firstAid.onISO ? "Update certificate" : "Add certificate"} icon={v.firstAid.onISO ? "pencil" : "firstAid"} variant="outline" size="md" onPress={() => router.push({ pathname: "/manage/first-aid", params: { volunteerId: v.id } })} />
+          </View>
+        </Card>
+      </Section>
+
       <Section title="Roles">
         <Card style={{ gap: 10 }}>
           {v.roles.map((r) => (
@@ -123,7 +133,7 @@ function Profile({ v }: { v: AdminVolunteerDetail }) {
         )}
         {v.slots.length > 0 && (
           <Text variant="small" tone="mutedText">
-            Regular slot: {v.slots.map((s) => `${WEEKDAY_LONG[s.weekday]}, ${s.name}`).join("; ")}. Change it on the website.
+            {v.slots.length === 1 ? "Regular slot" : "Regular slots"}: {v.slots.map((s) => `${s.label ?? WEEKDAY_LONG[s.weekday]}, ${s.name}`).join("; ")}. Change it on the website.
           </Text>
         )}
       </Section>
@@ -168,6 +178,13 @@ function Profile({ v }: { v: AdminVolunteerDetail }) {
       <Button label="Open on the website" icon="external" variant="ghost" onPress={() => Linking.openURL(v.webUrl)} accessibilityHint="Their full profile in the admin, with history and sign-in" />
     </>
   );
+}
+
+function firstAidLine(f: AdminVolunteerDetail["firstAid"], today: string): string {
+  if (!f.onISO) return "No certificate recorded.";
+  const gained = `Certificate gained ${formatDate(f.onISO)}`;
+  if (!f.expiresISO) return `${gained}, no expiry date.`;
+  return `${gained}, ${f.expiresISO < today ? "expired" : "expires"} ${formatDate(f.expiresISO)}.`;
 }
 
 function Detail({ label, value }: { label: string; value: string }) {

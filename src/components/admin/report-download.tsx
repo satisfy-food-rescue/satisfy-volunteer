@@ -6,14 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/components/ui/date-picker";
 import { OptionSelect } from "@/components/shared/option-select";
-import { ROLE_LABEL, VOLUNTEER_ROLES } from "@/lib/domain";
+import { ROLE_LABEL, VOLUNTEER_ROLE_CHOICES } from "@/lib/domain";
 
 const STATUS = [
   { value: "active", label: "Active volunteers" },
   { value: "all", label: "Active and inactive" },
 ] as const;
 
-const ROLES = [{ value: "any", label: "Any role" }, ...VOLUNTEER_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))];
+const ROLES = [{ value: "any", label: "Any role" }, ...VOLUNTEER_ROLE_CHOICES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))];
 
 /** Picks who goes in the volunteer report, then downloads it as a CSV. */
 export function ReportDownload({ today }: { today: string }) {

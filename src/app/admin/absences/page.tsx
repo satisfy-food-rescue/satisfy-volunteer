@@ -36,7 +36,8 @@ export default async function AbsencesPage() {
       include: { volunteer: true, releasedAssignments: { include: { shift: { include: { template: true, assignments: true } } } } },
       orderBy: { startDate: "asc" },
     }),
-    db.volunteer.findMany({ where: ACTIVE_POOL, orderBy: [{ firstName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
+    // Employees too: an employee away comes off the days they drive or supervise.
+    db.volunteer.findMany({ where: { OR: [ACTIVE_POOL, { role: "STAFF", status: "ACTIVE" }] }, orderBy: [{ firstName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
   ]);
   const days = weeks.flat();
 
@@ -56,7 +57,7 @@ export default async function AbsencesPage() {
             </colgroup>
             <thead>
               <tr className="bg-muted">
-                <th scope="col" rowSpan={2} className="font-display sticky left-0 z-10 border-b border-border bg-muted px-3 py-2 text-left align-bottom text-xs font-bold uppercase tracking-wide text-muted-foreground">Volunteer</th>
+                <th scope="col" rowSpan={2} className="font-display sticky left-0 z-10 border-b border-border bg-muted px-3 py-2 text-left align-bottom text-xs font-bold uppercase tracking-wide text-muted-foreground">Name</th>
                 {weeks.map((week) => (
                   <th key={week[0]} scope="colgroup" colSpan={5} className="border-l-2 border-border px-1.5 pt-2 text-left text-xs font-semibold text-ink-soft">
                     <span className="sr-only">Week of </span>{formatDayShort(week[0])}

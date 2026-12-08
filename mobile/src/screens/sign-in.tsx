@@ -231,7 +231,7 @@ function SignInForm({ config }: { config: AuthConfig }) {
 
 // Demo -----------------------------------------------------------------------
 
-const PERSONA_ICON: Record<string, IconName> = { margaret: "warehouse", tony: "truck", jess: "leaf", emma: "basket" };
+const PERSONA_ICON: Record<string, IconName> = { margaret: "warehouse", tony: "truck", jess: "leaf", emma: "basket", dave: "steering" };
 
 function DemoPersonaList() {
   const t = useTheme();

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import type { AdminVolunteerRow } from "@satisfy/core/api";
 import { ROLE_SHORT, fullName } from "@satisfy/core/domain";
+import { FirstAidMark } from "@/components/first-aid-mark";
 import { RowCard } from "@/components/admin/rows";
 import { QueryScreen } from "@/components/screen";
 import { Avatar } from "@/components/ui/avatar";
@@ -84,10 +85,13 @@ function FilterChips({ value, onChange }: { value: FilterKey; onChange: (k: Filt
 function VolunteerRow({ v, onPress }: { v: AdminVolunteerRow; onPress: () => void }) {
   const roles = v.roles.map((r) => ROLE_SHORT[r]).join(", ");
   return (
-    <RowCard onPress={onPress} label={[fullName(v), roles, v.suburb, v.status === "INACTIVE" ? "Inactive" : null].filter(Boolean).join(", ")}>
+    <RowCard onPress={onPress} label={[fullName(v), v.firstAider ? "first aider" : null, roles, v.suburb, v.status === "INACTIVE" ? "Inactive" : null].filter(Boolean).join(", ")}>
       <Avatar person={v} size="sm" />
       <View style={{ flex: 1, gap: 4 }}>
-        <Text variant="bodyBold">{fullName(v)}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text variant="bodyBold" style={{ flexShrink: 1 }}>{fullName(v)}</Text>
+          {v.firstAider && <FirstAidMark />}
+        </View>
         <Text variant="small" tone="mutedText" numberOfLines={1}>{[roles, v.suburb].filter(Boolean).join(" · ")}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {v.status === "INACTIVE" ? <Chip tone="muted" small label="Inactive" /> : <TrainingChip status={v.training} small />}
