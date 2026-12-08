@@ -4,7 +4,7 @@ import { CalendarCheck, CalendarClock, CalendarOff, CheckCircle2, ChevronLeft, C
 import { APPLE } from "@/lib/apple";
 import { GOOGLE } from "@/lib/oauth";
 import { requireAdmin } from "@/lib/session";
-import { shiftName } from "@/lib/roster";
+import { shiftName, shiftTypeShortName } from "@/lib/roster";
 import { db } from "@/lib/db";
 import { addDays, dateToISO, formatDate, isWeekday, formatDay, formatDayRange, formatInstant, formatInstantRange, formatTenure, formatTimeRange, todayISO } from "@/lib/dates";
 import { INITIAL_VISIT_CODE, ROLE_LABEL, ROLE_SHORT, fullName, inHarvestPool, inTraining, consentLabel } from "@/lib/domain";
@@ -302,7 +302,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
             {upcoming.length > 0 && (
               <>
                 <p className="font-display mt-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Next up</p>
-                <ul className="mt-1 text-sm text-ink-soft">{upcoming.map((a) => <li key={a.id} className="tabular">{formatDay(dateToISO(a.shift.date))} · {a.shift.template.kind === "WAREHOUSE" ? "Warehouse" : a.shift.template.kind === "HARVEST" ? shiftName(a.shift) : a.shift.template.name.split(": ")[1]}</li>)}</ul>
+                <ul className="mt-1 text-sm text-ink-soft">{upcoming.map((a) => <li key={a.id} className="tabular">{formatDay(dateToISO(a.shift.date))} · {a.shift.template.kind === "HARVEST" ? shiftName(a.shift) : shiftTypeShortName(a.shift.template.kind, a.shift.template.name)}</li>)}</ul>
               </>
             )}
           </section>

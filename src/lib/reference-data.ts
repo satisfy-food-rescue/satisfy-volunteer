@@ -69,7 +69,7 @@ export const SHIFT_TYPES: ShiftTypeSpec[] = [
 // what every regular role needs is theirs to do first. The harvest pool joins
 // and leaves on its own, and the induction happens at the first harvest, so it
 // does not need the Initial Visit.
-const SHIFT_ROLES: VolunteerRole[] = ["TRAINING", "WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"];
+const SHIFT_ROLES: VolunteerRole[] = ["TRAINING", "WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT"];
 const ALL_ROLES: VolunteerRole[] = [...SHIFT_ROLES, "HARVEST"];
 
 export type ModuleSpec = {

@@ -133,7 +133,7 @@ function Impact() {
   );
 }
 
-const ROLES = ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER", "HARVEST"] as const;
+const ROLES = ["WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT", "HARVEST"] as const;
 
 function Roles() {
   return (

@@ -2,22 +2,22 @@ import Link from "next/link";
 import { Ban, CheckCircle2, ChevronRight, HandHelping, History, Lock, MapPin, Sprout, Users } from "lucide-react";
 import type { ShiftView } from "@/lib/roster";
 import { formatDay, formatTimeRange } from "@/lib/dates";
-import { crewNamesHidden, isAdHocKind } from "@/lib/domain";
+import { crewNamesHidden, isAdHocKind, isRoadKind } from "@/lib/domain";
 import { LOCK_LABEL, type LockFix } from "@/lib/training";
 import { Chip } from "@/components/shared/status-chip";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { cn } from "@/lib/utils";
 
-/** Tile colours per kind: green for the warehouse and harvests (food), light
+/** Tile colours per kind: green for the site and harvests (food), light
  *  blue for anything on the road. */
 export function kindTileClass(kind: string) {
-  return kind === "WAREHOUSE" || kind === "HARVEST" ? "bg-green-tint text-green-deep" : "bg-sky-tint text-sky-text";
+  return isRoadKind(kind) ? "bg-sky-tint text-sky-text" : "bg-green-tint text-green-deep";
 }
 
 export function ShiftKindIcon({ kind, className }: { kind: string; className?: string }) {
   const cls = cn("size-5", className);
   if (kind === "HARVEST") return <Sprout className={cls} aria-hidden />;
-  if (kind === "WAREHOUSE") {
+  if (kind === "WAREHOUSE" || kind === "DISTRIBUTION" || kind === "SITE_SUPPORT") {
     return (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden>
         <path d="M3 20V9l9-5 9 5v11" /><path d="M7 20v-6h10v6" /><path d="M10 14v6" /><path d="M14 14v6" />

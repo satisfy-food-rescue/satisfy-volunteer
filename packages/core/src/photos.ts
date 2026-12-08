@@ -41,6 +41,8 @@ export const PHOTOS: Record<PhotoKey, Photo> = {
 export const SHIFT_KIND_PHOTO: Record<ShiftKind, PhotoKey> = {
   TRAINING: "team",
   WAREHOUSE: "warehouse",
+  DISTRIBUTION: "warehouse",
+  SITE_SUPPORT: "team",
   DRIVERS_ASSISTANT: "driverHelp",
   VOLUNTEER_DRIVER: "driver",
   HARVEST: "harvest",

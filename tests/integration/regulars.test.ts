@@ -66,7 +66,7 @@ describe("regular slots", () => {
     const shifts = await Promise.all(thursdays.map((iso) => db.shift.create({ data: { templateId: t.id, date: isoToDate(iso), startTime: "09:00", endTime: "12:00", capacity: 2, needed: 1 } })));
     const friday = await db.shift.create({ data: { templateId: t.id, date: isoToDate(next(5)), startTime: "09:00", endTime: "12:00", capacity: 2, needed: 1 } });
     const harvester = await makeVolunteer({ firstName: "Hana", roles: ["HARVEST"] });
-    expect(await addRegularSlot({ volunteerId: harvester.id, templateId: t.id, weekday: 4 })).toMatchObject({ ok: false, error: "Give Hana the warehouse sorting role first." });
+    expect(await addRegularSlot({ volunteerId: harvester.id, templateId: t.id, weekday: 4 })).toMatchObject({ ok: false, error: "Give Hana the sorting role first." });
 
     const tony = await makeVolunteer({ firstName: "Tony" });
     expect(await addRegularSlot({ volunteerId: tony.id, templateId: t.id, weekday: 6 })).toMatchObject({ ok: false });

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CheckCircle2, HandHelping } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
-import { shiftName } from "@/lib/roster";
+import { shiftName, shiftTypeShortName } from "@/lib/roster";
 import { db } from "@/lib/db";
 import { ACTIVE_POOL } from "@/lib/pool";
 import { addDays, dateToISO, formatDay, formatDayShort, isoToDate, todayISO, weekMonday, workWeek, WEEKDAY_SHORT, weekdayOf } from "@/lib/dates";
@@ -105,7 +105,7 @@ export default async function AbsencesPage() {
                               <li key={r.id}>
                                 <Link href={`/admin/roster/${r.shiftId}`} className="group/rel flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                                   <span className="font-semibold text-ink-soft group-hover/rel:underline">
-                                    {formatDay(dateToISO(r.shift.date))} · {r.shift.template.kind === "WAREHOUSE" ? "Warehouse" : r.shift.template.kind === "HARVEST" ? shiftName(r.shift) : r.shift.template.name.split(": ")[1]}
+                                    {formatDay(dateToISO(r.shift.date))} · {r.shift.template.kind === "HARVEST" ? shiftName(r.shift) : shiftTypeShortName(r.shift.template.kind, r.shift.template.name)}
                                   </span>
                                   <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 font-semibold", covered ? "bg-status-good-bg text-status-good" : "bg-status-warn-bg text-status-warn")}>
                                     {covered ? <CheckCircle2 className="size-3" aria-hidden /> : <HandHelping className="size-3" aria-hidden />}

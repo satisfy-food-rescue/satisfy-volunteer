@@ -18,9 +18,11 @@ const TYPE = [
 const ROLE = [
   { value: "any", label: "Any role" },
   { value: "TRAINING", label: "In training" },
-  { value: "WAREHOUSE", label: "Warehouse" },
-  { value: "DRIVERS_ASSISTANT", label: "Driver help" },
+  { value: "WAREHOUSE", label: "Sorting" },
+  { value: "DISTRIBUTION", label: "Distribution" },
+  { value: "SITE_SUPPORT", label: "Site support" },
   { value: "VOLUNTEER_DRIVER", label: "Volunteer driver" },
+  { value: "DRIVERS_ASSISTANT", label: "Driver help" },
   { value: "HARVEST", label: "Harvest pool" },
 ];
 const TRAINING = [

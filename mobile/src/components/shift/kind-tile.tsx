@@ -1,14 +1,14 @@
 import { View } from "react-native";
 
-import type { ShiftKind } from "@satisfy/core/domain";
+import { isRoadKind, type ShiftKind } from "@satisfy/core/domain";
 import { Icon } from "@/components/ui/icon";
 import { radius, useTheme } from "@/theme";
 
-/** Warehouse and harvest shifts are green, route shifts light blue, as on
- *  the web. */
+/** Site and harvest shifts are green, route shifts light blue, as on the
+ *  web. */
 export function KindTile({ kind, size = 44 }: { kind: ShiftKind; size?: number }) {
   const t = useTheme();
-  const green = kind === "WAREHOUSE" || kind === "HARVEST";
+  const green = !isRoadKind(kind);
   return (
     <View
       style={{
@@ -21,7 +21,7 @@ export function KindTile({ kind, size = 44 }: { kind: ShiftKind; size?: number }
         justifyContent: "center",
       }}
     >
-      <Icon name={kind === "HARVEST" ? "leaf" : kind === "WAREHOUSE" ? "warehouse" : "truck"} size={Math.round(size * 0.5)} color={green ? t.greenDeep : t.skyText} />
+      <Icon name={kind === "HARVEST" ? "leaf" : isRoadKind(kind) ? "truck" : "warehouse"} size={Math.round(size * 0.5)} color={green ? t.greenDeep : t.skyText} />
     </View>
   );
 }

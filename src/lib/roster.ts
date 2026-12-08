@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { ACTIVE_POOL } from "./pool";
 import { dateToISO, isoToDate, todayISO } from "./dates";
-import { ABSENCE_REASON_LABEL, ROLE_LABEL, fullName, isAdHocKind, needsStaff, staffTitle, type ShiftKind } from "./domain";
+import { ABSENCE_REASON_LABEL, ROLE_LABEL, SHIFT_KIND_LABEL, fullName, isAdHocKind, isRoadKind, needsStaff, staffTitle, type ShiftKind } from "./domain";
 import { eligibilityFor, moduleStatuses } from "./training";
 import { inductionsFor } from "./induction-data";
 
@@ -69,9 +69,15 @@ export function workingWith(shift: Pick<ShiftFull, "staff" | "template">): strin
 export function shiftLocation(shift: { location: string | null; template: { kind: ShiftKind; route: { name: string } | null } }): string {
   if (shift.location) return shift.location;
   const { template } = shift;
-  if (template.kind === "WAREHOUSE") return "Satisfy warehouse, Rangiora";
   if (template.kind === "HARVEST") return "Location to be confirmed";
+  if (!isRoadKind(template.kind)) return "Satisfy warehouse, Rangiora";
   return `${template.route?.name ?? "Route"} collection, departs the warehouse`;
+}
+
+/** A shift type's name as listed under a volunteer: routes drop their kind
+ *  ("Route 2" from "Driver help: Route 2"), the rest use the kind's label. */
+export function shiftTypeShortName(kind: ShiftKind, name: string): string {
+  return isRoadKind(kind) ? name.split(": ")[1] ?? name : SHIFT_KIND_LABEL[kind];
 }
 
 export function shiftName(shift: { title: string | null; template: { name: string } }): string {
