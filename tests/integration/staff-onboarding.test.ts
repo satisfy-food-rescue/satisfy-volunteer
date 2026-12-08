@@ -45,7 +45,7 @@ describe("signing up", () => {
       "WEBSITE",
       "10.1.0.1",
     );
-    expect(r).toMatchObject({ ok: true, message: expect.stringContaining("harvest pool") });
+    expect(r).toMatchObject({ ok: true, message: "Thanks, Kiri. We have your application and will be in touch soon." });
     const kiri = await db.volunteer.findUniqueOrThrow({ where: { email: "kiri@example.org" } });
     expect(kiri).toMatchObject({ role: "VOLUNTEER", roles: ["HARVEST"], status: "ACTIVE" });
     expect(await db.application.findFirstOrThrow()).toMatchObject({ status: "APPROVED", volunteerId: kiri.id });
@@ -53,6 +53,20 @@ describe("signing up", () => {
     expect(await emailsOf("HARVEST_SIGNUP")).toHaveLength(1);
     // Not left for review.
     expect(await emailsOf("APPLICATION_NEW")).toHaveLength(0);
+  });
+
+  it("sends a harvest-only sign-up from a deactivated account to review instead of reactivating it", async () => {
+    const old = await makeVolunteer({ firstName: "Old", email: "old@example.org" });
+    await db.volunteer.update({ where: { id: old.id }, data: { status: "INACTIVE" } });
+    const r = await submitSignUp(
+      { firstName: "Imposter", lastName: "Name", email: "old@example.org", phone: "021 555 0101", suburb: "Rangiora", birthYear: 1990, interests: ["HARVEST"], availability: "Saturdays", emergencyName: "Hemi", emergencyPhone: "027 555 0102", message: "", privacy: true },
+      "WEBSITE",
+      "10.1.0.2",
+    );
+    expect(r).toMatchObject({ ok: true, message: "Thanks, Imposter. We have your application and will be in touch soon." });
+    expect(await db.volunteer.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ firstName: "Old", status: "INACTIVE" });
+    expect(await db.application.findFirstOrThrow({ where: { email: "old@example.org" } })).toMatchObject({ status: "PENDING" });
+    expect(await emailsOf("APPLICATION_NEW")).toHaveLength(1);
   });
 
   it("leaves a regular role for review, where it can wait on the waitlist", async () => {
