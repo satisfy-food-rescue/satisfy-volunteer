@@ -1,7 +1,8 @@
 // The volunteer pool: who the roster, the volunteer and training lists,
 // announcements, callouts and reports count. Everyone with a volunteer
-// account, plus coordinators who also volunteer (Volunteer.alsoVolunteers).
-// A coordinator can hold both jobs, so their shifts and training show up
+// account, plus coordinators and employees who also volunteer
+// (Volunteer.alsoVolunteers).
+// Someone can hold both jobs, so their shifts and training show up
 // wherever a volunteer's would.
 import type { AccountRole, Prisma } from "@/generated/prisma/client";
 

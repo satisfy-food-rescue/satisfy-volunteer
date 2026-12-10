@@ -8,9 +8,9 @@ import { z } from "zod";
 import type { Prisma, Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
 import { addDays, dateToISO, formatDay, formatWeekdays, isoToDate, todayISO, weekdayOf, WEEKDAY_LONG } from "./dates";
-import { fullName, isAdHocKind, normaliseEmail, STAFF_ROLE, staffTitle } from "./domain";
+import { EMPLOYEE_VOLUNTEER_ROLES, ROLE_LABEL, fullName, isAdHocKind, normaliseEmail, STAFF_ROLE, staffTitle } from "./domain";
 import { sendSignInLink } from "./auth";
-import { openRolePeriods } from "./roles";
+import { changeRoles, openRolePeriods } from "./roles";
 import { queueEmailAndPush } from "./emails";
 import { notStarted } from "./regulars";
 import { shiftById, shiftName } from "./roster";
@@ -248,4 +248,39 @@ export async function setEmployeeActive(admin: Admin, employeeId: string, active
     db.contactLog.create({ data: { volunteerId: employee.id, authorId: admin.id, kind: "STATUS_CHANGED", summary: `Deactivated. Taken off ${slots} usual ${slots === 1 ? "day" : "days"} and ${duties.length} upcoming ${duties.length === 1 ? "shift or session" : "shifts and sessions"}.` } }),
   ]);
   return { ok: true, message: `${employee.firstName} deactivated.${duties.length ? ` ${duties.length} upcoming ${duties.length === 1 ? "shift or session needs" : "shifts and sessions need"} someone else.` : ""}` };
+}
+
+export const employeeVolunteeringSchema = z.object({
+  employeeId: z.string().min(1),
+  /** Volunteer roles beside Employee; none means they only work here. */
+  roles: z.array(z.enum(EMPLOYEE_VOLUNTEER_ROLES)),
+});
+
+/** Lets an employee volunteer too, such as in the harvest pool, or stops
+ *  it. While they hold a volunteer role they are in the volunteer lists and
+ *  callouts, and book shifts of those roles like any volunteer. Shifts
+ *  already booked stay booked. */
+export async function setEmployeeVolunteering(admin: Admin, input: z.input<typeof employeeVolunteeringSchema>): Promise<ActionResult> {
+  const parsed = employeeVolunteeringSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Pick from the volunteer roles." };
+  const { employeeId, roles } = parsed.data;
+  const employee = await db.volunteer.findFirst({ where: { id: employeeId, role: "STAFF" } });
+  if (!employee) return { ok: false, error: "Employee not found.", notFound: true };
+  const next = [STAFF_ROLE, ...roles];
+  const changed = await db.$transaction(async (tx) => {
+    const { added, removed } = await changeRoles(employee.id, employee.roles, next, tx);
+    await tx.volunteer.update({ where: { id: employee.id }, data: { alsoVolunteers: roles.length > 0 } });
+    if (added.length + removed.length > 0) {
+      const what = roles.length > 0 ? `Volunteers too: ${roles.map((r) => ROLE_LABEL[r]).join(", ")}.` : "No longer volunteers.";
+      await tx.contactLog.create({ data: { volunteerId: employee.id, authorId: admin.id, kind: "ROLES_CHANGED", summary: what } });
+    }
+    return added.length + removed.length > 0;
+  });
+  if (!changed) return { ok: true, message: "No change." };
+  return {
+    ok: true,
+    message: roles.length > 0
+      ? `${employee.firstName} volunteers too now: ${roles.map((r) => ROLE_LABEL[r]).join(", ")}. They can sign up in the app.`
+      : `${employee.firstName} no longer volunteers. Shifts they already booked stay booked.`,
+  };
 }

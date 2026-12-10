@@ -18,6 +18,8 @@ import { TIMES } from "@/components/admin/training-admin-controls";
 export type ShiftTypeForm = {
   id: string;
   name: string;
+  /** Route kinds only (driver help, volunteer driver). */
+  routeId: string | null;
   workingWith: string;
   startTime: string;
   endTime: string;
@@ -53,7 +55,7 @@ function ShortHarvestAlert({ id, value, onChange }: { id: string; value: number;
 
 /** `adHoc` (harvests): never a cover gap, so the last-minute rules do not
  *  apply; only the coordinator alert for a harvest short of pickers. */
-export function ShiftTypeEditor({ shiftType, adHoc = false }: { shiftType: ShiftTypeForm; adHoc?: boolean }) {
+export function ShiftTypeEditor({ shiftType, adHoc = false, routes }: { shiftType: ShiftTypeForm; adHoc?: boolean; routes?: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(shiftType);
   const [pending, run] = useTransition();
@@ -71,6 +73,12 @@ export function ShiftTypeEditor({ shiftType, adHoc = false }: { shiftType: Shift
         <Label htmlFor={id("name")}>Name</Label>
         <Input id={id("name")} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} className="h-11 bg-card text-base" />
       </div>
+      {routes && (
+        <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
+          <Label htmlFor={id("route")}>Route</Label>
+          <OptionSelect id={id("route")} value={v.routeId ?? NO_ROUTE} onValueChange={(r) => setV({ ...v, routeId: r === NO_ROUTE ? null : r })} options={[{ value: NO_ROUTE, label: "No route" }, ...routes.map((r) => ({ value: r.id, label: r.name }))]} />
+        </div>
+      )}
       <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
         <Label htmlFor={id("with")}>Working with</Label>
         <Input id={id("with")} value={v.workingWith} placeholder="e.g. Dave (staff driver)" aria-describedby={`${id("with")}-hint`} onChange={(e) => setV({ ...v, workingWith: e.target.value })} className="h-11 bg-card text-base" />

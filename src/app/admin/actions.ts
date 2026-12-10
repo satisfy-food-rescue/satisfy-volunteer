@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { moduleParagraphs } from "@satisfy/core/training";
 import { requireAdmin } from "@/lib/session";
 import { addDays, dateToISO, isoToDate, isWeekday, nzInstant, todayISO, weekdayOf, formatDay, formatDate, formatInstant, addMonths, WEEKDAY_LONG } from "@/lib/dates";
-import { INITIAL_VISIT_CODE, REGULAR_FREQUENCIES, STAFF_ROLE, TRAINING_ROLE, ROLE_LABEL, SHIFT_KINDS, VOLUNTEER_ROLES, fullName, isAdHocKind, normaliseEmail, sortRoles, type CoordinatorType, type VolunteerRole } from "@/lib/domain";
+import { INITIAL_VISIT_CODE, REGULAR_FREQUENCIES, isRoadKind, STAFF_ROLE, TRAINING_ROLE, ROLE_LABEL, SHIFT_KINDS, VOLUNTEER_ROLES, fullName, isAdHocKind, normaliseEmail, sortRoles, type CoordinatorType, type VolunteerRole } from "@/lib/domain";
 import { GRACE_MONTHS } from "@/lib/training";
 import { openRolePeriods } from "@/lib/roles";
 import { sendSignInLink } from "@/lib/auth";
@@ -526,7 +526,7 @@ export async function logContact(input: z.infer<typeof A.contactSchema>): Promis
   return landed(await A.logContact(await requireAdmin(), input));
 }
 
-// --- Initial visit: booked by the coordinator, usually during the welcome call ---
+// --- Initial visit: booked by the coordinator for a volunteer ---
 const visitSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("existing"), volunteerId: z.string(), sessionId: z.string() }),
   z.object({
@@ -584,6 +584,8 @@ export async function bookInitialVisit(input: z.infer<typeof visitSchema>): Prom
 const shiftTypeSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(2).max(80),
+  /** Route kinds only; ignored for the rest. */
+  routeId: z.string().min(1).nullable().optional(),
   workingWith: z.string().trim().max(80),
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
   endTime: z.string().regex(/^\d{2}:\d{2}$/),
@@ -599,14 +601,16 @@ export async function updateShiftType(input: z.infer<typeof shiftTypeSchema>): P
   await requireAdmin();
   const parsed = shiftTypeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Please check the shift type settings." };
-  const { id, workingWith, ...d } = parsed.data;
+  const { id, workingWith, routeId, ...d } = parsed.data;
   if (d.endTime <= d.startTime) return { ok: false, error: "End time must be after the start time." };
   if (d.needed > d.capacity) return { ok: false, error: "Minimum crew cannot be more than the maximum." };
   const template = await db.shiftTemplate.findUnique({ where: { id }, select: { kind: true } });
   if (!template) return { ok: false, error: "That shift type no longer exists." };
+  const route = isRoadKind(template.kind) && routeId !== undefined ? { routeId } : {};
+  if (routeId && !(await db.route.findUnique({ where: { id: routeId }, select: { id: true } }))) return { ok: false, error: "That route no longer exists." };
   // Harvests have no last-minute notification to come after.
   if (!isAdHocKind(template.kind) && d.lastMinuteHours > 0 && d.escalateHours > d.lastMinuteHours) return { ok: false, error: "The coordinator alert should come after the last-minute notification: use fewer hours before the start." };
-  await db.shiftTemplate.update({ where: { id }, data: { ...d, workingWith: workingWith || null } });
+  await db.shiftTemplate.update({ where: { id }, data: { ...d, ...route, workingWith: workingWith || null } });
   revalidateAll();
   return { ok: true, message: "Shift type saved." };
 }
@@ -768,6 +772,13 @@ export async function createEmployee(input: S.NewEmployeeInput): Promise<S.Creat
 export async function setEmployeeActive(employeeId: string, active: boolean): Promise<ActionResult> {
   const admin = await requireAdmin();
   const r = await S.setEmployeeActive(admin, z.string().min(1).parse(employeeId), z.boolean().parse(active));
+  if (r.ok) revalidateAll();
+  return r;
+}
+
+export async function setEmployeeVolunteering(input: z.input<typeof S.employeeVolunteeringSchema>): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const r = await S.setEmployeeVolunteering(admin, input);
   if (r.ok) revalidateAll();
   return r;
 }

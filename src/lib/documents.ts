@@ -2,6 +2,7 @@
 // and the native app's API so both say the same.
 import type { Document, Volunteer } from "@/generated/prisma/client";
 import { addDays, todayISO } from "./dates";
+import { agreementDueISO } from "./induction";
 import { db } from "./db";
 import { RESOURCE_KINDS, RESOURCE_NEW_DAYS } from "./domain";
 
@@ -12,6 +13,9 @@ export type VolunteerDocument = {
   readAt: Date | null;
   /** An agreement they need to sign or read (again). */
   needsAction: boolean;
+  /** A new version within its grace period: the date to accept it by,
+   *  bookings carrying on until then. */
+  dueISO: string | null;
 };
 
 /** A document is for everyone when it names no roles. */
@@ -26,11 +30,13 @@ export async function agreementsFor(me: Pick<Volunteer, "id" | "roles">): Promis
     include: { acknowledgements: { where: { volunteerId: me.id }, orderBy: { version: "desc" }, take: 1 } },
     orderBy: [{ order: "asc" }, { createdAt: "asc" }],
   });
+  const today = todayISO();
   return docs
     .filter((d) => documentIsFor(d, me.roles))
     .map(({ acknowledgements, ...document }) => {
       const read = acknowledgements[0] ?? null;
-      return { document, readVersion: read?.version ?? null, readAt: read?.createdAt ?? null, needsAction: (read?.version ?? 0) < document.version };
+      const needsAction = (read?.version ?? 0) < document.version;
+      return { document, readVersion: read?.version ?? null, readAt: read?.createdAt ?? null, needsAction, dueISO: needsAction && read ? agreementDueISO(document, today) : null };
     });
 }
 

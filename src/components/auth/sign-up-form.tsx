@@ -2,9 +2,9 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { CalendarCheck, Check, CheckCircle2, KeyRound, Loader2, Mail, Phone, Send, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarClock, Check, CheckCircle2, ClipboardCheck, GraduationCap, KeyRound, Loader2, Mail, Send, type LucideIcon } from "lucide-react";
 import type { SignUpField, SignUpInput } from "@satisfy/core/api";
-import { SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_THANKS, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
+import { SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
 import { ROLE_DESCRIPTION, ROLE_LABEL, SHIFT_KINDS, type VolunteerRole } from "@/lib/domain";
 import { signUp } from "@/app/sign-up/actions";
 import { FieldError } from "@/components/admin/field-error";
@@ -54,7 +54,7 @@ export function SignUpForm() {
   const [errors, setErrors] = useState<Partial<Record<SignUpField, string>>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [sent, setSent] = useState<{ firstName: string; email: string } | null>(null);
+  const [sent, setSent] = useState<{ firstName: string; email: string; harvestOnly: boolean } | null>(null);
   const [pending, start] = useTransition();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -98,7 +98,7 @@ export function SignUpForm() {
     const input: SignUpInput = { ...v, birthYear: year === "" ? null : /^\d+$/.test(year) ? Number(year) : 0 };
     start(async () => {
       const r = await signUp({ ...input, website });
-      if (r.ok) return setSent({ firstName: v.firstName.trim(), email: v.email.trim() });
+      if (r.ok) return setSent({ firstName: v.firstName.trim(), email: v.email.trim(), harvestOnly: harvestOnlySignUp(v.interests) });
       setErrors(r.fields ?? {});
       setNotice(r.fields ? null : r.error);
       setAttempt((n) => n + 1);
@@ -267,9 +267,9 @@ function TickBox({ checked }: { checked: boolean }) {
   );
 }
 
-const STEP_ICON: Record<SignUpStep["key"], LucideIcon> = { read: Mail, invite: KeyRound, call: Phone, book: CalendarCheck };
+const STEP_ICON: Record<SignUpStep["key"], LucideIcon> = { read: Mail, invite: KeyRound, induction: ClipboardCheck, visit: CalendarClock, training: GraduationCap, book: CalendarCheck };
 
-function SignUpSent({ firstName, email, ref }: { firstName: string; email: string; ref: React.Ref<HTMLHeadingElement> }) {
+function SignUpSent({ firstName, email, harvestOnly, ref }: { firstName: string; email: string; harvestOnly: boolean; ref: React.Ref<HTMLHeadingElement> }) {
   return (
     <div className="rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8" role="status">
       <span className="flex size-12 items-center justify-center rounded-full bg-status-good-bg text-status-good">
@@ -278,9 +278,9 @@ function SignUpSent({ firstName, email, ref }: { firstName: string; email: strin
       <h1 ref={ref} tabIndex={-1} className="mt-4 text-2xl text-ink outline-none sm:text-3xl">
         Thanks, {firstName}
       </h1>
-      <p className="mt-2 text-ink-soft">{SIGN_UP_THANKS}</p>
+      <p className="mt-2 text-ink-soft">{harvestOnly ? SIGN_UP_THANKS_HARVEST : SIGN_UP_THANKS}</p>
       <ol className="mt-6 flex flex-col gap-5">
-        {signUpSteps(email).map((s, i) => {
+        {signUpSteps(email, harvestOnly).map((s, i) => {
           const Icon = STEP_ICON[s.key];
           return (
             <li key={s.key} className="flex gap-4">

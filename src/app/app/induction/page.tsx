@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Camera, CheckCircle2, ChevronRight, ExternalLink, FileSignature, GraduationCap, HeartHandshake, Mail, UserCheck } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
-import { formatDate, todayISO } from "@/lib/dates";
+import { formatDate, formatDayShort, todayISO } from "@/lib/dates";
 import { AGREEMENTS_TITLE, MOJ_CHECK_URL, MOJ_RENEWAL_DAYS, consentAnswered } from "@/lib/domain";
 import { ORG } from "@/lib/brand";
 import { inductionFor } from "@/lib/induction-data";
@@ -33,6 +33,8 @@ export default async function InductionPage() {
   const doneLabel = allSign ? "Signed" : allRead ? "Read" : "Done";
   const toDoLabel = toSign.every((a) => a.document.acceptance === "READ") ? "To read" : "To sign";
   const consentDone = consentAnswered(me);
+  // An updated agreement within its grace period: still to do, but nothing waits on it.
+  const due = toSign.filter((a) => a.dueISO).sort((a, b) => a.dueISO!.localeCompare(b.dueISO!))[0];
   let step = 0;
 
   return (
@@ -43,9 +45,11 @@ export default async function InductionPage() {
         title="Your induction"
         description={
           induction.complete
-            ? consentDone
-              ? "All done. Thank you: your training is open to you."
-              : "Your training is open to you. One quick question about photos and video is left below."
+            ? due
+              ? `Your training and bookings are open. Please ${due.document.acceptance === "READ" ? "read" : "sign"} the updated ${due.document.title} by ${formatDate(due.dueISO!)}: they carry on as normal until then.`
+              : consentDone
+                ? "All done. Thank you: your training is open to you."
+                : "Your training is open to you. One quick question about photos and video is left below."
             : `Before your first training session or shift, we need ${inductionToDo(induction)}. It keeps everyone safe, including you.`
         }
       />
@@ -68,6 +72,9 @@ export default async function InductionPage() {
                     ? "Please read them before you come onto the premises, even for training."
                     : "You will see confidential information while volunteering, and these cover how we look after it and each other. Please read them before you come onto the premises, even for training."}
             </p>
+            {due && toSign.every((a) => a.dueISO) && (
+              <p className="text-ink-soft">{`Your bookings carry on as normal until ${formatDate(due.dueISO!)}.`}</p>
+            )}
             {agreements.map((a) => (
               <AgreementCard key={a.document.id} a={a} />
             ))}
@@ -196,7 +203,7 @@ function AgreementCard({ a }: { a: AgreementState }) {
           <span className="block font-semibold text-ink">{a.document.title}</span>
           <span className="block text-sm text-muted-foreground">{signed && a.signedAt ? `${a.document.acceptance === "READ" ? "Read and understood" : "Signed"} ${formatDate(todayISO(a.signedAt))}` : a.document.summary}</span>
         </span>
-        {a.status === "UPDATED" && <Chip tone="warn" size="sm">Updated</Chip>}
+        {a.status === "UPDATED" && <Chip tone="warn" size="sm">{a.dueISO ? `Updated, by ${formatDayShort(a.dueISO)}` : "Updated"}</Chip>}
         <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
       </summary>
       <div className="border-t border-border p-3">

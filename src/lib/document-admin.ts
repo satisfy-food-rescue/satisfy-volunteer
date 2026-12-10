@@ -3,8 +3,8 @@ import "server-only";
 // documents themselves stay in Google Drive, owned by the board; here they
 // are linked and described, and agreements are versioned. Editing an
 // agreement changes nothing for volunteers: publishing a new version asks
-// them to sign or read it again before their next booking, and can tell them
-// by email and push. Resources (policies, guides and videos, the annual
+// them to sign or read it again, before their next booking or by the end of
+// a grace period, and can tell them by email and push. Resources (policies, guides and videos, the annual
 // report) are never ticked: adding one can tell everyone it is for, and
 // edits show straight away. The server actions in
 // src/app/admin/document-actions.ts check requireAdmin().
@@ -12,6 +12,8 @@ import { z } from "zod";
 import type { Document } from "@/generated/prisma/client";
 import { db } from "./db";
 import { RESOURCE_KINDS, VOLUNTEER_ROLES, isResourceKind, sortRoles } from "./domain";
+import { addMonths, dateToISO, formatDate, isoToDate, todayISO } from "./dates";
+import { agreementDueISO } from "./induction";
 import { ACTIVE_POOL } from "./pool";
 import { documentIsFor } from "./documents";
 import { queueEmailAndPush, queuePushOrEmail } from "./emails";
@@ -50,6 +52,9 @@ async function notify(doc: Document): Promise<number> {
   const people = await audience(doc);
   const prefix = isResourceKind(doc.kind) ? `resource:${doc.id}:` : `document:${doc.id}:${doc.version}:`;
   const sent = new Set((await db.email.findMany({ where: { ref: { startsWith: prefix } }, select: { ref: true } })).map((e) => e.ref));
+  // Who accepted an earlier version, and so has the grace period, if any.
+  const due = isResourceKind(doc.kind) ? null : agreementDueISO(doc, todayISO());
+  const accepted = due ? new Set((await db.documentAcknowledgement.findMany({ where: { documentId: doc.id }, select: { volunteerId: true } })).map((a) => a.volunteerId)) : new Set<string>();
   let count = 0;
   for (const v of people) {
     const ref = `${prefix}${v.id}`;
@@ -58,7 +63,7 @@ async function notify(doc: Document): Promise<number> {
       const p = { firstName: v.firstName, title: doc.title, summary: doc.summary, documentId: doc.id };
       await queuePushOrEmail(v, resourceAdded(p), resourceAddedPush(p), ref);
     } else {
-      const p = { firstName: v.firstName, title: doc.title, note: doc.versionNote, as: doc.acceptance === "READ" ? ("read" as const) : ("sign" as const) };
+      const p = { firstName: v.firstName, title: doc.title, note: doc.versionNote, as: doc.acceptance === "READ" ? ("read" as const) : ("sign" as const), dueISO: accepted.has(v.id) ? due : null };
       await queueEmailAndPush(v, documentUpdated(p), documentUpdatedPush(p), ref);
     }
     count++;
@@ -94,28 +99,38 @@ export async function saveDocument(input: DocumentInput): Promise<ActionResult> 
   };
 }
 
+/** The longest grace period a new version can give. */
+export const AGREEMENT_GRACE_MAX_MONTHS = 12;
+
 export const publishSchema = z.object({
   id: z.string().min(1),
   /** What changed, shown to volunteers. */
   note: z.string().trim().max(500),
   notify: z.boolean(),
+  /** Volunteers who accepted an earlier version have until this day
+   *  (YYYY-MM-DD) to accept this one; null asks before their next booking. */
+  graceUntil: z.iso.date().nullable().default(null),
 });
 
 /** A new version of an agreement: everyone it is for signs or reads it
  *  again before their next booking. Resources have no versions. */
-export async function publishVersion(input: z.infer<typeof publishSchema>): Promise<ActionResult> {
+export async function publishVersion(input: z.input<typeof publishSchema>): Promise<ActionResult> {
   const parsed = publishSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Keep the note under 500 characters." };
-  const { id, note, notify: tell } = parsed.data;
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.path[0] === "graceUntil" ? "Pick a date for the grace period." : "Keep the note under 500 characters." };
+  const { id, note, notify: tell, graceUntil } = parsed.data;
+  const today = todayISO();
+  if (graceUntil && graceUntil <= today) return { ok: false, error: "The grace period needs to end after today." };
+  if (graceUntil && graceUntil > addMonths(today, AGREEMENT_GRACE_MAX_MONTHS)) return { ok: false, error: `Keep the grace period to ${AGREEMENT_GRACE_MAX_MONTHS} months or less.` };
   const before = await db.document.findUnique({ where: { id } });
   if (!before || before.archived) return { ok: false, error: "That document is no longer in use.", notFound: true };
   if (before.kind !== "AGREEMENT") return { ok: false, error: "Only agreements have versions. Edit a resource and volunteers see the change straight away." };
-  const doc = await db.document.update({ where: { id }, data: { version: { increment: 1 }, versionNote: note || null, versionAt: new Date() } });
+  const doc = await db.document.update({ where: { id }, data: { version: { increment: 1 }, versionNote: note || null, versionAt: new Date(), graceUntil: graceUntil ? isoToDate(graceUntil) : null } });
   const told = tell ? await notify(doc) : 0;
-  return {
-    ok: true,
-    message: `Version ${doc.version} published. Volunteers ${doc.acceptance === "READ" ? "read" : "sign"} it again before their next booking${told ? `; ${plural(told, "volunteer has", "volunteers have")} been emailed` : ""}.`,
-  };
+  const verb = doc.acceptance === "READ" ? "read" : "sign";
+  const when = doc.graceUntil
+    ? `Volunteers who accepted an earlier version have until ${formatDate(dateToISO(doc.graceUntil))} to ${verb} it, and keep booking until then; anyone new ${verb}s it before their first booking`
+    : `Volunteers ${verb} it again before their next booking`;
+  return { ok: true, message: `Version ${doc.version} published. ${when}${told ? `; ${plural(told, "volunteer has", "volunteers have")} been emailed` : ""}.` };
 }
 
 /** Archived documents disappear for volunteers and agreements stop being

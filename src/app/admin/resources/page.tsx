@@ -29,7 +29,7 @@ export default async function ResourcesAdminPage() {
       <PageHeader
         eyebrow="Set-up"
         title={RESOURCES_TITLE}
-        description="Policies, guides and videos on using the volunteer app, and anything else from Satisfy, such as the annual report. Volunteers find them under Resources, to look at whenever they like; nothing is signed or ticked. Edits show straight away, and adding one can let everyone it is for know."
+        description="Health and safety information, policies, guides and videos on using the volunteer app, and anything else from Satisfy, such as the annual report. Volunteers find them under Resources, to look at whenever they like; nothing is signed or ticked. Policies are listed on a page of their own, so the rest stays easy to find. Edits show straight away, and adding one can let everyone it is for know."
       />
       <div className="self-start"><DocumentEditor kind="POLICY" /></div>
       {RESOURCE_KINDS.map((kind) => {

@@ -1,7 +1,7 @@
 import { NativeTabs } from "expo-router/native-tabs";
 import { View } from "react-native";
 
-import { harvestOnly } from "@satisfy/core/domain";
+import { HARVEST_ROLE, harvestOnly, isRegularRole, volunteerRolesOf } from "@satisfy/core/domain";
 
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { useSession } from "@/lib/queries";
@@ -35,9 +35,13 @@ export default function TabsLayout() {
   // place of Cover (open gaps are still on Home).
   const coordinator = data.coordinator ?? null;
   const onlyCoordinates = !!coordinator && !coordinator.alsoVolunteers;
-  // Employees read the roster (their Home) and do their training; nothing
-  // else applies to them, as on the website.
+  // Employees read the roster (their Home) and do their training. One who
+  // volunteers too also gets Shifts for regular roles and Harvest when in
+  // the harvest pool, as on the website.
   const staff = data.staff;
+  const staffRoles = staff ? volunteerRolesOf(data.me) : [];
+  const staffHarvest = staffRoles.includes(HARVEST_ROLE);
+  const staffShifts = staffRoles.some(isRegularRole);
   const applications = coordinator?.applications ?? 0;
   return (
     <NativeTabs
@@ -60,11 +64,11 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>{staff ? "Roster" : onlyCoordinates ? "Today" : "Home"}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Badge hidden={!onlyCoordinates || !applications}>{badge(applications)}</NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(harvest)" hidden={staff || !onlyHarvest || onlyCoordinates}>
+      <NativeTabs.Trigger name="(harvest)" hidden={staff ? !staffHarvest : !onlyHarvest || onlyCoordinates}>
         <NativeTabs.Trigger.Icon sf={{ default: "leaf", selected: "leaf.fill" }} md="eco" />
         <NativeTabs.Trigger.Label>Harvest</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(shifts)" hidden={staff || onlyHarvest || onlyCoordinates}>
+      <NativeTabs.Trigger name="(shifts)" hidden={staff ? !staffShifts : onlyHarvest || onlyCoordinates}>
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
         <NativeTabs.Trigger.Label>Shifts</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>

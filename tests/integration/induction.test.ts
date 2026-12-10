@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import * as mailer from "@/lib/mailer";
-import { addDays, addMonths, isoToDate, todayISO } from "@/lib/dates";
+import { addDays, addMonths, formatDate, isoToDate, todayISO } from "@/lib/dates";
 import { recordMojCheck, saveMojRoles } from "@/lib/induction-admin";
 import { publishVersion, saveDocument } from "@/lib/document-admin";
 import { inductionFor } from "@/lib/induction-data";
-import { resourcesFor } from "@/lib/documents";
+import { agreementsFor, resourcesFor } from "@/lib/documents";
 import * as expoPush from "@/lib/expo-push";
 import { bookShift, completeOnlineModule, signAgreements } from "@/lib/volunteer-actions";
 import { runMojReminders } from "@/lib/reminders";
@@ -103,7 +103,7 @@ describe("agreements and resources", () => {
 
     // Only for the roles it names, and nothing to tick or publish again.
     expect(await saveDocument({ id: null, kind: "POLICY", title: "Harvest safety", summary: "Ladders and sun", url: "https://drive.google.com/file/d/abc/view", body: "", roles: ["HARVEST"], notify: true })).toMatchObject({ ok: true, message: "Added. 1 volunteer can see it under Resources and has been told." });
-    expect(await publishVersion({ id: doc.id, note: "New", notify: true })).toMatchObject({ ok: false, error: expect.stringContaining("Only agreements have versions") });
+    expect(await publishVersion({ id: doc.id, note: "New", notify: true, graceUntil: null })).toMatchObject({ ok: false, error: expect.stringContaining("Only agreements have versions") });
     expect((await resourcesFor(margaret)).map((r) => [r.document.title, r.isNew])).toEqual([["How to book shifts", true]]);
     expect((await resourcesFor(emma)).map((r) => r.document.title)).toEqual(["Harvest safety", "How to book shifts"]);
   });
@@ -113,11 +113,34 @@ describe("agreements and resources", () => {
     await makeVolunteer({ firstName: "Emma", roles: ["HARVEST"] });
     expect(await saveDocument({ id: null, kind: "AGREEMENT", title: "Confidentiality Agreement", summary: "Keeping things private", url: "", body: "Words", roles: ["WAREHOUSE"], notify: false })).toMatchObject({ ok: true });
     const doc = await db.document.findFirstOrThrow();
-    expect(await publishVersion({ id: doc.id, note: "Now covers photos", notify: true })).toMatchObject({ ok: true, message: "Version 2 published. Volunteers sign it again before their next booking; 1 volunteer has been emailed." });
+    expect(await publishVersion({ id: doc.id, note: "Now covers photos", notify: true, graceUntil: null })).toMatchObject({ ok: true, message: "Version 2 published. Volunteers sign it again before their next booking; 1 volunteer has been emailed." });
     expect(await publishVersion({ id: doc.id, note: "", notify: false })).toMatchObject({ ok: true });
     const sent = await db.email.findMany({ where: { kind: "DOCUMENT_UPDATED" } });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ volunteerId: margaret.id, subject: "Please sign: Confidentiality Agreement", body: expect.stringContaining("Now covers photos."), ctaHref: "/app/induction" });
+  });
+
+  it("gives volunteers who read an earlier job description until a date to read the new one", async () => {
+    const margaret = await makeVolunteer({ firstName: "Margaret" });
+    const jess = await makeVolunteer({ firstName: "Jess" });
+    expect(await saveDocument({ id: null, kind: "AGREEMENT", acceptance: "READ", title: "Volunteer Job Description", summary: "What volunteering involves", url: "", body: "Words", roles: ["WAREHOUSE"], notify: false })).toMatchObject({ ok: true });
+    const doc = await db.document.findFirstOrThrow();
+    await db.documentAcknowledgement.create({ data: { documentId: doc.id, volunteerId: margaret.id, version: 1 } });
+    const until = addMonths(todayISO(), 2);
+
+    expect(await publishVersion({ id: doc.id, note: "", notify: true, graceUntil: todayISO() })).toMatchObject({ ok: false, error: "The grace period needs to end after today." });
+    expect(await publishVersion({ id: doc.id, note: "", notify: true, graceUntil: addMonths(todayISO(), 13) })).toMatchObject({ ok: false, error: "Keep the grace period to 12 months or less." });
+    expect(await publishVersion({ id: doc.id, note: "Driver help added", notify: true, graceUntil: until })).toMatchObject({
+      ok: true,
+      message: `Version 2 published. Volunteers who accepted an earlier version have until ${formatDate(until)} to read it, and keep booking until then; anyone new reads it before their first booking; 2 volunteers have been emailed.`,
+    });
+
+    const [mine, theirs] = await Promise.all([agreementsFor(margaret), agreementsFor(jess)]);
+    expect(mine[0]).toMatchObject({ needsAction: true, dueISO: until });
+    expect(theirs[0]).toMatchObject({ needsAction: true, dueISO: null });
+    const emails = await db.email.findMany({ where: { kind: "DOCUMENT_UPDATED" } });
+    expect(emails.find((e) => e.volunteerId === margaret.id)?.body).toContain(`by ${formatDate(until)}. Your bookings and regular slot carry on as normal until then.`);
+    expect(emails.find((e) => e.volunteerId === jess.id)?.body).toContain("before your next booking. Until you do, you will not be able to book new shifts.");
   });
 
   it("keeps agreements and resources apart", async () => {

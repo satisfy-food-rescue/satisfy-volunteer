@@ -7,7 +7,9 @@
 //  - the agreements (Documents of kind AGREEMENT) for their roles, accepted
 //    in the app with a tick box: signed ("I agree"), or read and understood
 //    for the job description, which volunteers do not sign. Publishing a new
-//    version asks for it again.
+//    version asks for it again: before their next booking, or, when the
+//    coordinator gives a grace period, by a date, with bookings carrying on
+//    as normal until then.
 // Pure: the loaders in volunteer-data.ts and the admin pages feed it rows.
 import type { Document, Volunteer } from "@/generated/prisma/client";
 import type { ModuleStatus } from "./training";
@@ -44,12 +46,16 @@ export type AgreementState = {
   /** The latest version they signed, and when. */
   signedVersion: number | null;
   signedAt: Date | null;
+  /** UPDATED within the version's grace period: the date to accept it by.
+   *  Until then it is still to do, but stops nothing. */
+  dueISO: string | null;
 };
 
 export type Induction = {
   moj: Moj;
   agreements: AgreementState[];
-  /** Everything required is in place (a check due for renewal still counts). */
+  /** Nothing required is missing (a check due for renewal, and an updated
+   *  agreement within its grace period, still count). */
   complete: boolean;
   /** Steps left to do: the check, plus each agreement to sign. */
   outstanding: number;
@@ -85,17 +91,25 @@ export function mojStatus(roles: readonly VolunteerRole[], mojCheckRoles: readon
   return { status, required, roles: needs, checkedISO, renewsISO, daysLeft };
 }
 
+/** The date someone who accepted an earlier version has to accept this
+ *  one by, while its grace period runs. */
+export function agreementDueISO(document: Pick<Document, "graceUntil">, today: string): string | null {
+  const until = document.graceUntil ? dateToISO(document.graceUntil) : null;
+  return until && until >= today ? until : null;
+}
+
 export function inductionStatus(volunteer: { roles: readonly VolunteerRole[] }, input: InductionInput, today: string): Induction {
   const moj = mojStatus(volunteer.roles, input.mojCheckRoles, input.checks, today);
   const agreements = input.agreements.map((document): AgreementState => {
     const required = document.roles.some((r) => volunteer.roles.includes(r));
     const signed = input.acknowledgements.filter((a) => a.documentId === document.id).sort((a, b) => b.version - a.version)[0];
     const status: AgreementStatus = !required ? "NOT_REQUIRED" : !signed ? "UNSIGNED" : signed.version < document.version ? "UPDATED" : "SIGNED";
-    return { document, status, required, signedVersion: signed?.version ?? null, signedAt: signed?.createdAt ?? null };
+    return { document, status, required, signedVersion: signed?.version ?? null, signedAt: signed?.createdAt ?? null, dueISO: status === "UPDATED" ? agreementDueISO(document, today) : null };
   });
   const mojOutstanding = moj.status === "NEEDED" || moj.status === "EXPIRED";
-  const toSign = agreements.filter((a) => a.status === "UNSIGNED" || a.status === "UPDATED").length;
-  return { moj, agreements, complete: !mojOutstanding && toSign === 0, outstanding: (mojOutstanding ? 1 : 0) + toSign };
+  const toSign = agreements.filter((a) => a.status === "UNSIGNED" || a.status === "UPDATED");
+  const blocking = toSign.filter((a) => a.dueISO === null).length;
+  return { moj, agreements, complete: !mojOutstanding && blocking === 0, outstanding: (mojOutstanding ? 1 : 0) + toSign.length };
 }
 
 /** What stops this volunteer doing something that needs these roles (a shift
@@ -109,7 +123,7 @@ export function inductionBlockers(induction: Induction, roles: readonly Voluntee
     if (moj.status === "EXPIRED") out.push("Your Ministry of Justice check needs renewing");
   }
   for (const a of induction.agreements) {
-    if (!roles.some((r) => a.document.roles.includes(r))) continue;
+    if (!roles.some((r) => a.document.roles.includes(r)) || a.dueISO) continue;
     const verb = a.document.acceptance === "READ" ? "Read" : "Sign";
     if (a.status === "UNSIGNED") out.push(`${verb} the ${a.document.title} first`);
     if (a.status === "UPDATED") out.push(`${verb} the updated ${a.document.title} first`);
@@ -125,7 +139,7 @@ export function inductionToDo(induction: Induction): string {
   const parts: string[] = [];
   if (induction.moj.status === "NEEDED") parts.push("your Ministry of Justice check");
   if (induction.moj.status === "EXPIRED") parts.push("a new Ministry of Justice check");
-  const open = induction.agreements.filter((a) => a.status === "UNSIGNED" || a.status === "UPDATED");
+  const open = induction.agreements.filter((a) => (a.status === "UNSIGNED" || a.status === "UPDATED") && !a.dueISO);
   const toSign = open.filter((a) => a.document.acceptance !== "READ").map((a) => a.document.title);
   const toRead = open.filter((a) => a.document.acceptance === "READ").map((a) => a.document.title);
   if (toSign.length > 0) parts.push(`your signature on the ${andList(toSign)}`);

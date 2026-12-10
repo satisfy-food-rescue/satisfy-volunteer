@@ -6,7 +6,7 @@ import { Alert, AppState, Linking, Platform, Pressable, View } from "react-nativ
 
 import type { Me, MobileSession, ProfileInput, SecurityOverview } from "@satisfy/core/api";
 import { formatDate } from "@satisfy/core/dates";
-import { AGREEMENTS_TITLE, RESOURCES_TITLE, fullName, harvestOnly, inTraining, ROLE_LABEL } from "@satisfy/core/domain";
+import { AGREEMENTS_TITLE, HARVEST_ROLE, RESOURCES_TITLE, fullName, harvestOnly, inTraining, isRegularRole, ROLE_LABEL, volunteerRolesOf, type VolunteerRole } from "@satisfy/core/domain";
 import { AppleMark } from "@/components/brand/apple-mark";
 import { ConsentForm } from "@/components/consent";
 import { LegalLinks } from "@/components/legal-links";
@@ -51,7 +51,7 @@ function Profile({ session }: { session: MobileSession }) {
         </View>
       </View>
       {volunteers && <Roles me={me} />}
-      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} coordinator={session.coordinator} staff={staff} />
+      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} coordinator={session.coordinator} staffRoles={staff ? volunteerRolesOf(me) : null} />
       {(volunteers || staff) && <NotificationsRow staff={staff} />}
       {!session.demo && <SignInSecurity />}
       <ProfileForm me={me} volunteers={volunteers} coordinator={!!session.coordinator} />
@@ -114,8 +114,20 @@ const NOT_FOR_HARVEST_ONLY = new Set<Href>(["/slot", "/harvest"]);
 /** A coordinator who does not volunteer only has these. */
 const COORDINATOR_ONLY = new Set<Href>(["/resources"]);
 
-/** An employee has the agreements and resources aimed at employees. */
-const STAFF_ONLY = new Set<Href>(["/agreements", "/resources"]);
+/** An employee has the agreements and resources aimed at employees, and
+ *  Harvest to join the harvest pool. One who volunteers too also has their
+ *  induction, and their regular slot and cover for regular roles. */
+function staffLinks(roles: readonly VolunteerRole[]): Set<Href> {
+  const harvest = roles.includes(HARVEST_ROLE);
+  const regular = roles.some(isRegularRole);
+  return new Set<Href>([
+    "/agreements",
+    "/resources",
+    ...(harvest ? [] : ["/harvest" as const]),
+    ...(roles.length ? ["/induction" as const] : []),
+    ...(regular ? ["/slot" as const, "/cover" as const] : []),
+  ]);
+}
 
 const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: MobileSession["badges"]) => number }[] = [
   // Coordinators have Admin in place of the Cover tab.
@@ -131,10 +143,11 @@ const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: Mobil
 /** Harvest attendance is for a harvest's lead, and coordinators (who also
  *  have it in the admin, so it is only listed for a lead). Cover is a tab
  *  for everyone but coordinators. */
-function Links({ badges, onlyHarvest, attendance, coordinator, staff }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean; coordinator: MobileSession["coordinator"]; staff: boolean }) {
+function Links({ badges, onlyHarvest, attendance, coordinator, staffRoles }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean; coordinator: MobileSession["coordinator"]; staffRoles: readonly VolunteerRole[] | null }) {
   const t = useTheme();
+  const staffOnly = staffRoles && staffLinks(staffRoles);
   const links = LINKS.filter((l) => {
-    if (staff) return STAFF_ONLY.has(l.href);
+    if (staffOnly) return staffOnly.has(l.href) || (l.href === "/attendance" && attendance);
     if (coordinator && !coordinator.alsoVolunteers) return COORDINATOR_ONLY.has(l.href);
     if (l.href === "/cover") return !!coordinator && !onlyHarvest;
     if (l.href === "/attendance") return attendance && !coordinator;

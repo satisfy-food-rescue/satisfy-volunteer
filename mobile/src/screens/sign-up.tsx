@@ -6,7 +6,7 @@ import { Pressable, View, type TextInputInstance } from "react-native";
 
 import type { SignUpField, SignUpInput } from "@satisfy/core/api";
 import { ROLE_DESCRIPTION, ROLE_LABEL, SHIFT_KINDS, type VolunteerRole } from "@satisfy/core/domain";
-import { SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_THANKS, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
+import { SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
 import { Notice, Panel, SignedOutFrame } from "@/components/signed-out";
 import { Button } from "@/components/ui/button";
 import { Field, FieldErrorText } from "@/components/ui/field";
@@ -43,7 +43,7 @@ type TextKey = (typeof TEXT_ORDER)[number];
 /** Signing up to volunteer, the same form as /sign-up on the website. It
  *  sends an application: the coordinator's approval creates the account. */
 export function SignUpScreen() {
-  const [sent, setSent] = useState<{ firstName: string; email: string } | null>(null);
+  const [sent, setSent] = useState<{ firstName: string; email: string; harvestOnly: boolean } | null>(null);
   const back = () => (router.canGoBack() ? router.back() : router.replace("/sign-in"));
   return (
     <SignedOutFrame back={{ label: "Sign in", onPress: back }}>
@@ -52,7 +52,7 @@ export function SignUpScreen() {
   );
 }
 
-function SignUpForm({ onSent }: { onSent: (who: { firstName: string; email: string }) => void }) {
+function SignUpForm({ onSent }: { onSent: (who: { firstName: string; email: string; harvestOnly: boolean }) => void }) {
   const [v, setV] = useState<Values>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [notice, setNotice] = useState<string | null>(null);
@@ -93,7 +93,7 @@ function SignUpForm({ onSent }: { onSent: (who: { firstName: string; email: stri
     try {
       await actions.signUp(input);
       if (process.env.EXPO_OS === "ios") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      onSent({ firstName: v.firstName.trim(), email: v.email.trim() });
+      onSent({ firstName: v.firstName.trim(), email: v.email.trim(), harvestOnly: harvestOnlySignUp(v.interests) });
     } catch (e) {
       if (process.env.EXPO_OS === "ios") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       const fields = e instanceof ApiError ? (e.fields as Errors) : {};
@@ -258,14 +258,14 @@ function Privacy({ checked, invalid, onChange }: { checked: boolean; invalid: bo
   );
 }
 
-const STEP_ICON: Record<SignUpStep["key"], IconName> = { read: "mail", invite: "key", call: "phone", book: "calendarCheck" };
+const STEP_ICON: Record<SignUpStep["key"], IconName> = { read: "mail", invite: "key", induction: "induction", visit: "calendar", training: "training", book: "calendarCheck" };
 
-function Sent({ firstName, email, onDone }: { firstName: string; email: string; onDone: () => void }) {
+function Sent({ firstName, email, harvestOnly, onDone }: { firstName: string; email: string; harvestOnly: boolean; onDone: () => void }) {
   const t = useTheme();
   return (
-    <Panel title={`Thanks, ${firstName}`} subtitle={SIGN_UP_THANKS}>
+    <Panel title={`Thanks, ${firstName}`} subtitle={harvestOnly ? SIGN_UP_THANKS_HARVEST : SIGN_UP_THANKS}>
       <View style={{ gap: 16 }}>
-        {signUpSteps(email).map((s, i) => (
+        {signUpSteps(email, harvestOnly).map((s, i) => (
           <View key={s.key} style={{ flexDirection: "row", gap: 14 }} accessible accessibilityLabel={`Step ${i + 1}: ${s.title}. ${s.body}`}>
             <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: t.tealTint }}>
               <Icon name={STEP_ICON[s.key]} size={18} color={t.tealText} />

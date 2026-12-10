@@ -47,12 +47,12 @@ describe("homeEmpty", () => {
 });
 
 describe("induction on the home screen", () => {
-  const doc = (over: Partial<Document>): Document => ({ id: "d1", kind: "AGREEMENT", acceptance: "SIGN", title: "Volunteer Agreement", summary: "", url: null, body: null, roles: ["WAREHOUSE"], version: 1, versionNote: null, versionAt: new Date(), order: 0, archived: false, createdAt: new Date(), updatedAt: new Date(), ...over });
+  const doc = (over: Partial<Document>): Document => ({ id: "d1", kind: "AGREEMENT", acceptance: "SIGN", title: "Volunteer Agreement", summary: "", url: null, body: null, roles: ["WAREHOUSE"], version: 1, versionNote: null, versionAt: new Date(), graceUntil: null, order: 0, archived: false, createdAt: new Date(), updatedAt: new Date(), ...over });
   const moj = (status: Induction["moj"]["status"], renewsISO: string | null = null): Induction["moj"] => ({ status, required: status !== "NOT_REQUIRED", roles: ["WAREHOUSE"], checkedISO: null, renewsISO, daysLeft: null });
   const ind = (over: Partial<Induction>): Induction => ({ ...NO_INDUCTION, ...over });
 
   it("welcomes a new volunteer to it, before their initial visit", () => {
-    const fresh = ind({ moj: moj("NEEDED"), complete: false, outstanding: 2, agreements: [{ document: doc({}), status: "UNSIGNED", required: true, signedVersion: null, signedAt: null }] });
+    const fresh = ind({ moj: moj("NEEDED"), complete: false, outstanding: 2, agreements: [{ document: doc({}), status: "UNSIGNED", required: true, signedVersion: null, signedAt: null, dueISO: null }] });
     expect(homeAlert({ ...none, notStarted: 3 }, true, null, fresh)).toEqual({
       tone: "info",
       title: "Start with your induction",
@@ -64,8 +64,15 @@ describe("induction on the home screen", () => {
 
   it("puts an expired check or an updated agreement ahead of overdue training", () => {
     expect(homeAlert({ ...none, overdue: 1 }, false, null, ind({ moj: moj("EXPIRED", "2026-10-01"), complete: false, outstanding: 1 }))).toMatchObject({ tone: "bad", title: "Your Ministry of Justice check needs renewing", target: "induction" });
-    const updated = ind({ complete: false, outstanding: 1, agreements: [{ document: doc({ version: 2 }), status: "UPDATED", required: true, signedVersion: 1, signedAt: new Date() }] });
+    const updated = ind({ complete: false, outstanding: 1, agreements: [{ document: doc({ version: 2 }), status: "UPDATED", required: true, signedVersion: 1, signedAt: new Date(), dueISO: null }] });
     expect(homeAlert({ ...none, overdue: 1 }, false, null, updated)).toMatchObject({ tone: "bad", title: "Please sign the updated Volunteer Agreement" });
+  });
+
+  it("asks for an updated job description by its date, without pausing bookings", () => {
+    const jd = doc({ version: 2, acceptance: "READ", title: "Volunteer Job Description" });
+    const graced = ind({ complete: true, outstanding: 1, agreements: [{ document: jd, status: "UPDATED", required: true, signedVersion: 1, signedAt: new Date(), dueISO: "2027-02-10" }] });
+    expect(homeAlert({ ...none, overdue: 1 }, false, null, graced)?.title).toBe("1 training refresher is overdue");
+    expect(homeAlert(none, false, null, graced)).toEqual({ tone: "warn", title: "Please read the updated Volunteer Job Description by 10 February 2027", text: "Your bookings carry on as normal until then. It only takes a minute.", target: "induction" });
   });
 
   it("mentions a renewal coming up after overdue training", () => {

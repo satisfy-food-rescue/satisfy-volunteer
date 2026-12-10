@@ -19,10 +19,15 @@ type Visit = { startsAt: Date; location: string } | null;
  *  is welcomed to it; for someone already volunteering it is a block. */
 function inductionAlert(induction: Induction): HomeAlert | null {
   const { moj } = induction;
-  const updated = induction.agreements.find((a) => a.status === "UPDATED");
+  const updated = induction.agreements.filter((a) => a.status === "UPDATED");
+  const blocked = updated.find((a) => !a.dueISO);
+  // Within a grace period: soonest date first.
+  const due = updated.filter((a) => a.dueISO).sort((a, b) => a.dueISO!.localeCompare(b.dueISO!))[0];
+  const verb = (a: { document: { acceptance: string } }) => (a.document.acceptance === "READ" ? "read" : "sign");
   if (moj.status === "EXPIRED") return { tone: "bad", title: "Your Ministry of Justice check needs renewing", text: "New bookings are paused until we have a new one. Your regular slot keeps running. It is free and done online.", target: "induction" };
-  if (updated) return { tone: "bad", title: `Please sign the updated ${updated.document.title}`, text: "New bookings are paused until you do. It only takes a minute.", target: "induction" };
+  if (blocked) return { tone: "bad", title: `Please ${verb(blocked)} the updated ${blocked.document.title}`, text: "New bookings are paused until you do. It only takes a minute.", target: "induction" };
   if (!induction.complete) return { tone: "info", title: "Start with your induction", text: `Before training or shifts, we need ${inductionToDo(induction)}.`, target: "induction" };
+  if (due) return { tone: "warn", title: `Please ${verb(due)} the updated ${due.document.title} by ${formatDate(due.dueISO!)}`, text: "Your bookings carry on as normal until then. It only takes a minute.", target: "induction" };
   if (moj.status === "RENEWAL_DUE") return { tone: "warn", title: "Time to renew your Ministry of Justice check", text: `It is three years old on ${formatDate(moj.renewsISO!)}. Request a new one now and nothing gets blocked.`, target: "induction" };
   return null;
 }
@@ -34,7 +39,7 @@ export function homeAlert(s: Summary, needsVisit: boolean, visit: Visit, inducti
   if (ind && ind.tone !== "warn") return ind;
   if (s.overdue > 0) return { tone: "bad", title: `${s.overdue} training ${s.overdue === 1 ? "refresher is" : "refreshers are"} overdue`, text: `New bookings for shifts that need ${s.overdue === 1 ? "it are blocked until it is" : "them are blocked until they are"} done. Most refreshers take ten minutes online.` };
   if (needsVisit && visit) return { tone: "info", title: `${VISIT_ALERT_LEAD}${formatInstant(visit.startsAt)}`, text: `At ${visit.location}. Shifts open up once your in-person training is done.` };
-  if (needsVisit) return { tone: "info", title: "Your initial visit comes first", text: "Our coordinator will call to arrange your first visit to the warehouse, or you can book an open time. Shifts open up once your in-person training is done." };
+  if (needsVisit) return { tone: "info", title: "Your initial visit comes first", text: "Book a time for your first visit to the warehouse from the Training tab. Shifts open up once your in-person training is done." };
   if (s.notStarted > 0) return { tone: "info", title: onlyHarvest ? "Finish your training to sign up for harvests" : "Finish your training to start booking shifts", text: "Tick off the remaining modules. The online ones take about ten minutes each." };
   if (ind) return ind;
   if (s.dueSoon > 0) return { tone: "warn", title: `${s.dueSoon} refresher${s.dueSoon === 1 ? "" : "s"} due soon`, text: "Get ahead of it now and nothing will get blocked." };

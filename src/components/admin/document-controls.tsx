@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RESOURCE_KINDS, RESOURCE_SECTION, ROLE_SHORT, VOLUNTEER_ROLE_CHOICES, type DocumentAcceptance, type DocumentKind } from "@/lib/domain";
+import { addDays, addMonths, todayISO } from "@/lib/dates";
+import { GRACE_MONTHS } from "@/lib/training";
 import { cn } from "@/lib/utils";
 
 const Spinner = () => <Loader2 className="size-4 animate-spin" aria-hidden />;
@@ -26,7 +28,8 @@ export type DocumentForm = Omit<DocumentInput, "notify" | "acceptance"> & { acce
 
 const RESOURCE_PLACEHOLDER: Record<DocumentKind, string> = {
   AGREEMENT: "",
-  POLICY: "For example, Health and Safety Policy",
+  HEALTH_SAFETY: "For example, Emergency procedures at the warehouse",
+  POLICY: "For example, Privacy Policy",
   GUIDE: "For example, How to book and swap shifts (video)",
   OTHER: "For example, Annual Report 2025",
 };
@@ -92,7 +95,7 @@ export function DocumentEditor({ document, kind }: { document?: DocumentForm; ki
       {!agreement && (
         <fieldset className="flex flex-col gap-2 @xl/admin:col-span-2">
           <legend className="mb-2 text-sm font-medium">Section</legend>
-          <div className="grid gap-2 @xl/admin:grid-cols-3">
+          <div className="grid gap-2 @xl/admin:grid-cols-2 @5xl/admin:grid-cols-4">
             {RESOURCE_KINDS.map((k) => (
               <label key={k} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3 has-focus-visible:outline-3 has-focus-visible:outline-ring", v.kind === k ? "border-teal" : "border-border")}>
                 <input type="radio" name={`d-kind-${key}`} className="mt-1 size-4 accent-teal" checked={v.kind === k} onChange={() => setV({ ...v, kind: k })} />
@@ -115,7 +118,7 @@ export function DocumentEditor({ document, kind }: { document?: DocumentForm; ki
       </div>
       <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
         <Label htmlFor={`d-url-${key}`}>{agreement ? "Google Drive link" : "Link"}</Label>
-        <Input id={`d-url-${key}`} type="url" inputMode="url" value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} aria-describedby={`d-url-hint-${key}`} className="h-11 bg-card text-base" placeholder={agreement || v.kind === "POLICY" ? "https://drive.google.com/file/d/..." : v.kind === "GUIDE" ? "https://www.youtube.com/watch?v=..." : "https://..."} />
+        <Input id={`d-url-${key}`} type="url" inputMode="url" value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} aria-describedby={`d-url-hint-${key}`} className="h-11 bg-card text-base" placeholder={agreement || v.kind === "POLICY" || v.kind === "HEALTH_SAFETY" ? "https://drive.google.com/file/d/..." : v.kind === "GUIDE" ? "https://www.youtube.com/watch?v=..." : "https://..."} />
         <p id={`d-url-hint-${key}`} className={cn("text-xs", hint.warn ? "text-status-warn" : "text-muted-foreground")}>{hint.text}</p>
       </div>
       <div className="flex flex-col gap-1.5 @xl/admin:col-span-2">
@@ -172,15 +175,20 @@ export function DocumentEditor({ document, kind }: { document?: DocumentForm; ki
   );
 }
 
-/** A new version of an agreement: volunteers sign or read it again. */
+/** A new version of an agreement: volunteers sign or read it again, before
+ *  their next booking or, with a grace period, by a date. */
 export function PublishVersionButton({ id, title, accept, nextVersion, audience }: { id: string; title: string; accept: "sign" | "read"; nextVersion: number; audience: number }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [notify, setNotify] = useState(true);
+  const [grace, setGrace] = useState(true);
+  const [until, setUntil] = useState("");
   const [pending, run] = useAction();
+  const today = todayISO();
+  const verb = accept === "read" ? "read" : "sign";
   return (
     <>
-      <Button size="sm" className="h-9" onClick={() => { setNote(""); setNotify(true); setOpen(true); }}>
+      <Button size="sm" className="h-9" onClick={() => { setNote(""); setNotify(true); setGrace(true); setUntil(addMonths(todayISO(), GRACE_MONTHS)); setOpen(true); }}>
         <Send className="size-4" aria-hidden /> Publish a new version
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -188,13 +196,28 @@ export function PublishVersionButton({ id, title, accept, nextVersion, audience 
           <DialogHeader>
             <DialogTitle className="text-xl text-ink">Publish version {nextVersion} of the {title}?</DialogTitle>
             <DialogDescription>
-              {`Do this once the new wording is final in Drive. All ${audience} volunteers it is for ${accept === "read" ? "read" : "sign"} it again before their next booking.`}
+              {`Do this once the new wording is final in Drive. All ${audience} volunteers it is for ${verb} it again.`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`pub-note-${id}`}>What changed <span className="font-normal text-muted-foreground">(shown to volunteers)</span></Label>
               <Textarea id={`pub-note-${id}`} rows={3} value={note} onChange={(e) => setNote(e.target.value)} className="text-base" placeholder="For example, Now covers photos taken at harvests." />
+            </div>
+            <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+              <label className="flex cursor-pointer items-start gap-3">
+                <Checkbox className="mt-0.5 size-5" checked={grace} onCheckedChange={setGrace} />
+                <span className="flex flex-col">
+                  <span className="text-sm font-semibold text-ink">Give current volunteers a grace period</span>
+                  <span className="text-xs text-muted-foreground">{grace ? `Volunteers who accepted an earlier version keep booking shifts until the date below, then need to ${verb} it before their next booking. Anyone new ${verb}s it before their first.` : `Everyone ${verb}s it before their next booking.`}</span>
+                </span>
+              </label>
+              {grace && (
+                <div className="flex flex-col gap-1.5 pl-8">
+                  <Label htmlFor={`pub-until-${id}`}>{verb === "read" ? "Read" : "Signed"} by</Label>
+                  <Input id={`pub-until-${id}`} type="date" required min={addDays(today, 1)} value={until} onChange={(e) => setUntil(e.target.value)} className="h-11 w-auto self-start text-base" />
+                </div>
+              )}
             </div>
             <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
               <Checkbox className="mt-0.5 size-5" checked={notify} onCheckedChange={setNotify} />
@@ -206,7 +229,7 @@ export function PublishVersionButton({ id, title, accept, nextVersion, audience 
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button disabled={pending} onClick={() => run(() => publishDocumentVersion({ id, note, notify }), () => setOpen(false))}>
+            <Button disabled={pending || (grace && !until)} onClick={() => run(() => publishDocumentVersion({ id, note, notify, graceUntil: grace ? until : null }), () => setOpen(false))}>
               {pending ? <Spinner /> : <Send className="size-4" aria-hidden />} Publish version {nextVersion}
             </Button>
           </DialogFooter>

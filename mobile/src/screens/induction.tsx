@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Linking, Pressable, View } from "react-native";
 
 import type { DocumentItem, InductionOverview } from "@satisfy/core/api";
-import { formatDate } from "@satisfy/core/dates";
+import { formatDate, formatDayShort } from "@satisfy/core/dates";
 import { MOJ_RENEWAL_DAYS, AGREEMENTS_TITLE } from "@satisfy/core/domain";
 import { ConsentForm } from "@/components/consent";
 import { agreementState, ChangeNote, DocumentBody } from "@/components/document";
@@ -40,6 +40,9 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
   const doneLabel = allSign ? "Signed" : allRead ? "Read" : "Done";
   const toDoLabel = toSign.every((a) => a.acceptance === "READ") ? "To read" : "To sign";
   const consentDone = induction.consent.photo !== null && induction.consent.video !== null;
+  // An updated agreement within its grace period: still to do, but nothing
+  // waits on it. Older servers send no dueISO.
+  const due = toSign.filter((a) => a.dueISO).sort((a, b) => a.dueISO!.localeCompare(b.dueISO!))[0];
   let step = 0;
   return (
     <>
@@ -49,9 +52,11 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
         </Text>
         <Text variant="body" tone="inkSoft">
           {induction.complete
-            ? consentDone
-              ? "All done. Thank you: your training is open to you."
-              : "Your training is open to you. One quick question about photos and video is left below."
+            ? due
+              ? `Your training and bookings are open. Please ${due.acceptance === "READ" ? "read" : "sign"} the updated ${due.title} by ${formatDate(due.dueISO!)}: they carry on as normal until then.`
+              : consentDone
+                ? "All done. Thank you: your training is open to you."
+                : "Your training is open to you. One quick question about photos and video is left below."
             : `Before your first training session or shift, we need ${induction.toDo}. It keeps everyone safe, including you.`}
         </Text>
       </View>
@@ -274,7 +279,7 @@ function AgreementCard({ doc }: { doc: DocumentItem }) {
             {state === "SIGNED" && doc.readISO ? `${doc.acceptance === "READ" ? "Read and understood" : "Signed"} ${formatDate(doc.readISO)}` : doc.summary}
           </Text>
         </View>
-        {state === "UPDATED" && <Chip tone="warn" label="Updated" small />}
+        {state === "UPDATED" && <Chip tone="warn" label={doc.dueISO ? `Updated, by ${formatDayShort(doc.dueISO)}` : "Updated"} small />}
         <Icon name={open ? "chevronDown" : "chevronRight"} size={16} color={t.mutedText} />
       </Pressable>
       {open && (

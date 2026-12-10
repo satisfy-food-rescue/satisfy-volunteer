@@ -2,7 +2,7 @@ import { BellRing, Clock, Smartphone, UserRound, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
 import { formatTimeRange, formatWeekdays } from "@/lib/dates";
-import { SHIFT_KIND_LABEL, isAdHocKind, needsStaff, staffTitle } from "@/lib/domain";
+import { SHIFT_KIND_LABEL, isAdHocKind, isRoadKind, needsStaff, staffTitle } from "@/lib/domain";
 import { staffOptions } from "@/lib/staff";
 import { StaffSlotsEditor } from "@/components/admin/shift-admin-controls";
 import { PageHeader } from "@/components/shared/page-header";
@@ -28,7 +28,7 @@ export default async function ShiftTypesPage() {
   const retired = all.filter((t) => !t.active);
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
-      <PageHeader eyebrow="Set-up" title="Shift types" description="Names, times, crew sizes, who volunteers work with and the usual driver or supervisor on each day. Last-minute thresholds are set per shift type, so route shifts can call for cover earlier than the warehouse. Add your own, such as a harvest for one group, to plan and message them separately." />
+      <PageHeader eyebrow="Set-up" title="Shift types" description="Names, times, routes, crew sizes, who volunteers work with and the usual driver or supervisor on each day. Route names and stops are set under Routes. Last-minute thresholds are set per shift type, so route shifts can call for cover earlier than the warehouse. Add your own, such as a harvest for one group, to plan and message them separately." />
       <NewShiftType routes={routes} />
       <div className="flex flex-col gap-3">
         {templates.map((t) => {
@@ -78,7 +78,7 @@ export default async function ShiftTypesPage() {
                 </div>
               )}
               <div className="mt-3 flex flex-wrap gap-2">
-                <ShiftTypeEditor shiftType={{ id: t.id, name: t.name, workingWith: t.workingWith ?? "", startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, lastMinuteHours: t.lastMinuteHours, escalateHours: t.escalateHours }} adHoc={adHoc} />
+                <ShiftTypeEditor routes={isRoadKind(t.kind) ? routes : undefined} shiftType={{ id: t.id, name: t.name, routeId: t.routeId, workingWith: t.workingWith ?? "", startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, lastMinuteHours: t.lastMinuteHours, escalateHours: t.escalateHours }} adHoc={adHoc} />
                 <RetireShiftTypeButton id={t.id} name={t.name} active />
               </div>
             </article>

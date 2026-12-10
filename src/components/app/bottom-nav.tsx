@@ -3,11 +3,24 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { badgeLabel, isActive, navFor, type NavAudience, type NavBadges } from "./nav";
+import type { VolunteerRole } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
-export function BottomNav({ badges = {}, audience = "volunteer", className }: { badges?: NavBadges; audience?: NavAudience; className?: string }) {
+export function BottomNav({
+  badges = {},
+  audience = "volunteer",
+  attendance = false,
+  volunteerRoles,
+  className,
+}: {
+  badges?: NavBadges;
+  audience?: NavAudience;
+  attendance?: boolean;
+  volunteerRoles?: VolunteerRole[];
+  className?: string;
+}) {
   const pathname = usePathname();
-  const nav = navFor(audience);
+  const nav = navFor(audience, attendance, volunteerRoles);
   const tabs = [...nav.primary, nav.me];
   return (
     <nav

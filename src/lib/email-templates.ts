@@ -337,12 +337,12 @@ const INITIAL_VISIT_BOOKED = spec({
   channel: "EMAIL",
   name: "Initial visit booked",
   audience: "volunteer",
-  when: "When you book their initial visit, usually during the welcome call.",
+  when: "When you book someone's initial visit for them, from their profile.",
   placeholders: { firstName: FIRST_NAME, when: "The day and time", location: "Where it is", bookedBy: "Your first name" },
   sample: { firstName: "Jess", when: "Mon 9 Nov, 10am", location: "Satisfy warehouse, Rangiora", bookedBy: "Phillipa" },
   subject: "Your initial visit: {when}",
   preview: "At {location}.",
-  body: `Kia ora {firstName},\n\nThanks for the chat. As agreed with {bookedBy}, your initial visit to Satisfy is on {when} at {location}.\n\nWe will show you around the warehouse, go through health and safety, and answer any questions. Wear closed-toe shoes and bring a warm layer. If the time no longer suits, reply to this email and we will find another.\n\n${SIGN_OFF}`,
+  body: `Kia ora {firstName},\n\n{bookedBy} has booked your initial visit to Satisfy for {when} at {location}.\n\nWe will show you around the warehouse, go through health and safety, and answer any questions. Wear closed-toe shoes and bring a warm layer. If the time no longer suits, reply to this email and we will find another.\n\n${SIGN_OFF}`,
   ctaLabel: "View my training",
 });
 
@@ -443,7 +443,20 @@ export function mojRenewalCoordinator(p: { volunteerName: string; volunteerId: s
   );
 }
 
-const DOCUMENT_PLACEHOLDERS = { firstName: FIRST_NAME, title: "The document's title", note: "What changed, as you wrote it when publishing" };
+const DOCUMENT_PLACEHOLDERS = {
+  firstName: FIRST_NAME,
+  title: "The document's title",
+  note: "What changed, as you wrote it when publishing",
+  by: "When it is needed: before their next booking, or by the end of the grace period you gave",
+  deadline: "What happens until then: new bookings stop until they do it, or carry on as normal until the date",
+};
+
+/** When an agreement is needed, and what happens until then. */
+function deadlineValues(dueISO: string | null) {
+  return dueISO
+    ? { by: `by ${formatDate(dueISO)}`, deadline: "Your bookings and regular slot carry on as normal until then." }
+    : { by: "before your next booking", deadline: "Until you do, you will not be able to book new shifts. Your existing regular slot is not affected." };
+}
 
 const AGREEMENT_UPDATED = spec({
   key: "agreement-updated",
@@ -453,10 +466,10 @@ const AGREEMENT_UPDATED = spec({
   audience: "volunteer",
   when: "When you add an agreement or publish a new version, and choose to tell volunteers.",
   placeholders: DOCUMENT_PLACEHOLDERS,
-  sample: { firstName: "Margaret", title: "Volunteer Agreement", note: "We have added a section on photos at events." },
+  sample: { firstName: "Margaret", title: "Volunteer Agreement", note: "We have added a section on photos at events.", ...deadlineValues("2027-02-10") },
   subject: "Please sign: {title}",
-  preview: "Sign it in the app before your next booking.",
-  body: `Kia ora {firstName},\n\nWe have published the latest {title}.\n\n{note}\n\nPlease read it and sign it in the volunteer app. Until you do, you will not be able to book new shifts. Your existing regular slot is not affected.\n\n${SIGN_OFF}`,
+  preview: "Sign it in the app {by}.",
+  body: `Kia ora {firstName},\n\nWe have published the latest {title}.\n\n{note}\n\nPlease read it and sign it in the volunteer app {by}. {deadline}\n\n${SIGN_OFF}`,
   ctaLabel: "Read and sign",
 });
 
@@ -470,8 +483,8 @@ const AGREEMENT_UPDATED_PUSH = spec({
   placeholders: DOCUMENT_PLACEHOLDERS,
   sample: AGREEMENT_UPDATED.sample,
   subject: "Please sign: {title}",
-  preview: "Sign it in the app before your next booking.",
-  body: "We have published the latest {title}. Please read it and sign it in the app before your next booking.\n\n{note}",
+  preview: "Sign it in the app {by}.",
+  body: "We have published the latest {title}. Please read it and sign it in the app {by}.\n\n{note}",
   ctaLabel: "Read and sign",
 });
 
@@ -483,10 +496,10 @@ const INDUCTION_READ_UPDATED = spec({
   audience: "volunteer",
   when: "When you add a read-and-understood agreement, such as the job description, or publish a new version, and choose to tell volunteers.",
   placeholders: DOCUMENT_PLACEHOLDERS,
-  sample: { firstName: "Margaret", title: "Volunteer Job Description", note: "We have added what to expect on a driver help shift." },
+  sample: { firstName: "Margaret", title: "Volunteer Job Description", note: "We have added what to expect on a driver help shift.", ...deadlineValues("2027-02-10") },
   subject: "Please read: {title}",
-  preview: "Read it in the app before your next booking.",
-  body: `Kia ora {firstName},\n\nWe have published the latest {title}.\n\n{note}\n\nPlease read it in the volunteer app and tick to say you have read and understood it. Until you do, you will not be able to book new shifts. Your existing regular slot is not affected.\n\n${SIGN_OFF}`,
+  preview: "Read it in the app {by}.",
+  body: `Kia ora {firstName},\n\nWe have published the latest {title}.\n\n{note}\n\nPlease read it in the volunteer app and tick to say you have read and understood it, {by}. {deadline}\n\n${SIGN_OFF}`,
   ctaLabel: "Read it now",
 });
 
@@ -500,22 +513,24 @@ const INDUCTION_READ_UPDATED_PUSH = spec({
   placeholders: DOCUMENT_PLACEHOLDERS,
   sample: INDUCTION_READ_UPDATED.sample,
   subject: "Please read: {title}",
-  preview: "Read it in the app before your next booking.",
-  body: "We have published the latest {title}. Please read it in the app and tick to say you have read and understood it, before your next booking.\n\n{note}",
+  preview: "Read it in the app {by}.",
+  body: "We have published the latest {title}. Please read it in the app and tick to say you have read and understood it, {by}.\n\n{note}",
   ctaLabel: "Read it now",
 });
 
-/** An agreement accepted during induction: signed, or read and understood. */
-type DocumentUpdatedParams = { firstName: string; title: string; note: string | null; as: "sign" | "read" };
+/** An agreement accepted during induction: signed, or read and understood.
+ *  `dueISO`: the end of the grace period they have, else they need it
+ *  before their next booking. */
+type DocumentUpdatedParams = { firstName: string; title: string; note: string | null; as: "sign" | "read"; dueISO?: string | null };
+
+const documentValues = (p: DocumentUpdatedParams) => ({ firstName: p.firstName, title: p.title, note: p.note ? sentence(p.note) : "", ...deadlineValues(p.dueISO ?? null) });
 
 export function documentUpdated(p: DocumentUpdatedParams): EmailDraft {
-  const values = { firstName: p.firstName, title: p.title, note: p.note ? sentence(p.note) : "" };
-  return build(p.as === "sign" ? AGREEMENT_UPDATED : INDUCTION_READ_UPDATED, values, { ctaHref: "/app/induction" });
+  return build(p.as === "sign" ? AGREEMENT_UPDATED : INDUCTION_READ_UPDATED, documentValues(p), { ctaHref: "/app/induction" });
 }
 
 export function documentUpdatedPush(p: DocumentUpdatedParams): EmailDraft {
-  const values = { firstName: p.firstName, title: p.title, note: p.note ? sentence(p.note) : "" };
-  return build(p.as === "sign" ? AGREEMENT_UPDATED_PUSH : INDUCTION_READ_UPDATED_PUSH, values, { ctaHref: "/app/induction" });
+  return build(p.as === "sign" ? AGREEMENT_UPDATED_PUSH : INDUCTION_READ_UPDATED_PUSH, documentValues(p), { ctaHref: "/app/induction" });
 }
 
 const RESOURCE_PLACEHOLDERS = { firstName: FIRST_NAME, title: "The resource's title", summary: "Its one-line summary" };
@@ -1153,7 +1168,7 @@ const APPLICATION_RECEIVED = spec({
   sample: { firstName: "Aroha" },
   subject: "Thanks for signing up to volunteer",
   preview: "We have your application. Here is what happens next.",
-  body: `Kia ora {firstName},\n\nThanks for signing up to volunteer with Satisfy Food Rescue. We have your application, and our volunteer coordinator will be in touch soon.\n\nOnce you are approved, we will email you a link to set up your account in the Satisfy volunteer app, and give you a call to book your initial visit to the warehouse, where you meet the team and get shown around.\n\nIf anything changes in the meantime, just reply to this email.\n\n${SIGN_OFF}`,
+  body: `Kia ora {firstName},\n\nThanks for signing up to volunteer with Satisfy Food Rescue. We have your application, and our volunteer coordinator will be in touch soon.\n\nOnce you are approved, we will email you a link to set up your account in the Satisfy volunteer app. Your first step there is the online induction. Once it is done, you book your initial visit to the warehouse in the app, where you meet the team and get shown around.\n\nIf anything changes in the meantime, just reply to this email.\n\n${SIGN_OFF}`,
 });
 
 /** Sent to someone who has just signed up to volunteer. They have no account
@@ -1207,6 +1222,12 @@ export function applicationNew(p: { applicationId: string; name: string; source:
   );
 }
 
+// No phone call: new volunteers do the online induction first, then book
+// their own initial visit in the app. Harvest volunteers have no visit.
+const FIRST_STEP_INDUCTION = "Your first step is your online induction in the volunteer app: sign the agreements and complete the other steps listed under Induction.";
+const FIRST_STEP_VISIT = `${FIRST_STEP_INDUCTION} Then book your initial visit to the warehouse from the Training tab, at a time that suits you. You meet the team and get shown around. Once your in-person training is complete you can book shifts, choose a regular slot, and join the harvest pool for seasonal picking.`;
+const FIRST_STEP_HARVEST = `You are in our harvest pool. ${FIRST_STEP_INDUCTION} Then do the harvest training, also online in the app. Once both are done you can sign up for harvests as they come up, and we will let you know about each one.`;
+
 const APPLICATION_APPROVED = spec({
   key: "application-approved",
   kind: "APPLICATION_APPROVED",
@@ -1214,8 +1235,8 @@ const APPLICATION_APPROVED = spec({
   name: "Application approved",
   audience: "volunteer",
   when: "When you approve their application, or straight away when harvests are all they signed up for.",
-  placeholders: { firstName: FIRST_NAME, firstStep: "Their first step: the initial visit, or the harvest training for harvest volunteers" },
-  sample: { firstName: "Jess", firstStep: "Your first step is your initial visit to the warehouse. Our volunteer coordinator will give you a call to find a time that suits, or you can book one from the Training tab. Once your in-person training is complete you can book shifts, choose a regular slot, and join the harvest pool for seasonal picking." },
+  placeholders: { firstName: FIRST_NAME, firstStep: "Their first steps: the online induction, then the initial visit, or the harvest training for harvest volunteers" },
+  sample: { firstName: "Jess", firstStep: FIRST_STEP_VISIT },
   subject: "Welcome to Satisfy Food Rescue",
   preview: "Your volunteer application has been approved.",
   body: `Kia ora {firstName},\n\nGreat news, your application to volunteer with Satisfy has been approved. Nau mai, haere mai.\n\n{firstStep}\n\n${SIGN_OFF}`,
@@ -1224,19 +1245,8 @@ const APPLICATION_APPROVED = spec({
 
 /** `harvestOnly`: they signed up for harvests alone, so they are in the
  *  harvest pool with its online training to do, and no initial visit. */
-export function applicationApproved(p: { firstName: string; inductionAt?: Date; inductionLocation?: string; harvestOnly?: boolean }): EmailDraft {
-  return build(
-    APPLICATION_APPROVED,
-    {
-      firstName: p.firstName,
-      firstStep: p.harvestOnly
-        ? "You are in our harvest pool. Your first step is the harvest training, which you can do online in the volunteer app. Once it is done you can sign up for harvests as they come up, and we will let you know about each one."
-        : p.inductionAt
-          ? `Your first step is your initial visit to the warehouse on ${formatInstant(p.inductionAt)} at ${p.inductionLocation ?? "the Rangiora warehouse"}. We have pencilled you in; please confirm from the Training tab. Once your in-person training is complete you can book shifts, choose a regular slot, and join the harvest pool for seasonal picking.`
-          : "Your first step is your initial visit to the warehouse. Our volunteer coordinator will give you a call to find a time that suits, or you can book one from the Training tab. Once your in-person training is complete you can book shifts, choose a regular slot, and join the harvest pool for seasonal picking.",
-    },
-    { ctaHref: "/app" },
-  );
+export function applicationApproved(p: { firstName: string; harvestOnly?: boolean }): EmailDraft {
+  return build(APPLICATION_APPROVED, { firstName: p.firstName, firstStep: p.harvestOnly ? FIRST_STEP_HARVEST : FIRST_STEP_VISIT }, { ctaHref: "/app" });
 }
 
 const HARVEST_SIGNUP = spec({
