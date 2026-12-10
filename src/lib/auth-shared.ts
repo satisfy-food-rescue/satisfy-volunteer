@@ -49,13 +49,14 @@ export function homePath(role: AccountRole): string {
 }
 
 /** Where someone lands after signing in. Admins cannot be sent into the
- *  volunteer app by a stale `next`, and volunteers never into /admin; employees
- *  only reach the pages open to them. */
-export function postSignInPath(role: AccountRole, next?: string | null): string {
+ *  volunteer app by a stale `next`, and volunteers never into /admin;
+ *  employees only reach the pages open to them (all of the app when they
+ *  volunteer too). */
+export function postSignInPath({ role, alsoVolunteers }: { role: AccountRole; alsoVolunteers: boolean }, next?: string | null): string {
   const home = homePath(role);
   const safe = safeNextPath(next);
   if (!safe) return home;
   if (role !== "ADMIN" && safe.startsWith("/admin")) return home;
-  if (role === "STAFF" && !staffMayVisit(new URL(safe, "http://same.origin").pathname)) return home;
+  if (role === "STAFF" && !staffMayVisit(new URL(safe, "http://same.origin").pathname, alsoVolunteers)) return home;
   return safe;
 }

@@ -254,7 +254,8 @@ async function mobileApiChecks(admins: Volunteer[], volunteers: Volunteer[], sta
   const moduleCodes = values["/app/training/[code]"];
   const agreementIds = values["/app/agreements/[id]"];
   const resourceIds = values["/app/resources/[id]"];
-  const policyCount = await db.document.count({ where: { archived: false, kind: "POLICY" } });
+  // The legacy list shows Health and safety as policies.
+  const policyCount = await db.document.count({ where: { archived: false, kind: { in: ["POLICY", "HEALTH_SAFETY"] } } });
   await Promise.all(
     volunteers.map(async (v) => {
       const who = keyOf(v);

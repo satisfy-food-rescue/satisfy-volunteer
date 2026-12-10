@@ -15,33 +15,44 @@ describe("safeNextPath", () => {
   );
 });
 
+const person = (role: "ADMIN" | "VOLUNTEER" | "STAFF", alsoVolunteers = false) => ({ role, alsoVolunteers });
+
 describe("postSignInPath", () => {
   it("sends people home without a destination", () => {
-    expect(postSignInPath("ADMIN", null)).toBe("/admin");
-    expect(postSignInPath("VOLUNTEER", undefined)).toBe("/app");
+    expect(postSignInPath(person("ADMIN"), null)).toBe("/admin");
+    expect(postSignInPath(person("VOLUNTEER"), undefined)).toBe("/app");
   });
 
   it("honours a safe destination", () => {
-    expect(postSignInPath("VOLUNTEER", "/app/training")).toBe("/app/training");
-    expect(postSignInPath("ADMIN", "/admin/volunteers/x")).toBe("/admin/volunteers/x");
-    expect(postSignInPath("ADMIN", "/app/shifts/y")).toBe("/app/shifts/y");
+    expect(postSignInPath(person("VOLUNTEER"), "/app/training")).toBe("/app/training");
+    expect(postSignInPath(person("ADMIN"), "/admin/volunteers/x")).toBe("/admin/volunteers/x");
+    expect(postSignInPath(person("ADMIN"), "/app/shifts/y")).toBe("/app/shifts/y");
   });
 
   it("never sends a volunteer into the coordinator area", () => {
-    expect(postSignInPath("VOLUNTEER", "/admin/outbox")).toBe("/app");
+    expect(postSignInPath(person("VOLUNTEER"), "/admin/outbox")).toBe("/app");
   });
 
   it("sends an employee home to the roster, and only to pages open to them", () => {
     expect(homePath("STAFF")).toBe("/app/roster");
-    expect(postSignInPath("STAFF", null)).toBe("/app/roster");
-    expect(postSignInPath("STAFF", "/app/training?tab=done")).toBe("/app/training?tab=done");
-    expect(postSignInPath("STAFF", "/app/shifts")).toBe("/app/roster");
-    expect(postSignInPath("STAFF", "/app")).toBe("/app/roster");
-    expect(postSignInPath("STAFF", "/admin")).toBe("/app/roster");
+    expect(postSignInPath(person("STAFF"), null)).toBe("/app/roster");
+    expect(postSignInPath(person("STAFF"), "/app/training?tab=done")).toBe("/app/training?tab=done");
+    expect(postSignInPath(person("STAFF"), "/app/shifts")).toBe("/app/roster");
+    expect(postSignInPath(person("STAFF"), "/app")).toBe("/app/roster");
+    expect(postSignInPath(person("STAFF"), "/admin")).toBe("/app/roster");
   });
 
   it("ignores an unsafe destination", () => {
-    expect(postSignInPath("VOLUNTEER", "//evil.example")).toBe("/app");
+    expect(postSignInPath(person("VOLUNTEER"), "//evil.example")).toBe("/app");
+  });
+});
+
+describe("postSignInPath for an employee who volunteers", () => {
+  it("keeps a deep link into the volunteer app, but never into /admin", () => {
+    expect(postSignInPath(person("STAFF", true), "/app/induction")).toBe("/app/induction");
+    expect(postSignInPath(person("STAFF", true), "/app/shifts/abc")).toBe("/app/shifts/abc");
+    expect(postSignInPath(person("STAFF", true), "/admin")).toBe("/app/roster");
+    expect(postSignInPath(person("STAFF"), "/app/induction")).toBe("/app/roster");
   });
 });
 

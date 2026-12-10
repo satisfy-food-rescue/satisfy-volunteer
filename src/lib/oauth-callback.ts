@@ -58,7 +58,7 @@ export async function oauthCallbackDestination(provider: OAuthProvider, search: 
     const result = await signIn();
     if (!result.ok) return `/sign-in?${new URLSearchParams(refusal(result.reason)).toString()}`;
     await createSession(result.volunteer.id);
-    return postSignInPath(result.volunteer.role, trip.next);
+    return postSignInPath(result.volunteer, trip.next);
   } catch (err) {
     const reason = err instanceof OAuthError ? err.reason : "unknown";
     // Backing out at the provider is not a problem worth a stack trace.

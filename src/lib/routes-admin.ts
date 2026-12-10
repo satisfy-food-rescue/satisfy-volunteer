@@ -45,9 +45,10 @@ export async function saveRoute(input: RouteInput): Promise<ActionResult> {
   return { ok: true, message: "Route added. Pick it for a driver help or volunteer driver shift type under Shift types." };
 }
 
-/** Only a route no shift type uses can go, so no shift loses its route. */
+/** Only a route no active shift type uses can go, so no shift to come loses
+ *  its route. Retired shift types let go of it (the relation sets null). */
 export async function deleteRoute(id: string): Promise<ActionResult> {
-  const route = await db.route.findUnique({ where: { id }, include: { templates: { select: { name: true } } } });
+  const route = await db.route.findUnique({ where: { id }, include: { templates: { where: { active: true }, select: { name: true } } } });
   if (!route) return { ok: false, error: "That route no longer exists.", notFound: true };
   if (route.templates.length > 0) {
     return { ok: false, error: `${route.templates.map((t) => t.name).join(", ")} ${route.templates.length === 1 ? "uses" : "use"} this route. Move ${route.templates.length === 1 ? "it" : "them"} to another route first.` };

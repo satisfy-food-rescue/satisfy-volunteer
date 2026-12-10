@@ -22,11 +22,13 @@ describe("routes and their stops", () => {
     // A shift type keeps its route: it has to move first.
     const template = await db.shiftTemplate.create({ data: { kind: "DRIVERS_ASSISTANT", name: "Driver help: Rangiora", routeId: route.id, startTime: "08:00", endTime: "11:30", capacity: 1, needed: 1, weekdays: [1] } });
     expect(await deleteRoute(route.id)).toEqual({ ok: false, error: "Driver help: Rangiora uses this route. Move it to another route first." });
-    await db.shiftTemplate.update({ where: { id: template.id }, data: { routeId: null } });
+    // A retired shift type lets go of it.
+    await db.shiftTemplate.update({ where: { id: template.id }, data: { active: false } });
 
     expect(await deleteStop(stop.id)).toMatchObject({ ok: true });
     await saveStop({ id: null, routeId: route.id, name: "PAK'nSAVE Kaiapoi", suburb: "Kaiapoi" });
     expect(await deleteRoute(route.id)).toMatchObject({ ok: true, message: "Rangiora and Kaiapoi removed." });
     expect(await db.donor.count()).toBe(0);
+    expect((await db.shiftTemplate.findUniqueOrThrow({ where: { id: template.id } })).routeId).toBeNull();
   });
 });
