@@ -47,8 +47,13 @@ export default async function ApplicationsPage() {
         <div className="min-w-0">
           <p className="font-bold text-ink">Share the sign-up form</p>
           <p className="text-muted-foreground">
-            <a href={signUpUrl} target="_blank" rel="noreferrer" className="break-all font-semibold text-teal hover:underline">{signUpUrl}</a>, or Sign up to volunteer in the Satisfy volunteer app. Each one is emailed to you as well. People who sign up for harvests alone are approved straight away into the harvest pool, and the harvest coordinators are told. Approving creates their account and emails them a sign-in invite{induction ? `, and pencils them into the next initial visit (${formatInstant(induction.startsAt)}) if there is room` : ""}. Then give them a call, and book their initial visit from their profile if they are not booked in yet.
+            <a href={signUpUrl} target="_blank" rel="noreferrer" className="break-all font-semibold text-teal hover:underline">{signUpUrl}</a>, or Sign up to volunteer in the Satisfy volunteer app. Each one is emailed to you as well. People who sign up for harvests alone are approved straight away into the harvest pool, and the harvest coordinators are told. Approving creates their account and emails them a sign-in invite. They do their online induction in the app, then book their own initial visit from the Training tab{induction ? ` (the next is ${formatInstant(induction.startsAt)})` : ""}.
           </p>
+          {!induction && (
+            <p className="mt-2 font-semibold text-status-warn">
+              No initial visits are coming up, so new volunteers have nothing to book. <Link href="/admin/training" className="text-teal hover:underline">Add some under Training</Link>.
+            </p>
+          )}
         </div>
       </div>
 

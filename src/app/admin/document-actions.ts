@@ -21,7 +21,7 @@ export async function saveDocument(input: D.DocumentInput): Promise<ActionResult
   return run(() => D.saveDocument(input));
 }
 
-export async function publishDocumentVersion(input: z.infer<typeof D.publishSchema>): Promise<ActionResult> {
+export async function publishDocumentVersion(input: z.input<typeof D.publishSchema>): Promise<ActionResult> {
   return run(() => D.publishVersion(input));
 }
 

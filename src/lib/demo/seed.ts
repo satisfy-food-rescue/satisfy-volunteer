@@ -461,7 +461,7 @@ export async function seedDemo() {
   const rvsISO = nextWeekday(addDays(TODAY, 16));
   const pastSessionISO = nextWeekday(addDays(TODAY, -20));
   const warehouse = "Satisfy warehouse, Rangiora";
-  // An open initial-visit slot the coordinator can offer during a welcome call.
+  // An open initial-visit slot new volunteers can book themselves.
   const dave = vols.get("dave")!;
   const kim = byName("Kim", "Brosnan");
   await db.trainingSession.create({ data: { trainerId: phillipa.id, moduleId: modules.get(INITIAL_VISIT_CODE)!.id, startsAt: nzInstant(inductionISO, "10:00"), endsAt: nzInstant(inductionISO, "11:00"), location: warehouse, capacity: 2, notes: "Includes a walk-through of the sorting floor and chiller." } });
@@ -601,10 +601,15 @@ export async function seedDemo() {
   await db.document.createMany({
     data: [
       {
-        kind: "POLICY", title: "Health and Safety Policy", summary: "How we keep everyone safe at the warehouse, on the road and at harvests.", roles: [], order: 1, createdAt: added(420), versionAt: added(420),
+        kind: "HEALTH_SAFETY", title: "Health and Safety Policy", summary: "How we keep everyone safe at the warehouse, on the road and at harvests.", roles: [], order: 1, createdAt: added(420), versionAt: added(420),
         body: "Sample wording for the demo. The board's policy lives in Google Drive and is shown here once its link is added.\n\nReport every incident or near miss to the person running the shift, the same day.\n\nWear closed-toe shoes, lift with your legs, and never carry a load you cannot see over.",
       },
-      { kind: "POLICY", title: "Code of Conduct", summary: "How we treat each other, recipients and donors.", roles: [], order: 2, createdAt: added(500), versionAt: added(500), body: "Sample wording for the demo.\n\nBe kind, be on time, and look after the kai: it is someone's dinner." },
+      { kind: "HEALTH_SAFETY", title: "Emergency procedures at the warehouse", summary: "Fire, earthquake and first aid: where to go and who to tell.", roles: [], order: 2, createdAt: added(5), versionAt: added(5), body: "Sample wording for the demo.\n\nFire: leave by the nearest exit and meet at the car park gate. Earthquake: drop, cover and hold, away from the racking.\n\nThe first aid kit and AED are by the chiller door. Tell the person running the shift about any injury, however small." },
+      // Policies sit on a page of their own under Resources.
+      { kind: "POLICY", title: "Code of Conduct", summary: "How we treat each other, recipients and donors.", roles: [], order: 1, createdAt: added(500), versionAt: added(500), body: "Sample wording for the demo.\n\nBe kind, be on time, and look after the kai: it is someone's dinner." },
+      ...["Privacy Policy", "Complaints Policy", "Child Protection Policy", "Drug and Alcohol Policy", "Social Media Policy", "Volunteer Expenses Policy"].map((title, i) => ({
+        kind: "POLICY" as const, title, summary: "Sample policy for the demo.", roles: [], order: i + 2, createdAt: added(300 + i), versionAt: added(300 + i), body: "Sample wording for the demo. Satisfy's policy is shown here once its link is added.",
+      })),
       {
         kind: "GUIDE", title: "Getting started with the volunteer app", summary: "Booking shifts, finding cover and marking yourself away.", roles: [], order: 1, createdAt: added(2), versionAt: added(2),
         body: "Sample wording for the demo. Satisfy's walk-through videos are added here once they are recorded.\n\nHome shows your next shift and anything that needs doing. Shifts lists what you can book; Cover lists shifts that are short of people.\n\nGoing away? Under Me, Regular slot and away, mark the days and the coordinator finds cover.",
@@ -781,8 +786,8 @@ export async function seedDemo() {
   const fiona = byName("Fiona", "Grant");
   const fionaCover = (await db.assignment.findFirst({ where: { volunteerId: fiona.id, source: "COVER", status: "CONFIRMED" }, include: { shift: { include: { template: true } } } }))!;
   push({ id: fiona.id, first: fiona.first, last: fiona.last, email: fiona.email }, nzInstant(addDays(TODAY, -1), "15:12"), T.coverConfirmed({ firstName: "Fiona", shiftName: fionaCover.shift.template.name, dateISO: dateToISO(fionaCover.shift.date), start: fionaCover.shift.startTime, end: fionaCover.shift.endTime, shiftId: fionaCover.shiftId }));
-  // Jess approved, and invited to set up her sign-in. She has not had her
-  // welcome call yet, so no initial visit is booked.
+  // Jess approved, and invited to set up her sign-in. She has not booked
+  // her initial visit yet.
   push({ id: jess.id, first: jess.first, last: jess.last, email: jess.email }, nzInstant(addDays(TODAY, -2), "09:10"), T.applicationApproved({ firstName: "Jess" }));
   push({ id: jess.id, first: jess.first, last: jess.last, email: jess.email }, nzInstant(addDays(TODAY, -2), "09:11"), T.accountInvite({ firstName: "Jess", expiresDays: 7 }));
   // Harvest callout to the pool, and the season announcement before it.

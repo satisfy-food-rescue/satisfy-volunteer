@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CalendarDays, CheckCircle2, ChevronLeft, GraduationCap, Mail, Phone, Plus, Power, Truck, UserRound, Warehouse, type LucideIcon } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronLeft, GraduationCap, HandHeart, Mail, Phone, Power, Truck, UserRound, Warehouse, type LucideIcon } from "lucide-react";
 import { APPLE } from "@/lib/apple";
 import { GOOGLE } from "@/lib/oauth";
 import { requireAdmin } from "@/lib/session";
 import { shiftName } from "@/lib/roster";
 import { db } from "@/lib/db";
 import { addDays, dateToISO, formatDate, formatDay, formatDayRange, formatInstant, formatTimeRange, isoToDate, todayISO } from "@/lib/dates";
-import { fullName, staffTitle } from "@/lib/domain";
+import { ROLE_SHORT, fullName, staffTitle, volunteerRolesOf } from "@/lib/domain";
 import { inductionFor } from "@/lib/induction-data";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { firstAidRecord } from "@/lib/first-aid";
@@ -15,6 +15,7 @@ import { usualDays } from "@/lib/staff";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip, TrainingChip } from "@/components/shared/status-chip";
 import { FirstAidMark } from "@/components/shared/first-aid-mark";
+import { EmployeeVolunteering } from "@/components/admin/employee-volunteering";
 import { ContactLogForm, FirstAidEditor, NotesEditor, ProfileEditor } from "@/components/admin/volunteer-admin-controls";
 import { EmployeeAccountControls } from "@/components/admin/employee-controls";
 import { TrainingRecord } from "@/components/admin/training-record";
@@ -58,6 +59,7 @@ export default async function EmployeeProfilePage({ params, searchParams }: { pa
   const summary = trainingSummary(statuses);
   const firstAid = firstAidRecord(e, today);
   const agreements = induction.agreements.filter((a) => a.required);
+  const volunteerRoles = volunteerRolesOf(e);
   const active = e.status === "ACTIVE";
   const duties = [
     ...e.staffShifts.map((s) => ({ key: s.id, iso: dateToISO(s.date), time: s.startTime, href: `/admin/roster/${s.id}`, name: shiftName(s), what: staffTitle(s.template.kind), hours: formatTimeRange(s.startTime, s.endTime), draft: s.status === "DRAFT" })),
@@ -84,9 +86,10 @@ export default async function EmployeeProfilePage({ params, searchParams }: { pa
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <Chip tone="info" size="sm">Employee</Chip>
+            {volunteerRoles.length > 0 && <Chip tone="info" size="sm" icon={HandHeart}>Also volunteers: {volunteerRoles.map((r) => ROLE_SHORT[r]).join(", ")}</Chip>}
             {!active && <Chip tone="muted" size="sm" icon={Power}>Inactive</Chip>}
             {summary.required > 0 && <TrainingChip status={summary.worst} size="sm" />}
-            {firstAid.current && <Chip tone="good" size="sm" icon={Plus}>First aider</Chip>}
+            {firstAid.current && <Chip tone="good" size="sm"><FirstAidMark decorative className="size-3.5" /> First aider</Chip>}
             <span className="text-xs text-muted-foreground">Added {formatDate(dateToISO(e.joinedAt))}</span>
           </div>
         </div>
@@ -128,7 +131,7 @@ export default async function EmployeeProfilePage({ params, searchParams }: { pa
                       <p className="font-bold text-ink">{a.document.title}</p>
                       <p className="text-xs text-muted-foreground">
                         {a.signedAt ? `${a.document.acceptance === "READ" ? "Read and understood" : "Signed"} ${formatDate(todayISO(a.signedAt))}` : a.document.acceptance === "READ" ? "Not read yet" : "Not signed yet"}
-                        {a.status === "UPDATED" && ` · version ${a.document.version} to ${a.document.acceptance === "READ" ? "read" : "sign"}`}
+                        {a.status === "UPDATED" && ` · version ${a.document.version} to ${a.document.acceptance === "READ" ? "read" : "sign"}${a.dueISO ? ` by ${formatDate(a.dueISO)}` : ""}`}
                       </p>
                     </div>
                     {a.status === "SIGNED" ? <Chip tone="good" size="sm" icon={CheckCircle2}>{a.document.acceptance === "READ" ? "Read" : "Signed"}</Chip> : <Chip tone={a.status === "UPDATED" ? "warn" : "info"} size="sm">{a.status === "UPDATED" ? "New version" : a.document.acceptance === "READ" ? "To read" : "To sign"}</Chip>}
@@ -185,6 +188,16 @@ export default async function EmployeeProfilePage({ params, searchParams }: { pa
               </ul>
             )}
             <Link href="/admin/shift-types" className="self-start text-sm font-semibold text-teal hover:underline">Change on Shift types</Link>
+          </section>
+
+          <section className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4" aria-labelledby="vol-h">
+            <h2 id="vol-h" className="inline-flex items-center gap-2 text-xl text-ink"><HandHeart className="size-5 text-sky" aria-hidden /> Volunteering</h2>
+            <p className="text-sm text-ink-soft">
+              {volunteerRoles.length > 0
+                ? `${e.firstName} volunteers too, beside their job: they get the callouts for these roles and sign up in the app like any volunteer, once the induction and training for them are done.`
+                : `Employees can volunteer too, such as in the harvest pool. Pick a role and ${e.firstName} gets its callouts and can sign up in the app. They can also join the harvest pool themselves.`}
+            </p>
+            <EmployeeVolunteering employeeId={e.id} firstName={e.firstName} roles={volunteerRoles} />
           </section>
 
           <section className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4" aria-labelledby="fa-h">

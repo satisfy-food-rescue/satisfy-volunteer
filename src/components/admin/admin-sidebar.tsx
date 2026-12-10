@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  Route,
   BookOpen,
   CalendarOff,
   CalendarRange,
@@ -90,6 +91,7 @@ const SECTIONS: { label: string; links: NavLink[] }[] = [
     label: "Set-up",
     links: [
       { href: "/admin/shift-types", label: "Shift types", icon: ListChecks },
+      { href: "/admin/routes", label: "Routes", icon: Route },
       { href: "/admin/agreements", label: "Agreements", icon: FileSignature },
       { href: "/admin/resources", label: "Resources", icon: BookOpen },
       { href: "/admin/coordinators", label: "Coordinators", icon: ShieldCheck },

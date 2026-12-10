@@ -31,12 +31,15 @@ export function safeNextPath(next: string | null | undefined): string | null {
 }
 
 /** The parts of /app an employee (STAFF) can open: the read-only roster,
- *  their training, the agreements and resources aimed at employees, and their
- *  own profile and sign-in. Anything else under /app sends them home. */
-export const STAFF_PATHS = ["/app/roster", "/app/training", "/app/agreements", "/app/policies", "/app/resources", "/app/profile", "/app/security"];
+ *  their training, the agreements and resources aimed at employees, their
+ *  own profile and sign-in, and the harvests, where they can join the pool
+ *  and see what is on. Anything else under /app sends them home. */
+export const STAFF_PATHS = ["/app/roster", "/app/training", "/app/agreements", "/app/policies", "/app/resources", "/app/profile", "/app/security", "/app/harvest"];
 
-export function staffMayVisit(path: string): boolean {
-  return STAFF_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+/** `volunteering`: an employee who volunteers too (Volunteer.alsoVolunteers)
+ *  has the whole volunteer app, as well as the roster. */
+export function staffMayVisit(path: string, volunteering = false): boolean {
+  return volunteering || STAFF_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
 }
 
 /** Where someone's home is: the admin for coordinators, the read-only
@@ -46,13 +49,14 @@ export function homePath(role: AccountRole): string {
 }
 
 /** Where someone lands after signing in. Admins cannot be sent into the
- *  volunteer app by a stale `next`, and volunteers never into /admin; employees
- *  only reach the pages open to them. */
-export function postSignInPath(role: AccountRole, next?: string | null): string {
+ *  volunteer app by a stale `next`, and volunteers never into /admin;
+ *  employees only reach the pages open to them (all of the app when they
+ *  volunteer too). */
+export function postSignInPath({ role, alsoVolunteers }: { role: AccountRole; alsoVolunteers: boolean }, next?: string | null): string {
   const home = homePath(role);
   const safe = safeNextPath(next);
   if (!safe) return home;
   if (role !== "ADMIN" && safe.startsWith("/admin")) return home;
-  if (role === "STAFF" && !staffMayVisit(new URL(safe, "http://same.origin").pathname)) return home;
+  if (role === "STAFF" && !staffMayVisit(new URL(safe, "http://same.origin").pathname, alsoVolunteers)) return home;
   return safe;
 }

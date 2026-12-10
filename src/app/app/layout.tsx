@@ -2,10 +2,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireVolunteer } from "@/lib/session";
 import { homePath, PATH_HEADER, staffMayVisit } from "@/lib/auth-shared";
-import { type NavAudience } from "@/components/app/nav";
+import type { NavAudience } from "@/components/app/nav";
 import { dateToISO, formatMonth, todayISO } from "@/lib/dates";
 import { ORG } from "@/lib/brand";
-import { consentAnswered, harvestOnly } from "@/lib/domain";
+import { consentAnswered, harvestOnly, volunteerRolesOf } from "@/lib/domain";
 import { coverGaps, coverableGaps, trainingContext } from "@/lib/volunteer-data";
 import { offersAttendance } from "@/lib/attendance";
 import { BottomNav } from "@/components/app/bottom-nav";
@@ -22,10 +22,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await requireVolunteer();
   const staff = me.role === "STAFF";
   // Employees read the roster and do their training; the volunteer pages
-  // (booking, cover, slots, induction) are not theirs.
+  // (booking, cover, slots, induction) are only theirs if they volunteer too.
   if (staff) {
     const path = ((await headers()).get(PATH_HEADER) ?? "").split("?")[0]!;
-    if (!staffMayVisit(path)) redirect(homePath("STAFF"));
+    if (!staffMayVisit(path, me.alsoVolunteers)) redirect(homePath("STAFF"));
   }
   const today = todayISO();
   const [gaps, training, attendance] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), offersAttendance(me, today)]);
@@ -44,14 +44,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // browser whole, and the full record holds the coordinator's notes.
   const person = { firstName: me.firstName, lastName: me.lastName };
   const audience: NavAudience = staff ? "staff" : harvestOnly(me) ? "harvest" : "volunteer";
+  // An employee who volunteers too has the induction to do for those roles.
+  const staffBadges = { "/app/training": attention || undefined, ...(me.alsoVolunteers ? { "/app/induction": inductionSteps || undefined, "/app/profile": inductionSteps || undefined } : {}) };
+  const volunteerRoles = staff ? volunteerRolesOf(me) : undefined;
   return (
     <div className="flex min-h-dvh flex-1">
       <AppSidebar
         person={person}
         since={`${staff ? "With Satisfy" : "Volunteer"} since ${formatMonth(dateToISO(me.joinedAt))}`}
-        badges={staff ? { "/app/training": attention || undefined } : badges}
+        badges={staff ? staffBadges : badges}
         audience={audience}
         attendance={attendance}
+        volunteerRoles={volunteerRoles}
         coordinatorEmail={ORG.coordinatorEmail}
         className="hidden lg:flex"
       />
@@ -59,7 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <AppHeader person={person} home={homePath(me.role)} className="lg:hidden" />
         <main id="main" className="@container/app flex flex-1 flex-col">{children}</main>
         <BrandFooter className="mt-4 pb-4" />
-        <BottomNav badges={staff ? { "/app/training": attention || undefined } : badges} audience={audience} className="lg:hidden" />
+        <BottomNav badges={staff ? staffBadges : badges} audience={audience} attendance={attendance} volunteerRoles={volunteerRoles} className="lg:hidden" />
       </div>
     </div>
   );

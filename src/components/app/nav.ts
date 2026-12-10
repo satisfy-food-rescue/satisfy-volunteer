@@ -1,5 +1,5 @@
 import { BookOpen, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, FileSignature, GraduationCap, HandHelping, Home, KeyRound, Sprout, UserRound, type LucideIcon } from "lucide-react";
-import { AGREEMENTS_TITLE, RESOURCES_TITLE } from "@/lib/domain";
+import { AGREEMENTS_TITLE, HARVEST_ROLE, RESOURCES_TITLE, isRegularRole, type VolunteerRole } from "@/lib/domain";
 
 // Where a volunteer can go, written once for the phone's tab bar and the
 // sidebar on wider screens. On a phone the pages about the volunteer sit
@@ -19,12 +19,14 @@ export type NavItem = {
 const HOME: NavItem = { href: "/app", label: "Home", icon: Home, exact: true };
 const TRAINING: NavItem = { href: "/app/training", label: "Training", icon: GraduationCap, badgeNoun: ["module needs doing", "modules need doing"] };
 const HARVEST: NavItem = { href: "/app/harvest", label: "Harvest", icon: Sprout };
+const SHIFTS: NavItem = { href: "/app/shifts", label: "Shifts", icon: CalendarDays };
+const ROSTER: NavItem = { href: "/app/roster", label: "Roster", icon: CalendarRange };
 /** For a harvest's lead, and coordinators. */
 const ATTENDANCE: NavItem = { href: "/app/attendance", label: "Harvest attendance", icon: ClipboardList };
 
 export const PRIMARY_NAV: NavItem[] = [
   HOME,
-  { href: "/app/shifts", label: "Shifts", icon: CalendarDays },
+  SHIFTS,
   { href: "/app/gaps", label: "Cover", icon: HandHelping, badgeNoun: ["shift you can cover", "shifts you can cover"] },
   TRAINING,
 ];
@@ -48,19 +50,28 @@ export type Nav = { primary: NavItem[]; me: NavItem; you: NavItem[] };
  *  employee (paid staff, not in the volunteer pool). */
 export type NavAudience = "volunteer" | "harvest" | "staff";
 
-const STAFF_YOU = ["/app/agreements", "/app/resources", "/app/profile", "/app/security"];
+// Harvest is there so an employee can join the harvest pool.
+const STAFF_YOU = ["/app/harvest", "/app/agreements", "/app/resources", "/app/profile", "/app/security"];
 
 /** What a volunteer's navigation holds. Harvest-only volunteers never book
  *  warehouse or driver shifts, cover or hold a regular slot, so they get
  *  Home, Harvest, Training and Me, with Harvest as a tab of its own. Harvest
  *  attendance is there for a harvest's lead and for coordinators. Employees
- *  get the roster, their training and Me. */
-export function navFor(audience: NavAudience, attendance = false): Nav {
+ *  get the roster, their training and Me. An employee who volunteers too
+ *  (`volunteerRoles`) also gets Shifts for regular roles, Harvest as a tab
+ *  when they are in the harvest pool, their induction and their regular
+ *  slot. */
+export function navFor(audience: NavAudience, attendance = false, volunteerRoles: readonly VolunteerRole[] = []): Nav {
   if (audience === "staff") {
+    const harvest = volunteerRoles.includes(HARVEST_ROLE);
+    const regular = volunteerRoles.some(isRegularRole);
+    const volunteering = volunteerRoles.length > 0;
+    const paths = [...STAFF_YOU, ...(volunteering ? ["/app/induction"] : []), ...(regular ? ["/app/slot"] : [])].filter((p) => !(harvest && p === HARVEST.href));
+    const you = [...(attendance ? [ATTENDANCE] : []), ...YOU_NAV.filter((i) => paths.includes(i.href))];
     return {
-      primary: [{ href: "/app/roster", label: "Roster", icon: CalendarRange }, TRAINING],
-      me: { ...ME_TAB, badgeNoun: undefined, also: STAFF_YOU.filter((p) => p !== ME_TAB.href) },
-      you: YOU_NAV.filter((i) => STAFF_YOU.includes(i.href)),
+      primary: [ROSTER, ...(regular ? [{ ...SHIFTS, also: ["/app/gaps"] }] : []), ...(harvest ? [{ ...HARVEST, also: regular ? [] : ["/app/shifts"] }] : []), TRAINING],
+      me: { ...ME_TAB, badgeNoun: volunteering ? ME_TAB.badgeNoun : undefined, also: you.map((i) => i.href).filter((p) => p !== ME_TAB.href) },
+      you,
     };
   }
   const harvestOnly = audience === "harvest";

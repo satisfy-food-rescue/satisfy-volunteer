@@ -10,7 +10,7 @@ import type { SignUpField, SignUpInput } from "@satisfy/core/api";
 import type { Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
 import { todayISO } from "./dates";
-import { HARVEST_ROLE, INITIAL_VISIT_CODE, ROLE_LABEL, SHIFT_KINDS, TRAINING_ROLE, fullName, isRegularRole, normaliseEmail, sortRoles, type ApplicationSource, type VolunteerRole } from "./domain";
+import { HARVEST_ROLE, ROLE_LABEL, SHIFT_KINDS, TRAINING_ROLE, fullName, isRegularRole, normaliseEmail, sortRoles, type ApplicationSource, type VolunteerRole } from "./domain";
 import { changeRoles, openRolePeriods } from "./roles";
 import { sendSignInLink } from "./auth";
 import type { ActionResult } from "./volunteer-actions";
@@ -172,9 +172,9 @@ export async function approveSignUp(actor: Actor, id: string): Promise<ActionRes
   const existing = await db.volunteer.findUnique({ where: { email } });
   if (existing?.status === "ACTIVE") return { ok: false, error: `${fullName(existing)} already has an active account with this email. Decline this application and update their profile instead.` };
   const roles = startingRoles(app.interests);
-  // Harvest volunteers skip the initial visit, so are never pencilled in.
+  // Harvest volunteers skip the initial visit. Everyone else books their own,
+  // online, once their induction is done.
   const harvestOnly = !roles.includes(TRAINING_ROLE);
-  const induction = harvestOnly ? null : await db.trainingSession.findFirst({ where: { startsAt: { gte: new Date() }, module: { code: INITIAL_VISIT_CODE } }, include: { rsvps: { where: { status: "GOING" } } }, orderBy: { startsAt: "asc" } });
   // Undefined leaves a returning volunteer's existing value alone.
   const details = {
     firstName: app.firstName, lastName: app.lastName, phone: app.phone ?? undefined, suburb: app.suburb ?? undefined, birthYear: app.birthYear ?? undefined,
@@ -192,10 +192,6 @@ export async function approveSignUp(actor: Actor, id: string): Promise<ActionRes
     await openRolePeriods(tx, created.id, roles);
     return created;
   });
-  const visit = induction && (induction.rsvps.length < induction.capacity || induction.rsvps.some((r) => r.volunteerId === volunteer.id)) ? induction : null;
-  if (visit) {
-    await db.sessionRsvp.upsert({ where: { sessionId_volunteerId: { sessionId: visit.id, volunteerId: volunteer.id } }, create: { sessionId: visit.id, volunteerId: volunteer.id, status: "GOING" }, update: { status: "GOING" } });
-  }
   await db.application.update({ where: { id }, data: { status: "APPROVED", reviewedAt: new Date(), volunteerId: volunteer.id, ...(actor ? {} : { reviewNote: "Approved automatically: harvests only" }) } });
   // What they were sent as an applicant joins their communication history.
   await db.email.updateMany({ where: { applicationId: id, volunteerId: null }, data: { volunteerId: volunteer.id } });
@@ -204,7 +200,7 @@ export async function approveSignUp(actor: Actor, id: string): Promise<ActionRes
       ? { volunteerId: volunteer.id, authorId: actor?.id ?? null, kind: "STATUS_CHANGED", summary: `Signed up again. ${actor ? "Application approved" : "Signed up for harvests, so approved automatically,"} and account reactivated${wasCoordinator ? " as a volunteer, without coordinator access" : ""}.` }
       : { volunteerId: volunteer.id, authorId: actor?.id ?? null, kind: "ACCOUNT_CREATED", summary: actor ? "Application approved." : "Signed up for harvests, so approved automatically into the harvest pool." },
   });
-  await queueEmail(volunteer, T.applicationApproved({ firstName: volunteer.firstName, inductionAt: visit?.startsAt, inductionLocation: visit?.location, harvestOnly }));
+  await queueEmail(volunteer, T.applicationApproved({ firstName: volunteer.firstName, harvestOnly }));
   const invited = await sendSignInLink(volunteer, volunteer.passwordHash || volunteer.lastSignInAt ? "PASSWORD_RESET" : "INVITE");
-  return { ok: true, message: `${app.firstName} approved. ${existing ? `Their old account is active again${wasCoordinator ? ", as a volunteer" : ""}` : "Account created"}${visit ? " and pencilled into the next initial visit" : ""}.${invited ? "" : " The sign-in invite could not be sent; resend it from their profile."}` };
+  return { ok: true, message: `${app.firstName} approved. ${existing ? `Their old account is active again${wasCoordinator ? ", as a volunteer" : ""}` : "Account created"}.${invited ? "" : " The sign-in invite could not be sent; resend it from their profile."}` };
 }

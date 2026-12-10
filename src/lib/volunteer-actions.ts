@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Document, Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
 import { addMonths, daysBetween, isoToDate, todayISO, dateToISO } from "./dates";
-import { ABSENCE_REASON_LABEL, HARVEST_ROLE, TRAINING_ROLE, fullName, type VolunteerRole } from "./domain";
+import { ABSENCE_REASON_LABEL, HARVEST_ROLE, TRAINING_ROLE, fullName, volunteerRolesOf, type VolunteerRole } from "./domain";
 import { eligibilityFor, sessionUnwantedReason } from "./training";
 import { changeRoles } from "./roles";
 import { trainingLock } from "./induction";
@@ -277,7 +277,7 @@ export const acknowledgeSchema = z.object({ version: z.number().int().min(1) });
  *  ticked, and the record does not show anywhere. */
 export async function acknowledgeDocument(me: Volunteer, documentId: string, version: number): Promise<ActionResult> {
   const doc = await db.document.findUnique({ where: { id: documentId } });
-  if (!doc || doc.archived || doc.kind !== "POLICY" || (doc.roles.length > 0 && !doc.roles.some((r) => me.roles.includes(r)))) {
+  if (!doc || doc.archived || (doc.kind !== "POLICY" && doc.kind !== "HEALTH_SAFETY") || (doc.roles.length > 0 && !doc.roles.some((r) => me.roles.includes(r)))) {
     return { ok: false, error: "That policy is no longer available.", notFound: true };
   }
   if (doc.version !== version) return { ok: false, error: `The ${doc.title} has just been updated. Read the new version, then confirm.` };
@@ -296,6 +296,9 @@ export async function setHarvestPool(me: Volunteer, inPool: boolean): Promise<Ac
   const next: VolunteerRole[] = inPool ? [...roles, HARVEST_ROLE] : roles.filter((r) => r !== HARVEST_ROLE);
   if (next.length === 0) return { ok: false, error: "Harvests are your only role, so ask the coordinator if you'd like to stop volunteering." };
   const { added, removed } = await changeRoles(me.id, roles, next);
+  // An employee who joins the pool volunteers too, and is in the volunteer
+  // lists while they hold a volunteer role.
+  if (me.role === "STAFF") await db.volunteer.update({ where: { id: me.id }, data: { alsoVolunteers: volunteerRolesOf({ roles: next }).length > 0 } });
   if (added.length + removed.length > 0) {
     await db.contactLog.create({ data: { volunteerId: me.id, authorId: me.id, kind: "ROLES_CHANGED", summary: inPool ? "Joined the harvest pool." : "Left the harvest pool." } });
   }

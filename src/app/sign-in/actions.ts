@@ -35,7 +35,7 @@ export async function signInWithPassword(_prev: SignInState, formData: FormData)
   if (!result.ok) return { error: result.error, email: typed, invalid: result.mismatch === true };
   const { volunteer } = result;
   await createSession(volunteer.id);
-  redirect(postSignInPath(volunteer.role, parsed.data.next));
+  redirect(postSignInPath(volunteer, parsed.data.next));
 }
 
 /** `invalid` marks the email field as wrong, as opposed to a rate limit. */

@@ -67,6 +67,16 @@ export const STAFF_ROLE: VolunteerRole = "STAFF";
  *  comes with an employee account. */
 export const VOLUNTEER_ROLE_CHOICES = VOLUNTEER_ROLES.filter((r) => r !== "STAFF");
 
+/** The volunteer roles an employee can hold beside Employee, to volunteer
+ *  too, most often in the harvest pool. Not In training: that is for new
+ *  volunteers working towards a role. */
+export const EMPLOYEE_VOLUNTEER_ROLES = VOLUNTEER_ROLES.filter((r) => r !== "STAFF" && r !== "TRAINING");
+
+/** What someone volunteers as, leaving out Employee. */
+export function volunteerRolesOf(v: { roles: readonly VolunteerRole[] }): VolunteerRole[] {
+  return v.roles.filter((r) => r !== STAFF_ROLE);
+}
+
 /** The roles a coordinator gives after training. */
 export const REGULAR_ROLES = ["WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT"] as const satisfies readonly VolunteerRole[];
 
@@ -343,9 +353,10 @@ export const CONTACT_LOG_LABEL: Record<ContactLogKind, string> = {
 
 /** An agreement is accepted during induction. Everything else is a
  *  resource: there to look at whenever a volunteer likes, never ticked. */
-export type DocumentKind = "AGREEMENT" | "POLICY" | "GUIDE" | "OTHER";
+export type DocumentKind = "AGREEMENT" | "HEALTH_SAFETY" | "POLICY" | "GUIDE" | "OTHER";
 export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
   AGREEMENT: "Agreement",
+  HEALTH_SAFETY: "Health and safety",
   POLICY: "Policy",
   GUIDE: "Guide or video",
   OTHER: "More from Satisfy",
@@ -353,12 +364,17 @@ export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
 
 export type ResourceKind = Exclude<DocumentKind, "AGREEMENT">;
 /** The sections of the Resources page, in order. */
-export const RESOURCE_KINDS = ["POLICY", "GUIDE", "OTHER"] as const satisfies readonly ResourceKind[];
+export const RESOURCE_KINDS = ["HEALTH_SAFETY", "POLICY", "GUIDE", "OTHER"] as const satisfies readonly ResourceKind[];
 export const RESOURCE_SECTION: Record<ResourceKind, { title: string; hint: string }> = {
-  POLICY: { title: "Policies", hint: "Health and safety, conduct and how we work." },
+  HEALTH_SAFETY: { title: "Health and safety", hint: "Keeping safe at the warehouse, on the road and at harvests." },
+  POLICY: { title: "Policies", hint: "Conduct, privacy and how we work." },
   GUIDE: { title: "Guides and videos", hint: "How to use the volunteer app and website, and how-tos." },
   OTHER: { title: "More from Satisfy", hint: "The annual report, newsletters and more." },
 };
+/** Policies are many (Satisfy has over 30), so they sit on a page of their
+ *  own, one tap from Resources, and do not crowd out the rest. The value is
+ *  the page's path under Resources, on the website and in the app. */
+export const RESOURCE_OWN_PAGE: Partial<Record<ResourceKind, string>> = { POLICY: "policies" };
 export const isResourceKind = (kind: DocumentKind): kind is ResourceKind => kind !== "AGREEMENT";
 /** A resource shows as new for this many days after it is added. */
 export const RESOURCE_NEW_DAYS = 14;
@@ -405,7 +421,7 @@ export const MOJ_RENEWAL_DAYS = 60;
 export const MOJ_CHECK_URL = "https://www.justice.govt.nz/criminal-records/get-your-own/";
 
 /** The first in-person training stage. New volunteers cannot book shifts until
- *  it is done, and the coordinator often books it during the welcome call. */
+ *  it is done. They book it themselves, online, once their induction is done. */
 export const INITIAL_VISIT_CODE = "INITIAL_VISIT";
 
 /** Days before expiry at which a module flips from Complete to Due soon. */

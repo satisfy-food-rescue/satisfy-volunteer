@@ -21,5 +21,5 @@ export async function finishPasskeySignIn(response: AuthenticationResponseJSON, 
   const result = await verifyPasskeySignIn(response, expectedChallenge);
   if (!result.ok) return result;
   await createSession(result.volunteer.id);
-  return { ok: true, redirectTo: postSignInPath(result.volunteer.role, next) };
+  return { ok: true, redirectTo: postSignInPath(result.volunteer, next) };
 }

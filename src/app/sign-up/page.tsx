@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SignUpPage() {
   const user = await currentUser();
-  if (user) redirect(postSignInPath(user.role, null));
+  if (user) redirect(postSignInPath(user, null));
   return (
     <SignedOutFrame width="form">
       <SignUpForm />

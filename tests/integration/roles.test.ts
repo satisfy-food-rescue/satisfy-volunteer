@@ -5,6 +5,8 @@ import { addDays, dateToISO, isoToDate, todayISO } from "@/lib/dates";
 import { changeRoles, openRolePeriods } from "@/lib/roles";
 import { requestRoleChange, setHarvestPool } from "@/lib/volunteer-actions";
 import { volunteerReport } from "@/lib/volunteer-report";
+import { setEmployeeVolunteering } from "@/lib/staff";
+import { IN_POOL } from "@/lib/pool";
 import { makeVolunteer, resetDb } from "./helpers";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -37,6 +39,40 @@ describe("role history", () => {
     const harvest = await db.rolePeriod.findMany({ where: { volunteerId: v.id, role: "HARVEST" } });
     expect(harvest).toHaveLength(1);
     expect(harvest[0]!.endedOn).not.toBeNull();
+  });
+
+  it("lets an employee volunteer too, and puts them in the pool only while they do", async () => {
+    const admin = await makeVolunteer({ role: "ADMIN" });
+    const sam = await db.volunteer.create({ data: { firstName: "Sam", lastName: "Staff", email: "sam@staff.example.org", role: "STAFF", roles: ["STAFF"] } });
+    const inPool = async () => (await db.volunteer.count({ where: { id: sam.id, ...IN_POOL } })) === 1;
+    const samNow = async () => {
+      const v = await db.volunteer.findUniqueOrThrow({ where: { id: sam.id } });
+      return { role: v.role, roles: [...v.roles].sort(), alsoVolunteers: v.alsoVolunteers };
+    };
+
+    expect(await setEmployeeVolunteering(admin, { employeeId: sam.id, roles: ["HARVEST", "WAREHOUSE"] })).toMatchObject({ ok: true, message: expect.stringContaining("Sam volunteers too") });
+    expect(await samNow()).toEqual({ role: "STAFF", roles: ["HARVEST", "STAFF", "WAREHOUSE"], alsoVolunteers: true });
+    expect(await inPool()).toBe(true);
+    expect(await db.contactLog.findFirstOrThrow({ where: { volunteerId: sam.id } })).toMatchObject({ kind: "ROLES_CHANGED", authorId: admin.id });
+    expect(await setEmployeeVolunteering(admin, { employeeId: sam.id, roles: ["HARVEST", "WAREHOUSE"] })).toEqual({ ok: true, message: "No change." });
+
+    // Leaving the harvest pool from the app keeps them volunteering in the warehouse.
+    await setHarvestPool(await db.volunteer.findUniqueOrThrow({ where: { id: sam.id } }), false);
+    expect(await samNow()).toEqual({ role: "STAFF", roles: ["STAFF", "WAREHOUSE"], alsoVolunteers: true });
+
+    expect(await setEmployeeVolunteering(admin, { employeeId: sam.id, roles: [] })).toMatchObject({ ok: true });
+    expect(await samNow()).toEqual({ role: "STAFF", roles: ["STAFF"], alsoVolunteers: false });
+    expect(await inPool()).toBe(false);
+
+    // An employee can join the harvest pool themselves.
+    await setHarvestPool(await db.volunteer.findUniqueOrThrow({ where: { id: sam.id } }), true);
+    expect(await samNow()).toEqual({ role: "STAFF", roles: ["HARVEST", "STAFF"], alsoVolunteers: true });
+    expect(await inPool()).toBe(true);
+
+    // Only employees, and only volunteer roles.
+    const vol = await makeVolunteer();
+    expect(await setEmployeeVolunteering(admin, { employeeId: vol.id, roles: ["HARVEST"] })).toMatchObject({ ok: false, notFound: true });
+    expect(await setEmployeeVolunteering(admin, { employeeId: sam.id, roles: ["STAFF" as never] })).toMatchObject({ ok: false });
   });
 
   it("asks the coordinators when a harvest-only volunteer would like to help regularly, without changing roles", async () => {

@@ -77,7 +77,7 @@ describe("a stage marked not applicable", () => {
 });
 
 describe("the job description", () => {
-  const doc = (over: Partial<Document> & Pick<Document, "id" | "title">): Document => ({ kind: "AGREEMENT", acceptance: "SIGN", summary: "", url: null, body: null, roles: ["TRAINING", "WAREHOUSE"], version: 1, versionNote: null, versionAt: new Date(), order: 0, archived: false, createdAt: new Date(), updatedAt: new Date(), ...over });
+  const doc = (over: Partial<Document> & Pick<Document, "id" | "title">): Document => ({ kind: "AGREEMENT", acceptance: "SIGN", summary: "", url: null, body: null, roles: ["TRAINING", "WAREHOUSE"], version: 1, versionNote: null, versionAt: new Date(), graceUntil: null, order: 0, archived: false, createdAt: new Date(), updatedAt: new Date(), ...over });
   const agreement = doc({ id: "a", title: "Volunteer Agreement" });
   const job = doc({ id: "j", title: "Volunteer Job Description", acceptance: "READ" });
 

@@ -506,6 +506,10 @@ export type DocumentItem = {
   readISO: string | null;
   /** An agreement to sign or read (again). */
   needsAction: boolean;
+  /** A new version within its grace period: the date (YYYY-MM-DD) to accept
+   *  it by. Until then it is still to do, but bookings carry on. Null when
+   *  it is needed before the next booking, or nothing is needed. */
+  dueISO: string | null;
 };
 
 /** GET /api/mobile/induction */

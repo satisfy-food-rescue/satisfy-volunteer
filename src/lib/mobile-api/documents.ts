@@ -11,7 +11,7 @@ import type { Document, Volunteer } from "@/generated/prisma/client";
 /** Google's viewer for a Drive document, else the link itself. */
 const viewUrl = (d: Pick<Document, "url">) => (d.url ? (documentEmbedUrl(d.url) ?? d.url) : null);
 
-export function documentItem({ document: d, readVersion, readAt, needsAction }: VolunteerDocument): DocumentItem {
+export function documentItem({ document: d, readVersion, readAt, needsAction, dueISO }: VolunteerDocument): DocumentItem {
   return {
     id: d.id,
     kind: d.kind === "AGREEMENT" ? "AGREEMENT" : "POLICY",
@@ -27,6 +27,7 @@ export function documentItem({ document: d, readVersion, readAt, needsAction }: 
     readVersion,
     readISO: readAt ? todayISO(readAt) : null,
     needsAction,
+    dueISO,
   };
 }
 
@@ -51,7 +52,7 @@ export function resourceItem({ document: d, isNew }: VolunteerResource): Resourc
 export async function legacyPolicyItems(me: Pick<Volunteer, "id" | "roles">): Promise<DocumentItem[]> {
   const [agreements, resources] = await Promise.all([agreementsFor(me), resourcesFor(me)]);
   const policies = resources
-    .filter((r) => r.document.kind === "POLICY")
-    .map((r): VolunteerDocument => ({ document: r.document, readVersion: null, readAt: null, needsAction: false }));
+    .filter((r) => r.document.kind === "POLICY" || r.document.kind === "HEALTH_SAFETY")
+    .map((r): VolunteerDocument => ({ document: r.document, readVersion: null, readAt: null, needsAction: false, dueISO: null }));
   return [...agreements, ...policies].map(documentItem);
 }

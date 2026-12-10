@@ -52,5 +52,5 @@ export async function setPasswordWithToken(_prev: SetPasswordState, formData: Fo
   if (!used) return { error: EXPIRED };
 
   await createSession(token.volunteerId);
-  redirect(postSignInPath(token.volunteer.role, null));
+  redirect(postSignInPath(token.volunteer, null));
 }

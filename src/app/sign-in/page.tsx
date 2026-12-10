@@ -19,7 +19,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const { next: rawNext, error, email, deleted } = await searchParams;
   const next = safeNextPath(rawNext);
   const user = await currentUser();
-  if (user) redirect(postSignInPath(user.role, next));
+  if (user) redirect(postSignInPath(user, next));
   if (isDemo()) return <DemoPersonas />;
   const notice = isProviderSignInError(error) ? providerSignInMessage(error, email ?? null) : null;
 

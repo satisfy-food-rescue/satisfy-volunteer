@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 
-import { AGREEMENTS_TITLE, RESOURCES_TITLE } from "@satisfy/core/domain";
+import { AGREEMENTS_TITLE, RESOURCES_TITLE, RESOURCE_SECTION } from "@satisfy/core/domain";
 
 import { useSession } from "@/lib/queries";
 import { font, useTheme } from "@/theme";
@@ -82,6 +82,7 @@ export default function TabStackLayout({ segment }: { segment: string }) {
       <Stack.Screen name="agreements/index" options={{ title: AGREEMENTS_TITLE }} />
       <Stack.Screen name="agreements/[id]" options={{ title: "" }} />
       <Stack.Screen name="resources/index" options={{ title: RESOURCES_TITLE }} />
+      <Stack.Screen name="resources/policies" options={{ title: RESOURCE_SECTION.POLICY.title }} />
       <Stack.Screen name="resources/[id]" options={{ title: "" }} />
       <Stack.Screen name="attendance/index" options={{ title: "Harvest attendance" }} />
       <Stack.Screen name="attendance/[id]" options={{ title: "" }} />

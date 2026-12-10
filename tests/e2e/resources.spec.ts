@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { signInAs } from "./support/auth";
 
-// Agreements stand alone; policies sit in Resources with guides, videos and
-// more from Satisfy, never ticked. A new resource can tell volunteers.
+// Agreements stand alone; health and safety, policies (on a page of their
+// own), guides, videos and more from Satisfy sit in Resources, never ticked.
+// A new resource can tell volunteers.
 test("a coordinator adds a video to Resources, and a volunteer is told and can watch it", async ({ page }) => {
   await signInAs(page, "phillipa");
   await page.goto("/admin/resources");
@@ -26,9 +27,15 @@ test("a coordinator adds a video to Resources, and a volunteer is told and can w
   await page.goto("/app/policies");
   await expect(page).toHaveURL(/\/app\/resources$/);
   await expect(page.getByRole("heading", { level: 1, name: "Resources" })).toBeVisible();
-  const policies = page.getByRole("region", { name: "Policies" });
-  await expect(policies.getByRole("link", { name: /Health and Safety Policy/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Health and safety" }).getByRole("link", { name: /Health and Safety Policy/ })).toBeVisible();
   await expect(page.getByText("To read")).toHaveCount(0);
+  await page.getByRole("region", { name: "Policies" }).getByRole("link", { name: /All policies/ }).click();
+  await expect(page).toHaveURL(/\/app\/resources\/policies$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Policies" })).toBeVisible();
+  await page.getByRole("link", { name: /Code of Conduct/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Code of Conduct" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Policies/ }).first()).toHaveAttribute("href", "/app/resources/policies");
+  await page.goto("/app/resources");
 
   const guide = page.getByRole("region", { name: "Guides and videos" }).getByRole("link", { name: /How to swap a shift/ });
   await expect(guide.getByText("New", { exact: true })).toBeVisible();

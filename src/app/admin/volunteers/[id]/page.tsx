@@ -110,6 +110,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
             {inTraining(v) && <Chip tone="info" size="sm" icon={GraduationCap}>In training</Chip>}
             {v.isRegular && <Chip tone="good" size="sm" icon={CalendarCheck}>Regular</Chip>}
             {inHarvestPool(v) && <Chip tone="info" size="sm" icon={Sprout}>Harvest pool</Chip>}
+            {firstAid.current && <Chip tone="good" size="sm"><FirstAidMark decorative className="size-3.5" /> First aider</Chip>}
             {v.lastMinuteOk && <Chip tone="neutral" size="sm" icon={Zap}>Last-minute OK</Chip>}
             <span className="text-xs text-muted-foreground">Joined {formatDate(dateToISO(v.joinedAt))}</span>
           </div>
@@ -135,7 +136,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
             ) : (
               <>
                 <p className="font-bold text-status-info">{v.firstName} has not had an initial visit yet</p>
-                <p className="text-sm text-ink-soft">Give {v.firstName} a welcome call{v.phone ? <> on <span className="tabular font-semibold">{v.phone}</span></> : null} and book a time that suits. They cannot book shifts until it is done.</p>
+                <p className="text-sm text-ink-soft">{v.firstName} books one from the Training tab once their induction is done, or you can book one for them. They cannot book shifts until it is done.</p>
               </>
             )}
           </div>
@@ -183,7 +184,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
                     <p className="font-bold text-ink">{a.document.title}</p>
                     <p className="text-xs text-muted-foreground">
                       {a.signedAt ? `${a.document.acceptance === "READ" ? "Read and understood" : "Signed"} ${formatDate(todayISO(a.signedAt))}${a.signedVersion && a.signedVersion > 1 ? `, version ${a.signedVersion}` : ""}` : a.document.acceptance === "READ" ? "Not read yet" : "Not signed yet"}
-                      {a.status === "UPDATED" && ` · version ${a.document.version} to ${a.document.acceptance === "READ" ? "read" : "sign"}`}
+                      {a.status === "UPDATED" && ` · version ${a.document.version} to ${a.document.acceptance === "READ" ? "read" : "sign"}${a.dueISO ? ` by ${formatDate(a.dueISO)}` : ""}`}
                     </p>
                   </div>
                   {a.status === "SIGNED" ? <Chip tone="good" size="sm" icon={CheckCircle2}>{a.document.acceptance === "READ" ? "Read" : "Signed"}</Chip> : <Chip tone={a.status === "UPDATED" ? "warn" : "info"} size="sm">{a.status === "UPDATED" ? "New version" : a.document.acceptance === "READ" ? "To read" : "To sign"}</Chip>}

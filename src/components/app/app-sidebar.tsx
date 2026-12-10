@@ -6,6 +6,7 @@ import { Mail } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { badgeLabel, isActive, navFor, type NavAudience, type NavBadges, type NavItem } from "./nav";
+import type { VolunteerRole } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 function NavLink({ item, pathname, badge }: { item: NavItem; pathname: string; badge?: number }) {
@@ -43,6 +44,7 @@ export function AppSidebar({
   badges = {},
   audience = "volunteer",
   attendance = false,
+  volunteerRoles,
   coordinatorEmail,
   className,
 }: {
@@ -54,11 +56,13 @@ export function AppSidebar({
   audience?: NavAudience;
   /** Offers Harvest attendance (a harvest's lead, or a coordinator). */
   attendance?: boolean;
+  /** An employee's volunteer roles, when they volunteer too. */
+  volunteerRoles?: VolunteerRole[];
   coordinatorEmail: string;
   className?: string;
 }) {
   const pathname = usePathname();
-  const nav = navFor(audience, attendance);
+  const nav = navFor(audience, attendance, volunteerRoles);
   return (
     <aside className={cn("sticky top-0 h-dvh w-64 shrink-0 flex-col border-r border-border bg-card", className)}>
       <div className="px-6 pb-4 pt-6">

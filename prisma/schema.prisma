@@ -224,6 +224,7 @@ enum ContactLogKind {
 // anything else from Satisfy (the annual report).
 enum DocumentKind {
   AGREEMENT
+  HEALTH_SAFETY
   POLICY
   GUIDE
   OTHER
@@ -980,6 +981,10 @@ model Document {
   // What changed, from the coordinator, shown with the new version.
   versionNote      String?
   versionAt        DateTime                  @default(now())
+  // Agreements: volunteers who accepted an earlier version can keep booking
+  // until this date before they accept the current one. Set when a version
+  // is published; null asks for it before their next booking.
+  graceUntil       DateTime?                 @db.Date
   order            Int                       @default(0)
   archived         Boolean                   @default(false)
   createdAt        DateTime                  @default(now())

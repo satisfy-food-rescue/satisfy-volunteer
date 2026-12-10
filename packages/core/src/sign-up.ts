@@ -16,16 +16,36 @@ export const SIGN_UP_HINT = {
 /** Around a link to the privacy policy. */
 export const SIGN_UP_PRIVACY = { before: "I have read the", link: "privacy policy", after: "and am happy for Satisfy to keep these details to arrange my volunteering." } as const;
 
-export type SignUpStep = { key: "read" | "invite" | "call" | "book"; title: string; body: string };
+export type SignUpStep = { key: "read" | "invite" | "induction" | "visit" | "training" | "book"; title: string; body: string };
 
-/** What happens after signing up, shown on the thank-you screen. */
-export function signUpSteps(email: string): SignUpStep[] {
+/** Harvests and nothing else: approved straight away into the harvest pool,
+ *  with no initial visit (the server's startingRoles agrees). */
+export function harvestOnlySignUp(interests: readonly string[]): boolean {
+  return interests.includes("HARVEST") && interests.every((r) => r === "HARVEST");
+}
+
+const INDUCTION_STEP: SignUpStep = { key: "induction", title: "You do your online induction", body: "In the app: sign the agreements and complete the other induction steps." };
+
+/** What happens after signing up, shown on the thank-you screen. No phone
+ *  call: the induction is online, then the volunteer books their own
+ *  initial visit. Harvest volunteers have no initial visit and no review. */
+export function signUpSteps(email: string, harvestOnly = false): SignUpStep[] {
+  if (harvestOnly) {
+    return [
+      { key: "invite", title: "You get your sign-in invite", body: `We email ${email} a link to set up your account in the Satisfy volunteer app.` },
+      INDUCTION_STEP,
+      { key: "training", title: "You do the harvest training", body: "It is online too, in the app." },
+      { key: "book", title: "You sign up for a harvest", body: "We let you know about each harvest as it comes up, and you sign up in the app." },
+    ];
+  }
   return [
     { key: "read", title: "We read your application", body: `Our volunteer coordinator looks at every application. We have emailed a confirmation to ${email}.` },
     { key: "invite", title: "You get your sign-in invite", body: "Once you are approved, we email you a link to set up your account in the Satisfy volunteer app." },
-    { key: "call", title: "We give you a call", body: "To say hello and book your initial visit to the warehouse, where you meet the team and get shown around." },
-    { key: "book", title: "You book your first shift", body: "After your initial visit you can book shifts and choose a regular slot in the app." },
+    INDUCTION_STEP,
+    { key: "visit", title: "You book your initial visit", body: "Choose a time in the app to visit the warehouse, meet the team and get shown around." },
+    { key: "book", title: "You book your first shift", body: "Once your in-person training is done you can book shifts and choose a regular slot in the app." },
   ];
 }
 
 export const SIGN_UP_THANKS = "We have your application and will be in touch soon. Here is what happens next.";
+export const SIGN_UP_THANKS_HARVEST = "Thanks for joining our harvest pool. Here is what happens next.";

@@ -9,7 +9,7 @@ const TODAY = "2026-11-05";
 const CHECK_ROLES = ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"] as const;
 
 function doc(over: Partial<Document> & Pick<Document, "id" | "title">): Document {
-  return { kind: "AGREEMENT", acceptance: "SIGN", summary: "", url: null, body: null, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER", "HARVEST"], version: 1, versionNote: null, versionAt: new Date(), order: 0, archived: false, createdAt: new Date(), updatedAt: new Date(), ...over };
+  return { kind: "AGREEMENT", acceptance: "SIGN", summary: "", url: null, body: null, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER", "HARVEST"], version: 1, versionNote: null, versionAt: new Date(), graceUntil: null, order: 0, archived: false, createdAt: new Date(), updatedAt: new Date(), ...over };
 }
 const checked = (iso: string) => ({ checkedOn: isoToDate(iso) });
 const signed = (documentId: string, version: number) => ({ documentId, version, createdAt: new Date("2026-01-01T00:00:00Z") });
@@ -53,6 +53,22 @@ describe("induction", () => {
     const done = inductionStatus({ roles: ["WAREHOUSE"] }, { ...input, checks: [checked("2025-06-01")], acknowledgements: [signed("a", 1), signed("c", 2)] }, TODAY);
     expect(done).toMatchObject({ complete: true, outstanding: 0 });
     expect(inductionToDo(done)).toBe("");
+  });
+
+  it("lets a new version wait until its grace period ends for those who accepted an earlier one", () => {
+    const graced = { ...input, agreements: [agreement, { ...confidentiality, graceUntil: isoToDate("2027-01-05") }, harvestOnly] };
+    const i = inductionStatus({ roles: ["WAREHOUSE"] }, { ...graced, checks: [checked("2025-06-01")], acknowledgements: [signed("a", 1), signed("c", 1)] }, TODAY);
+    expect(i).toMatchObject({ complete: true, outstanding: 1 });
+    expect(i.agreements.find((a) => a.document.id === "c")).toMatchObject({ status: "UPDATED", dueISO: "2027-01-05" });
+    expect(inductionBlockers(i, ["WAREHOUSE"])).toEqual([]);
+    // Once it ends, it is needed before the next booking.
+    const after = inductionStatus({ roles: ["WAREHOUSE"] }, { ...graced, checks: [checked("2025-06-01")], acknowledgements: [signed("a", 1), signed("c", 1)] }, "2027-01-06");
+    expect(after).toMatchObject({ complete: false, outstanding: 1 });
+    expect(inductionBlockers(after, ["WAREHOUSE"])).toEqual(["Sign the updated Confidentiality Agreement first"]);
+    // Someone who never signed it needs it straight away.
+    const fresh = inductionStatus({ roles: ["WAREHOUSE"] }, { ...graced, checks: [checked("2025-06-01")], acknowledgements: [signed("a", 1)] }, TODAY);
+    expect(fresh.agreements.find((a) => a.document.id === "c")).toMatchObject({ status: "UNSIGNED", dueISO: null });
+    expect(inductionBlockers(fresh, ["WAREHOUSE"])).toEqual(["Sign the Confidentiality Agreement first"]);
   });
 
   it("still counts as complete while a check is only due for renewal", () => {
