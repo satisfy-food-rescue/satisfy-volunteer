@@ -57,6 +57,14 @@ describe("Sign in with Apple", () => {
     expect((await db.oAuthAccount.findFirstOrThrow({ where: { provider: APPLE } })).email).toBe("margaret@example.nz");
   });
 
+  it("follows someone whose Apple id changed, once Apple vouches for their email", async () => {
+    const v = await makeVolunteer({ email: "margaret@example.nz" });
+    await db.oAuthAccount.create({ data: { volunteerId: v.id, provider: APPLE, providerAccountId: "001.old-team", email: RELAY } });
+    expect(await signInWithApple(apple({ email: "margaret@example.nz", emailVerified: false }))).toMatchObject({ ok: false });
+    expect(await signInWithApple(apple({ email: "margaret@example.nz" }))).toMatchObject({ ok: true, volunteer: { id: v.id } });
+    expect(await db.oAuthAccount.findMany()).toMatchObject([{ volunteerId: v.id, providerAccountId: "001.apple", email: "margaret@example.nz" }]);
+  });
+
   it("is a separate link from Google for the same person", async () => {
     const v = await makeVolunteer({ email: "margaret@example.nz" });
     await signInWithGoogle({ sub: "g-1", email: "margaret@example.nz", emailVerified: true });

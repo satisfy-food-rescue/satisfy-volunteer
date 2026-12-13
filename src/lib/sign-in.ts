@@ -77,8 +77,16 @@ async function signInWithProvider(provider: string, identity: ProviderIdentity):
   if (!volunteer) return { ok: false, reason: "unknown" };
   if (!identity.emailVerified) return { ok: false, reason: "unverified" };
   if (volunteer.status !== "ACTIVE") return { ok: false, reason: "inactive" };
+  // They may have a link already, under another id: Apple gives everyone a new
+  // one when the app moves to another developer team. The verified address
+  // shows it is them, so the link follows.
+  const link = { providerAccountId: identity.sub, email: identity.email };
   await db.$transaction([
-    db.oAuthAccount.create({ data: { volunteerId: volunteer.id, provider, providerAccountId: identity.sub, email: identity.email } }),
+    db.oAuthAccount.upsert({
+      where: { volunteerId_provider: { volunteerId: volunteer.id, provider } },
+      create: { volunteerId: volunteer.id, provider, ...link },
+      update: link,
+    }),
     // The provider vouching for the address proves the inbox is theirs.
     db.volunteer.updateMany({ where: { id: volunteer.id, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } }),
   ]);
