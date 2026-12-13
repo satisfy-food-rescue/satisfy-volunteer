@@ -5,7 +5,8 @@ Apple paused the first iOS submission (build 8, 22 Oct 2026) under Guideline 2.1
 Facts the answers rely on (checked 31 Oct 2026):
 
 - The store build talks to production, `https://volunteer.satisfyfoodrescue.org.nz` (`EXPO_PUBLIC_API_URL` in the EAS `production` environment). There is no demo deployment, so the reviewer needs a real volunteer account on production, not a persona.
-- Production offers password and Google sign-in. Apple and passkeys are off because `APPLE_*` and `APPLE_TEAM_ID` are not set (see "Before resubmitting").
+- Production offers password, Google and Apple sign-in, and passkeys (checked 14 Dec 2026).
+- The app belongs to Satisfy Food Rescue's own Apple Developer team (`AG8VY8BGPM`) since it was transferred in December 2026. `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` on production must come from that team.
 - The app has a sign-up form ("Sign up to volunteer"), which sends an application a coordinator approves, and Me > Delete my account, which deletes the account at once (added for this resubmission).
 
 ## Before resubmitting
@@ -13,11 +14,10 @@ Facts the answers rely on (checked 31 Oct 2026):
 Do these first. The reply text below assumes they are done.
 
 1. **Ship a build with account deletion.** The reviewer's message says it plainly: account deletion is required in apps that support account creation, and Apple treats the in-app sign-up form as account creation (Guideline 5.1.1(v)). Me > Delete my account does it at once: signed out everywhere, off the roster, personal details removed, the coordinator emailed. Build 8 predates it, so the resubmitted build must be made from `main` after it merged.
-2. **Offer Sign in with Apple wherever Google is offered** (Guideline 4.8). Build 8 predates the Sign in with Apple work, and production reports `apple: false`. Either set `APPLE_TEAM_ID`, `APPLE_SERVICES_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` on production (DEPLOY.md, step 5) and ship a build from current `main`, or turn Google off. Do not resubmit a build that shows Google without Apple.
+2. **Offer Sign in with Apple wherever Google is offered** (Guideline 4.8). It needs `APPLE_TEAM_ID`, `APPLE_SERVICES_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` on production (DEPLOY.md, step 5). Try both buttons in the build before sending it. Do not resubmit a build that shows Google without Apple.
 3. **Create the reviewer's account on production.** Admin > Volunteers > Add volunteer, a name like "App Reviewer", an email you control, roles Sorting and Driver help so Shifts, Cover and Training all have content, then set its password from the invite. Make sure there are upcoming published shifts with space, at least one gap for Cover, and an online module it can complete. Put the email and password in App Store Connect under App Review Information > Sign-in required. Never put them in this repo.
 4. **Record the demo on a real iPhone on the latest iOS**, not the simulator (script below). Upload it to a place Apple can open without signing in (an unlisted YouTube link or an iCloud or Drive share link works) and paste the link into the reply and the notes.
-5. **Check who owns the App Store Connect account.** If it is not Satisfy Food Rescue's own account, have a short letter from Satisfy authorising Awhina Tech to publish the app on its behalf ready to attach: Apple asks for this under Guideline 5.2.1 when the developer and the organisation differ.
-6. Build and submit from current `main` (`pnpm release` in `mobile/`), then reply in App Store Connect.
+5. Build and submit from current `main` (`pnpm release` in `mobile/`), then reply in App Store Connect.
 
 ## Screen recording script
 
@@ -82,7 +82,7 @@ There are none. Satisfy Food Rescue operates only in Canterbury, New Zealand, an
 
 **6. Regulated industry and third-party material**
 
-Food rescue is not a regulated industry and the app handles no payments, health records or similar data. The app contains no third-party protected material: the Satisfy Food Rescue name, logo and photographs belong to the charity, which has authorised this app. [If the account is not the charity's: A letter from Satisfy Food Rescue authorising Awhina Tech to publish on its behalf is attached.]
+Food rescue is not a regulated industry and the app handles no payments, health records or similar data. The app contains no third-party protected material: the Satisfy Food Rescue name, logo and photographs belong to the charity, which publishes this app from its own developer account.
 
 If the reviewer would prefer, we are happy to answer further questions or arrange a call.
 
