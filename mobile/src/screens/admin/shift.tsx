@@ -227,16 +227,17 @@ function siteFormLine(f: NonNullable<AdminShiftDetail["siteForm"]>): string {
 }
 
 /** Who drives or supervises on this day. Changing it tells the crew who
- *  they are with and the new person that they are on. */
+ *  they are with and the new person that they are on. Only flagged when the
+ *  shift needs someone: a volunteer-driven route is fine without. */
 function StaffCard({ s }: { s: AdminShiftDetail }) {
   const t = useTheme();
   const title = s.staffTitle.charAt(0).toUpperCase() + s.staffTitle.slice(1);
   return (
-    <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }} border={s.staff ? "border" : "orange"}>
-      <Icon name={s.kind === "WAREHOUSE" ? "warehouse" : "steering"} size={18} color={s.staff ? t.lightBlue : t.orangeText} />
+    <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }} border={s.staffMissing ? "orange" : "border"}>
+      <Icon name={s.kind === "WAREHOUSE" ? "warehouse" : "steering"} size={18} color={s.staffMissing ? t.orangeText : t.lightBlue} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="smallSemibold" tone="mutedText">{title}</Text>
-        <Text variant="bodyBold" tone={s.staff ? "ink" : "orangeText"}>{s.staff?.name ?? `No ${s.staffTitle} yet`}</Text>
+        <Text variant="bodyBold" tone={s.staffMissing ? "orangeText" : s.staff ? "ink" : "mutedText"}>{s.staff?.name ?? `No ${s.staffTitle} yet`}</Text>
       </View>
       <Button label={s.staff ? "Change" : "Pick"} variant="outline" size="md" onPress={() => router.push({ pathname: "/manage/staff", params: { shiftId: s.id } })} />
     </Card>

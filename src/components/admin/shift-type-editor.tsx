@@ -25,6 +25,8 @@ export type ShiftTypeForm = {
   endTime: string;
   capacity: number;
   needed: number;
+  /** None for ad hoc kinds (harvests). */
+  weekdays: number[];
   lastMinuteHours: number;
   escalateHours: number;
 };
@@ -39,6 +41,28 @@ function NumberField({ id, label, hint, unit, value, min, max, onChange }: { id:
       </div>
       {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
     </div>
+  );
+}
+
+/** The weekdays a shift type runs on. */
+function WeekdayPicker({ value, onChange, hint }: { value: number[]; onChange: (weekdays: number[]) => void; hint?: string }) {
+  return (
+    <fieldset className="flex flex-col gap-2 @xl/admin:col-span-2 @4xl/admin:col-span-4">
+      <legend className="mb-2 text-sm font-medium">Runs on</legend>
+      <div className="flex flex-wrap gap-2">
+        {[1, 2, 3, 4, 5].map((d) => {
+          const on = value.includes(d);
+          return (
+            <label key={d} className={cn("flex h-10 min-w-14 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 font-display text-sm font-semibold transition-colors has-focus-visible:outline-3 has-focus-visible:outline-ring", on ? "border-teal bg-card text-teal-deep" : "border-border bg-card/60 text-muted-foreground hover:text-ink")}>
+              <input type="checkbox" className="sr-only" checked={on} onChange={() => onChange(on ? value.filter((x) => x !== d) : [...value, d].sort())} />
+              {on && <Check className="size-4 text-teal" aria-hidden />}
+              {WEEKDAY_SHORT[d]}
+            </label>
+          );
+        })}
+      </div>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </fieldset>
   );
 }
 
@@ -84,6 +108,7 @@ export function ShiftTypeEditor({ shiftType, adHoc = false, routes }: { shiftTyp
         <Input id={id("with")} value={v.workingWith} placeholder="e.g. Dave (staff driver)" aria-describedby={`${id("with")}-hint`} onChange={(e) => setV({ ...v, workingWith: e.target.value })} className="h-11 bg-card text-base" />
         <p id={`${id("with")}-hint`} className="text-xs text-muted-foreground">Shown to volunteers on the shift so they know who to look for.</p>
       </div>
+      {!adHoc && <WeekdayPicker value={v.weekdays} onChange={(weekdays) => setV({ ...v, weekdays })} hint="Once saved, pick the usual person for each day on the shift type. Shifts already on the roster stay there until you cancel them." />}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={id("start")}>Start</Label>
         <OptionSelect id={id("start")} value={v.startTime} onValueChange={(startTime) => setV({ ...v, startTime })} options={TIMES} />
@@ -103,7 +128,7 @@ export function ShiftTypeEditor({ shiftType, adHoc = false, routes }: { shiftTyp
           <NumberField id={id("esc")} label="Alert the coordinators" unit="hours" min={0} max={168} value={v.escalateHours} onChange={(escalateHours) => setV({ ...v, escalateHours })} hint="Still uncovered this close to the start: the volunteer coordinators get an email to step in. 0 turns it off." />
         </fieldset>
       )}
-      <p className="text-xs text-muted-foreground @xl/admin:col-span-2 @4xl/admin:col-span-4">Times and crew sizes apply to shifts {adHoc ? "planned" : "scheduled"} from now on. Shifts already on the roster keep theirs.</p>
+      <p className="text-xs text-muted-foreground @xl/admin:col-span-2 @4xl/admin:col-span-4">{adHoc ? "Times" : "Days, times"} and crew sizes apply to shifts {adHoc ? "planned" : "scheduled"} from now on. Shifts already on the roster keep theirs.</p>
       <div className="flex gap-2 @xl/admin:col-span-2 @4xl/admin:col-span-4">
         <Button type="submit" size="sm" className="h-10 px-4" disabled={pending}>{pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Save shift type</Button>
         <Button type="button" variant="ghost" size="sm" className="h-10 px-4" onClick={() => setOpen(false)}><X className="size-4" /> Cancel</Button>
@@ -159,21 +184,7 @@ export function NewShiftType({ routes }: { routes: { id: string; name: string }[
         <Input id={id("with")} value={v.workingWith} placeholder="e.g. a Satisfy harvest lead" onChange={(e) => setV({ ...v, workingWith: e.target.value })} className="h-11 bg-card text-base" />
       </div>
       {!adHoc && (
-        <fieldset className="flex flex-col gap-2 @xl/admin:col-span-2 @4xl/admin:col-span-4">
-          <legend className="mb-2 text-sm font-medium">Runs on</legend>
-          <div className="flex flex-wrap gap-2">
-            {[1, 2, 3, 4, 5].map((d) => {
-              const on = v.weekdays.includes(d);
-              return (
-                <label key={d} className={cn("flex h-10 min-w-14 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 font-display text-sm font-semibold transition-colors has-focus-visible:outline-3 has-focus-visible:outline-ring", on ? "border-teal bg-card text-teal-deep" : "border-border bg-card/60 text-muted-foreground hover:text-ink")}>
-                  <input type="checkbox" className="sr-only" checked={on} onChange={() => setV({ ...v, weekdays: on ? v.weekdays.filter((x) => x !== d) : [...v.weekdays, d].sort() })} />
-                  {on && <Check className="size-4 text-teal" aria-hidden />}
-                  {WEEKDAY_SHORT[d]}
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+        <WeekdayPicker value={v.weekdays} onChange={(weekdays) => setV({ ...v, weekdays })} />
       )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={id("start")}>Start</Label>
