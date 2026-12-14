@@ -28,7 +28,7 @@ export default async function ShiftTypesPage() {
   const retired = all.filter((t) => !t.active);
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
-      <PageHeader eyebrow="Set-up" title="Shift types" description="Names, times, routes, crew sizes, who volunteers work with and the usual driver or supervisor on each day. Route names and stops are set under Routes. Last-minute thresholds are set per shift type, so route shifts can call for cover earlier than the warehouse. Add your own, such as a harvest for one group, to plan and message them separately." />
+      <PageHeader eyebrow="Set-up" title="Shift types" description="Names, days, times, routes, crew sizes, who volunteers work with and the usual driver or supervisor on each day. Route names and stops are set under Routes. Last-minute thresholds are set per shift type, so route shifts can call for cover earlier than the warehouse. Add your own, such as a harvest for one group, to plan and message them separately." />
       <NewShiftType routes={routes} />
       <div className="flex flex-col gap-3">
         {templates.map((t) => {
@@ -36,7 +36,8 @@ export default async function ShiftTypesPage() {
           // cover gaps, so they have no weekdays and no last-minute push:
           // only the alert to the harvest coordinators when one is short.
           const adHoc = isAdHocKind(t.kind);
-          const staffed = !adHoc && needsStaff(t.kind, t.route?.isVolunteerDriven ?? false);
+          // Every weekly shift can have usual staff; some are fine without.
+          const optional = !needsStaff(t.kind, t.route?.isVolunteerDriven ?? false);
           return (
             <article key={t.id} className="rounded-2xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-start gap-4">
@@ -65,7 +66,7 @@ export default async function ShiftTypesPage() {
                   </div>
                 </dl>
               </div>
-              {staffed && (
+              {!adHoc && (
                 <div className="mt-4 border-t border-border pt-4">
                   <StaffSlotsEditor
                     templateId={t.id}
@@ -74,11 +75,12 @@ export default async function ShiftTypesPage() {
                     weekdays={t.weekdays}
                     slots={Object.fromEntries(t.staffSlots.map((s) => [s.weekday, s.staffId]))}
                     options={staff}
+                    hint={!optional ? undefined : t.route?.isVolunteerDriven && t.kind === "DRIVERS_ASSISTANT" ? `The ${t.route.name} route is set as driven by a volunteer, so a day with nobody picked is fine. Pick someone for the days an employee or coordinator drives.` : "Optional: for when an employee or coordinator works alongside the volunteers."}
                   />
                 </div>
               )}
               <div className="mt-3 flex flex-wrap gap-2">
-                <ShiftTypeEditor routes={isRoadKind(t.kind) ? routes : undefined} shiftType={{ id: t.id, name: t.name, routeId: t.routeId, workingWith: t.workingWith ?? "", startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, lastMinuteHours: t.lastMinuteHours, escalateHours: t.escalateHours }} adHoc={adHoc} />
+                <ShiftTypeEditor routes={isRoadKind(t.kind) ? routes : undefined} shiftType={{ id: t.id, name: t.name, routeId: t.routeId, workingWith: t.workingWith ?? "", startTime: t.startTime, endTime: t.endTime, capacity: t.capacity, needed: t.needed, weekdays: t.weekdays, lastMinuteHours: t.lastMinuteHours, escalateHours: t.escalateHours }} adHoc={adHoc} />
                 <RetireShiftTypeButton id={t.id} name={t.name} active />
               </div>
             </article>

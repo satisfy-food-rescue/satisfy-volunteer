@@ -71,6 +71,12 @@ async function notify(doc: Document): Promise<number> {
   return count;
 }
 
+/** After everything else of its kind. */
+async function nextOrder(kind: Document["kind"]): Promise<number> {
+  const last = await db.document.findFirst({ where: { kind }, orderBy: { order: "desc" }, select: { order: true } });
+  return (last?.order ?? 0) + 1;
+}
+
 export async function saveDocument(input: DocumentInput): Promise<ActionResult> {
   const parsed = documentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the form." };
@@ -83,11 +89,12 @@ export async function saveDocument(input: DocumentInput): Promise<ActionResult> 
     const before = await db.document.findUnique({ where: { id: d.id } });
     if (!before) return { ok: false, error: "That document no longer exists.", notFound: true };
     if ((before.kind === "AGREEMENT") !== agreement) return { ok: false, error: agreement ? "A resource cannot become an agreement. Add a new one instead." : "An agreement cannot become a resource. Add a new one instead." };
-    await db.document.update({ where: { id: d.id }, data });
+    // Moved to another heading: it goes to the end there, as a new one would.
+    const order = before.kind === d.kind ? {} : { order: await nextOrder(d.kind) };
+    await db.document.update({ where: { id: d.id }, data: { ...data, ...order } });
     return { ok: true, message: agreement ? "Saved. Publish a new version when volunteers need to read it again." : "Saved. Volunteers see the change straight away." };
   }
-  const last = await db.document.findFirst({ where: { kind: d.kind }, orderBy: { order: "desc" }, select: { order: true } });
-  const doc = await db.document.create({ data: { ...data, order: (last?.order ?? 0) + 1 } });
+  const doc = await db.document.create({ data: { ...data, order: await nextOrder(d.kind) } });
   const reach = (await audience(doc)).length;
   const told = d.notify ? await notify(doc) : 0;
   const who = plural(reach, "volunteer", "volunteers");
@@ -131,6 +138,31 @@ export async function publishVersion(input: z.input<typeof publishSchema>): Prom
     ? `Volunteers who accepted an earlier version have until ${formatDate(dateToISO(doc.graceUntil))} to ${verb} it, and keep booking until then; anyone new ${verb}s it before their first booking`
     : `Volunteers ${verb} it again before their next booking`;
   return { ok: true, message: `Version ${doc.version} published. ${when}${told ? `; ${plural(told, "volunteer has", "volunteers have")} been emailed` : ""}.` };
+}
+
+export const reorderSchema = z.object({
+  kind: z.enum(RESOURCE_KINDS),
+  /** Every resource of the kind in use, first to last. */
+  ids: z.array(z.string().min(1)).min(1).max(500),
+});
+
+/** Puts the resources under one heading in the coordinator's order, which
+ *  volunteers see too. Archived ones go after them. The list has to be the
+ *  whole heading, so one added or archived meanwhile is not lost track of. */
+export async function reorderResources(input: z.input<typeof reorderSchema>): Promise<ActionResult> {
+  const parsed = reorderSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That order could not be saved. Refresh the page and try again." };
+  const { kind, ids } = parsed.data;
+  return db.$transaction(async (tx): Promise<ActionResult> => {
+    const docs = await tx.document.findMany({ where: { kind }, orderBy: [{ order: "asc" }, { createdAt: "asc" }], select: { id: true, archived: true } });
+    const inUse = new Set(docs.filter((d) => !d.archived).map((d) => d.id));
+    if (ids.length !== inUse.size || new Set(ids).size !== ids.length || ids.some((id) => !inUse.has(id))) {
+      return { ok: false, error: "This list has changed since you opened it. Refresh the page and try again." };
+    }
+    const all = [...ids, ...docs.filter((d) => d.archived).map((d) => d.id)];
+    for (const [i, id] of all.entries()) await tx.document.update({ where: { id }, data: { order: i + 1 } });
+    return { ok: true, message: "Order saved. Volunteers see it straight away." };
+  });
 }
 
 /** Archived documents disappear for volunteers and agreements stop being

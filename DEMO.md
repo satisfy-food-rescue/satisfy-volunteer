@@ -85,12 +85,12 @@ Switch to **Emma**, who is in the harvest pool only: the app has just Home, Harv
 As **Phillipa**:
 
 - **Employees** in the sidebar: Dave, Kim and Sam, with their usual days ("Driver help: Rangiora / Kaiapoi", then "Driver, Mon to Fri"), next duty and training. Open Dave: what is coming up (his route days and the Route and Vehicle Safety session he runs), his training record, agreements, first aid and account. **Add employee** takes a name and work email and can send the invite.
-- **Shift types**: the staffed routes and the warehouse each have **Usual driver** or **Usual supervisor** per weekday. Changing one moves upcoming shifts that still had the old person.
+- **Shift types**: each weekly shift type has a **Usual driver** or **Usual supervisor** per weekday (optional on Hurunui, which a volunteer drives). **Edit shift type** changes the days it runs. Changing one moves upcoming shifts that still had the old person.
 - **Roster**: Sam is away for two weekdays from three days out (**Employees > Sam** shows which). Phillipa drives the first, and the second shows that it needs a driver (its driver help see "a driver to be confirmed"). Open it and pick someone under **Driver**: the driver help on it is emailed and pushed who they are with.
 - **Volunteers > Margaret Fairweather**: **First aid** shows her certificate, and a green "+" sits beside her name in crews and the roster. **Training > Sessions**: each session has a trainer.
 - **Volunteers > Kevin Marshall** and **Robyn Ashworth**: regular slots every second Friday and on the first Friday of the month. They only come onto those Fridays.
 
-Switch to **Dave** (Employee app): the roster of the week, read-only, with his days highlighted, who is on each one (first aiders marked) and his session to run. **Training**, **Agreements**, **Resources** and **Profile** are his; booking, cover and slots are not there.
+Switch to **Dave** (Employee app): the roster of the week, read-only, with his days highlighted, who is on each one (first aiders marked) and his session to run. **Training**, **Resources** and **Profile** are his; booking, cover and slots are not there.
 
 ## 7b. The coordinator on a phone - 2 min
 

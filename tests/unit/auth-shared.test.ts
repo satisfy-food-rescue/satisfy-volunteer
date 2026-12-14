@@ -65,6 +65,12 @@ describe("staffMayVisit", () => {
     expect(staffMayVisit("/app/shifts")).toBe(false);
   });
 
+  it("keeps agreements for an employee who volunteers too", () => {
+    expect(staffMayVisit("/app/agreements")).toBe(false);
+    expect(staffMayVisit("/app/agreements/abc")).toBe(false);
+    expect(staffMayVisit("/app/agreements", true)).toBe(true);
+  });
+
   it("lets an employee join the harvest pool, and opens the whole app to one who volunteers", () => {
     expect(staffMayVisit("/app/harvest")).toBe(true);
     expect(staffMayVisit("/app/shifts", true)).toBe(true);

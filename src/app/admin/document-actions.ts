@@ -25,6 +25,10 @@ export async function publishDocumentVersion(input: z.input<typeof D.publishSche
   return run(() => D.publishVersion(input));
 }
 
+export async function reorderResources(input: z.input<typeof D.reorderSchema>): Promise<ActionResult> {
+  return run(() => D.reorderResources(input));
+}
+
 export async function setDocumentArchived(id: string, archived: boolean): Promise<ActionResult> {
   return run(() => D.setDocumentArchived(id, archived));
 }

@@ -316,7 +316,7 @@ const NOBODY = "none";
 /** The usual driver or supervisor on each weekday a shift type runs. New
  *  shifts start with them; changing one moves the upcoming shifts that had
  *  the old usual person (a day changed by hand keeps its change). */
-export function StaffSlotsEditor({ templateId, templateName, title, weekdays, slots, options }: { templateId: string; templateName: string; title: string; weekdays: number[]; slots: Record<number, string>; options: StaffChoice[] }) {
+export function StaffSlotsEditor({ templateId, templateName, title, weekdays, slots, options, hint }: { templateId: string; templateName: string; title: string; weekdays: number[]; slots: Record<number, string>; options: StaffChoice[]; hint?: string }) {
   const [pending, start] = useTransition();
   const [saving, setSaving] = useState<number | null>(null);
   const router = useRouter();
@@ -335,6 +335,7 @@ export function StaffSlotsEditor({ templateId, templateName, title, weekdays, sl
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="text-sm font-semibold text-ink">Usual {title}</legend>
+      {hint && <p className="max-w-[75ch] text-pretty text-xs text-muted-foreground">{hint}</p>}
       <div className="grid grid-cols-1 gap-2 @xl/admin:grid-cols-2 @5xl/admin:grid-cols-3">
         {weekdays.map((d) => {
           const id = `staff-${templateId}-${d}`;

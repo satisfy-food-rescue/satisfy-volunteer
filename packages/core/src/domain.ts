@@ -110,12 +110,13 @@ export function isRoadKind(kind: string): boolean {
 /** What the staff member on a shift is to the crew: the driver on a route,
  *  the supervisor at the warehouse. */
 export function staffTitle(kind: ShiftKind): string {
-  return kind === "DRIVERS_ASSISTANT" ? "driver" : kind === "WAREHOUSE" ? "supervisor" : "staff";
+  return kind === "DRIVERS_ASSISTANT" ? "driver" : kind === "WAREHOUSE" ? "supervisor" : "staff member";
 }
 
 /** Shifts that run with a staff member beside the volunteers: a route with a
  *  staff driver (not a volunteer-driven one) and the warehouse. Without one
- *  picked, the coordinator sees the shift flagged. */
+ *  picked, the coordinator sees the shift flagged. Any other weekly shift can
+ *  have a staff member too, and is fine without. */
 export function needsStaff(kind: ShiftKind, volunteerDriven: boolean): boolean {
   return (kind === "DRIVERS_ASSISTANT" && !volunteerDriven) || kind === "WAREHOUSE";
 }

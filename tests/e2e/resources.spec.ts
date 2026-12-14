@@ -52,3 +52,33 @@ test("a coordinator adds a video to Resources, and a volunteer is told and can w
   await expect(page.getByRole("link", { name: /Volunteer Agreement/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Health and Safety Policy/ })).toHaveCount(0);
 });
+
+test("a coordinator puts the policies in order, and volunteers see it", async ({ page }) => {
+  await signInAs(page, "phillipa");
+  await page.goto("/admin/resources");
+  const policies = page.getByRole("region", { name: "Policies" });
+  const before = await policies.getByRole("heading", { level: 3 }).allTextContents();
+  await policies.getByRole("button", { name: "Change order of policies" }).click();
+  const rows = policies.getByRole("list", { name: "Order of policies" }).getByRole("listitem");
+  await expect(policies.getByRole("button", { name: "Save order" })).toBeDisabled();
+
+  // Drag the first below the second.
+  const [from, to] = [await rows.nth(0).getByRole("button").boundingBox(), await rows.nth(1).getByRole("button").boundingBox()];
+  await page.mouse.move(from!.x + 20, from!.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(to!.x + 20, to!.y + 24, { steps: 8 });
+  await page.mouse.up();
+  // For 50 ms after a drop dnd-kit swallows clicks, so that letting go is not
+  // one. Nobody is that quick, but a test is.
+  await page.waitForTimeout(100);
+  const first = (await rows.nth(0).textContent())!;
+  expect(before[1]).toContain(first);
+
+  await policies.getByRole("button", { name: "Save order" }).click();
+  await expect(page.getByText("Order saved. Volunteers see it straight away.")).toBeVisible();
+
+  await page.context().clearCookies();
+  await signInAs(page, "margaret");
+  await page.goto("/app/resources/policies");
+  await expect(page.getByRole("main").getByRole("listitem").first()).toContainText(first);
+});

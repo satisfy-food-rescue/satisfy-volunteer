@@ -129,7 +129,7 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
         </div>
       </header>
 
-      {!harvest && (staffed || view.shift.staff) && (
+      {!harvest && (staffed || staffChangeable || view.shift.staff) && (
         <section aria-labelledby="staff-h" className="grid gap-4 rounded-2xl border border-border bg-card p-4 @4xl/admin:grid-cols-2">
           <h2 id="staff-h" className="sr-only">Staff</h2>
           {staffChangeable && staff.length > 0 ? (

@@ -10,6 +10,7 @@ import { documentIsFor, resourceIsNew } from "@/lib/documents";
 import { PageHeader } from "@/components/shared/page-header";
 import { Chip } from "@/components/shared/status-chip";
 import { ArchiveDocumentButton, DocumentEditor } from "@/components/admin/document-controls";
+import { ResourceSection } from "@/components/admin/resource-order";
 
 export const metadata = { title: RESOURCES_TITLE };
 
@@ -29,23 +30,19 @@ export default async function ResourcesAdminPage() {
       <PageHeader
         eyebrow="Set-up"
         title={RESOURCES_TITLE}
-        description="Health and safety information, policies, guides and videos on using the volunteer app, and anything else from Satisfy, such as the annual report. Volunteers find them under Resources, to look at whenever they like; nothing is signed or ticked. Policies are listed on a page of their own, so the rest stays easy to find. Edits show straight away, and adding one can let everyone it is for know."
+        description="Health and safety information, policies, guides and videos on using the volunteer app, and anything else from Satisfy, such as the annual report. Volunteers find them under Resources, to look at whenever they like; nothing is signed or ticked. Policies are listed on a page of their own, so the rest stays easy to find. Change order puts each heading in the order you want. Edits show straight away, and adding one can let everyone it is for know."
       />
       <div className="self-start"><DocumentEditor kind="POLICY" /></div>
       {RESOURCE_KINDS.map((kind) => {
         const docs = documents.filter((d) => d.kind === kind);
         return (
-          <section key={kind} className="flex flex-col gap-3" aria-labelledby={`res-${kind}-h`}>
-            <div>
-              <h2 id={`res-${kind}-h`} className="text-2xl text-ink">{RESOURCE_SECTION[kind].title}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{RESOURCE_SECTION[kind].hint}</p>
-            </div>
+          <ResourceSection key={kind} kind={kind} title={RESOURCE_SECTION[kind].title} hint={RESOURCE_SECTION[kind].hint} items={docs.filter((d) => !d.archived).map((d) => ({ id: d.id, title: d.title }))}>
             {docs.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-border bg-card px-4 py-6 text-center text-muted-foreground">None yet.</p>
             ) : (
               docs.map((d) => <ResourceCard key={d.id} d={d} reach={reach(d)} isNew={!d.archived && resourceIsNew(d.createdAt, today)} />)
             )}
-          </section>
+          </ResourceSection>
         );
       })}
     </div>
