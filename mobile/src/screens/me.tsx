@@ -114,17 +114,16 @@ const NOT_FOR_HARVEST_ONLY = new Set<Href>(["/slot", "/harvest"]);
 /** A coordinator who does not volunteer only has these. */
 const COORDINATOR_ONLY = new Set<Href>(["/resources"]);
 
-/** An employee has the agreements and resources aimed at employees, and
- *  Harvest to join the harvest pool. One who volunteers too also has their
- *  induction, and their regular slot and cover for regular roles. */
+/** An employee has the resources, and Harvest to join the harvest pool. One
+ *  who volunteers too also has their induction and agreements, and their
+ *  regular slot and cover for regular roles. */
 function staffLinks(roles: readonly VolunteerRole[]): Set<Href> {
   const harvest = roles.includes(HARVEST_ROLE);
   const regular = roles.some(isRegularRole);
   return new Set<Href>([
-    "/agreements",
     "/resources",
     ...(harvest ? [] : ["/harvest" as const]),
-    ...(roles.length ? ["/induction" as const] : []),
+    ...(roles.length ? ["/induction" as const, "/agreements" as const] : []),
     ...(regular ? ["/slot" as const, "/cover" as const] : []),
   ]);
 }

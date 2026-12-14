@@ -31,10 +31,10 @@ export function safeNextPath(next: string | null | undefined): string | null {
 }
 
 /** The parts of /app an employee (STAFF) can open: the read-only roster,
- *  their training, the agreements and resources aimed at employees, their
- *  own profile and sign-in, and the harvests, where they can join the pool
- *  and see what is on. Anything else under /app sends them home. */
-export const STAFF_PATHS = ["/app/roster", "/app/training", "/app/agreements", "/app/policies", "/app/resources", "/app/profile", "/app/security", "/app/harvest"];
+ *  their training, the resources, their own profile and sign-in, and the
+ *  harvests, where they can join the pool and see what is on. Agreements are
+ *  for volunteers. Anything else under /app sends them home. */
+export const STAFF_PATHS = ["/app/roster", "/app/training", "/app/policies", "/app/resources", "/app/profile", "/app/security", "/app/harvest"];
 
 /** `volunteering`: an employee who volunteers too (Volunteer.alsoVolunteers)
  *  has the whole volunteer app, as well as the roster. */

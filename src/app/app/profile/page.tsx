@@ -5,10 +5,11 @@ import { inductionFor } from "@/lib/induction-data";
 import { isDemo } from "@/lib/env";
 import { formatDate, dateToISO, todayISO } from "@/lib/dates";
 import { offersAttendance } from "@/lib/attendance";
-import { AGREEMENTS_TITLE, RESOURCES_TITLE, ROLE_LABEL, fullName, harvestOnly, inTraining } from "@/lib/domain";
+import { AGREEMENTS_TITLE, RESOURCES_TITLE, ROLE_LABEL, fullName, harvestOnly, inTraining, volunteerRolesOf } from "@/lib/domain";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { ProfileForm } from "@/components/app/profile-form";
+import { navFor } from "@/components/app/nav";
 import { LegalLinks } from "@/components/auth/auth-shell";
 import { RoleChangeRequest } from "@/components/app/role-change-request";
 import { ConsentForm } from "@/components/app/consent-form";
@@ -20,12 +21,6 @@ import { db } from "@/lib/db";
 import { usualDays } from "@/lib/staff";
 
 export const metadata = { title: "My profile" };
-
-const STAFF_LINKS = [
-  { href: "/app/agreements", label: AGREEMENTS_TITLE, icon: FileSignature },
-  { href: "/app/resources", label: RESOURCES_TITLE, icon: BookOpen },
-  { href: "/app/security", label: "Sign-in and security", icon: KeyRound },
-];
 
 export default async function ProfilePage() {
   const me = await requireVolunteer();
@@ -86,7 +81,7 @@ export default async function ProfilePage() {
 
           {/* The sidebar lists these from 1024px. */}
           <nav aria-label="Profile sections" className="overflow-hidden rounded-2xl border border-border bg-card lg:hidden">
-            {(staff ? STAFF_LINKS : [
+            {(staff ? navFor("staff", attendance, volunteerRolesOf(me)).you.filter((i) => i.href !== "/app/profile") : [
               // Harvest-only volunteers have Harvest as a tab and no regular slot.
               ...(harvestOnly(me) ? [] : [{ href: "/app/slot", label: "My regular slot and absences", icon: CalendarCheck }, { href: "/app/harvest", label: "Harvest", icon: Sprout }]),
               ...(attendance ? [{ href: "/app/attendance", label: "Harvest attendance", icon: ClipboardList }] : []),

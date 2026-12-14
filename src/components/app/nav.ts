@@ -50,8 +50,10 @@ export type Nav = { primary: NavItem[]; me: NavItem; you: NavItem[] };
  *  employee (paid staff, not in the volunteer pool). */
 export type NavAudience = "volunteer" | "harvest" | "staff";
 
-// Harvest is there so an employee can join the harvest pool.
-const STAFF_YOU = ["/app/harvest", "/app/agreements", "/app/resources", "/app/profile", "/app/security"];
+// Harvest is there so an employee can join the harvest pool. The induction
+// and agreements are for volunteers, so only for an employee who is one too.
+const STAFF_YOU = ["/app/harvest", "/app/resources", "/app/profile", "/app/security"];
+const STAFF_VOLUNTEER_YOU = ["/app/induction", "/app/agreements"];
 
 /** What a volunteer's navigation holds. Harvest-only volunteers never book
  *  warehouse or driver shifts, cover or hold a regular slot, so they get
@@ -59,14 +61,14 @@ const STAFF_YOU = ["/app/harvest", "/app/agreements", "/app/resources", "/app/pr
  *  attendance is there for a harvest's lead and for coordinators. Employees
  *  get the roster, their training and Me. An employee who volunteers too
  *  (`volunteerRoles`) also gets Shifts for regular roles, Harvest as a tab
- *  when they are in the harvest pool, their induction and their regular
- *  slot. */
+ *  when they are in the harvest pool, their induction, agreements and
+ *  regular slot. */
 export function navFor(audience: NavAudience, attendance = false, volunteerRoles: readonly VolunteerRole[] = []): Nav {
   if (audience === "staff") {
     const harvest = volunteerRoles.includes(HARVEST_ROLE);
     const regular = volunteerRoles.some(isRegularRole);
     const volunteering = volunteerRoles.length > 0;
-    const paths = [...STAFF_YOU, ...(volunteering ? ["/app/induction"] : []), ...(regular ? ["/app/slot"] : [])].filter((p) => !(harvest && p === HARVEST.href));
+    const paths = [...STAFF_YOU, ...(volunteering ? STAFF_VOLUNTEER_YOU : []), ...(regular ? ["/app/slot"] : [])].filter((p) => !(harvest && p === HARVEST.href));
     const you = [...(attendance ? [ATTENDANCE] : []), ...YOU_NAV.filter((i) => paths.includes(i.href))];
     return {
       primary: [ROSTER, ...(regular ? [{ ...SHIFTS, also: ["/app/gaps"] }] : []), ...(harvest ? [{ ...HARVEST, also: regular ? [] : ["/app/shifts"] }] : []), TRAINING],

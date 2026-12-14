@@ -9,6 +9,8 @@ export const PEOPLE = {
   tony: "tony.ratana@example.nz",
   jess: "jess.moorhouse@example.nz",
   emma: "emma.whitcombe@example.nz",
+  /** An employee, who does not volunteer. */
+  dave: "dave.hollis@example.nz",
 } as const;
 
 export async function signIn(page: Page, email: string, password = PASSWORD) {
@@ -20,5 +22,5 @@ export async function signIn(page: Page, email: string, password = PASSWORD) {
 export async function signInAs(page: Page, who: keyof typeof PEOPLE) {
   await page.goto("/sign-in");
   await signIn(page, PEOPLE[who]);
-  await expect(page).toHaveURL(who === "phillipa" ? /\/admin$/ : /\/app$/);
+  await expect(page).toHaveURL(who === "phillipa" ? /\/admin$/ : who === "dave" ? /\/app\/roster$/ : /\/app$/);
 }
