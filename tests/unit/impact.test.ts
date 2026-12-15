@@ -20,6 +20,12 @@ describe("parseImpact", () => {
     expect(parseImpact(page).co2Tonnes).toBe(1_128);
   });
 
+  it("ignores figures in scripts, styles and icons", () => {
+    const decoy = "<p>Meals Distributed</p><h4>1,111,111</h4>";
+    const hidden = `<script type="application/json">${decoy}</script><STYLE>${decoy}</STYLE><svg viewBox="0 0 1 1"><text>${decoy}</text></svg><svg/>`;
+    expect(parseImpact(hidden + page).meals).toBe(6_793_794);
+  });
+
   it("names what it could not find when the page changes", () => {
     expect(() => parseImpact(page.replace("Meals Distributed", "Meals"))).toThrow("no longer shows the meals distributed where expected");
     expect(() => parseImpact("<html><body>Kia ora</body></html>")).toThrow("kilograms rescued, meals distributed, CO₂e reduction");

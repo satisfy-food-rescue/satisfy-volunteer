@@ -41,15 +41,35 @@ function readStored(value: string): ImpactFigures | null {
   }
 }
 
-/** The visible text of a page, one line per block, without markup. */
+/** Elements whose content is not text on the page. */
+const NOT_TEXT = new Set(["script", "style", "svg"]);
+
+/** The visible text of a page: the text between its tags, one line per run,
+ *  skipping scripts, styles and icons. The text is only searched for
+ *  figures, never shown as HTML. */
 function visibleText(html: string): string {
-  return html
-    .replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/gi, "")
-    .replace(/<[^>]+>/g, "\n")
-    .replace(/&nbsp;|&#160;| /g, " ")
-    .replace(/&amp;/g, "&")
-    .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
+  const lower = html.toLowerCase();
+  const runs: string[] = [];
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf("<", at);
+    if (open === -1) {
+      runs.push(html.slice(at));
+      break;
+    }
+    runs.push(html.slice(at, open));
+    const close = html.indexOf(">", open);
+    if (close === -1) break;
+    at = close + 1;
+    const name = /^<([a-z][a-z0-9]*)/.exec(lower.slice(open, close))?.[1];
+    if (name && NOT_TEXT.has(name) && html[close - 1] !== "/") {
+      const end = lower.indexOf(`</${name}`, at);
+      const endClose = end === -1 ? -1 : html.indexOf(">", end);
+      at = endClose === -1 ? html.length : endClose + 1;
+    }
+  }
+  return runs
+    .map((run) => run.replace(/&nbsp;|&#160;|\u00a0/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim())
     .filter(Boolean)
     .join("\n");
 }
