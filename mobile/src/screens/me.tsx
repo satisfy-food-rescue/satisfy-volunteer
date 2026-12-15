@@ -350,12 +350,14 @@ function SecurityCard({ security }: { security: SecurityOverview }) {
   );
 }
 
-type Draft = Omit<ProfileInput, "lastMinuteOk">;
+type Draft = Required<Omit<ProfileInput, "lastMinuteOk">>;
 
 function toDraft(me: Me): Draft {
   return {
     phone: me.phone ?? "",
+    streetAddress: me.streetAddress ?? "",
     suburb: me.suburb ?? "",
+    postcode: me.postcode ?? "",
     emergencyName: me.emergencyName ?? "",
     emergencyPhone: me.emergencyPhone ?? "",
     availabilityNote: me.availabilityNote ?? "",
@@ -384,7 +386,9 @@ function ProfileForm({ me, volunteers, coordinator }: { me: Me; volunteers: bool
       <FieldGroup title="Contact">
         <Field label="Email" value={me.email} editable={false} hint={coordinator ? "This is the email you sign in with." : "This is the email you sign in with. Ask the coordinator to change it."} />
         <Field label="Mobile" value={draft.phone} onChangeText={set("phone")} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" maxLength={30} />
+        <Field label="Street address" value={draft.streetAddress} onChangeText={set("streetAddress")} textContentType="fullStreetAddress" autoComplete="street-address" autoCapitalize="words" maxLength={120} />
         <Field label="Suburb or town" value={draft.suburb} onChangeText={set("suburb")} textContentType="addressCity" autoComplete="postal-address-locality" maxLength={60} />
+        <Field label="Postcode" value={draft.postcode} onChangeText={set("postcode")} keyboardType="number-pad" textContentType="postalCode" autoComplete="postal-code" maxLength={4} />
       </FieldGroup>
       <FieldGroup title="Emergency contact">
         <Field label="Name and relationship" value={draft.emergencyName} onChangeText={set("emergencyName")} placeholder="e.g. Sam, partner" maxLength={80} />

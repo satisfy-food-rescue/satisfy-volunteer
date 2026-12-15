@@ -1,14 +1,29 @@
 // The words of the sign-up form, shared so the website (/sign-up) and the
 // native app say the same thing. The rules are the server's
 // (src/lib/applications.ts at the repo root).
+import { HARVEST_ROLE, type VolunteerRole } from "./domain";
 
 export const SIGN_UP_INTRO =
   "Help rescue good food for people across Waimakariri, Hurunui and Christchurch City. Tell us a bit about yourself and our volunteer coordinator will be in touch.";
 
+/** The Harvest only form: no choice of roles, and worded so nobody takes it
+ *  for a place at the warehouse. */
+export const HARVEST_SIGN_UP_TITLE = "Harvest only sign-up";
+export const HARVEST_SIGN_UP_INTRO =
+  "Pick spare fruit and vegetables at local orchards, farms and gardens, when it suits you. This form is for harvests only: it does not give you a place at our warehouse or on our pickup routes.";
+
+/** Between the two forms. */
+export const SIGN_UP_SWITCH = {
+  toHarvest: { lead: "Only want to help at harvests?", action: "Use the Harvest only form" },
+  toStandard: { lead: "Want to help at the warehouse or on the road, with or without harvests?", action: "Use the volunteer form" },
+} as const;
+
 export const SIGN_UP_HINT = {
   email: "We will send your sign-in invite here.",
+  streetAddress: "Number and street, with the RD number if you have one.",
   interests: "Choose as many as you like. You can change this later.",
   availability: "For example, Tuesday and Thursday mornings.",
+  harvestAvailability: "For example, most weekends, or weekdays after 3pm.",
   emergency: "Someone we can call if anything happens while you are volunteering.",
   message: "How you heard about us, or anything we should know.",
 } as const;
@@ -17,6 +32,10 @@ export const SIGN_UP_HINT = {
 export const SIGN_UP_PRIVACY = { before: "I have read the", link: "privacy policy", after: "and am happy for Satisfy to keep these details to arrange my volunteering." } as const;
 
 export type SignUpStep = { key: "read" | "invite" | "induction" | "visit" | "training" | "book"; title: string; body: string };
+
+/** The fields on the Harvest only form follow the standard form's, with the
+ *  one thing it is for already chosen. */
+export const HARVEST_INTERESTS: VolunteerRole[] = [HARVEST_ROLE];
 
 /** Harvests and nothing else: approved straight away into the harvest pool,
  *  with no initial visit (the server's startingRoles agrees). */
@@ -48,4 +67,4 @@ export function signUpSteps(email: string, harvestOnly = false): SignUpStep[] {
 }
 
 export const SIGN_UP_THANKS = "We have your application and will be in touch soon. Here is what happens next.";
-export const SIGN_UP_THANKS_HARVEST = "Thanks for joining our harvest pool. Here is what happens next.";
+export const SIGN_UP_THANKS_HARVEST = "You have signed up for harvests only. Here is what happens next.";

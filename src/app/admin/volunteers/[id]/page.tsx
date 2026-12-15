@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/session";
 import { shiftName, shiftTypeShortName } from "@/lib/roster";
 import { db } from "@/lib/db";
 import { addDays, dateToISO, formatDate, isWeekday, formatDay, formatDayRange, formatInstant, formatInstantRange, formatTenure, formatTimeRange, todayISO } from "@/lib/dates";
-import { INITIAL_VISIT_CODE, ROLE_LABEL, ROLE_SHORT, fullName, inHarvestPool, inTraining, consentLabel } from "@/lib/domain";
+import { INITIAL_VISIT_CODE, ROLE_LABEL, ROLE_SHORT, fullAddress, fullName, inHarvestPool, inTraining, consentLabel } from "@/lib/domain";
 import { roleTenures } from "@/lib/roles";
 import { inductionFor } from "@/lib/induction-data";
 import { getSettings } from "@/lib/settings";
@@ -17,6 +17,7 @@ import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip, TrainingChip } from "@/components/shared/status-chip";
 import { AccountControls, BookInitialVisitButton, ContactLogForm, NotesEditor, FirstAidEditor, ProfileEditor, RegularSlotsEditor, RoleStartButton, RolesEditor } from "@/components/admin/volunteer-admin-controls";
+import { DeletePersonButton } from "@/components/admin/delete-controls";
 import { TrainingRecord } from "@/components/admin/training-record";
 import { ContactTimeline } from "@/components/admin/contact-timeline";
 import { Disclosure } from "@/components/admin/disclosure";
@@ -238,11 +239,11 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
             <p className="mb-3 mt-1 text-xs text-muted-foreground">Edit while you are on the phone.</p>
             <ProfileEditor
               volunteerId={v.id}
-              initial={{ phone: v.phone ?? "", suburb: v.suburb ?? "", emergencyName: v.emergencyName ?? "", emergencyPhone: v.emergencyPhone ?? "", availabilityNote: v.availabilityNote ?? "", lastMinuteOk: v.lastMinuteOk, photoConsent: v.photoConsent, videoConsent: v.videoConsent }}
+              initial={{ phone: v.phone ?? "", streetAddress: v.streetAddress ?? "", suburb: v.suburb ?? "", postcode: v.postcode ?? "", emergencyName: v.emergencyName ?? "", emergencyPhone: v.emergencyPhone ?? "", availabilityNote: v.availabilityNote ?? "", lastMinuteOk: v.lastMinuteOk, photoConsent: v.photoConsent, videoConsent: v.videoConsent }}
             >
               <dl className="grid grid-cols-[7.5rem_1fr] gap-x-3 gap-y-2 text-sm">
                 <dt className="font-semibold text-muted-foreground">Mobile</dt><dd className="text-ink tabular">{v.phone ?? <span className="text-muted-foreground">Not provided</span>}</dd>
-                <dt className="font-semibold text-muted-foreground">Suburb</dt><dd className="text-ink">{v.suburb ?? <span className="text-muted-foreground">Not provided</span>}</dd>
+                <dt className="font-semibold text-muted-foreground">Address</dt><dd className="text-ink">{fullAddress(v) ?? <span className="text-muted-foreground">Not provided</span>}</dd>
                 <dt className="font-semibold text-muted-foreground">Emergency</dt>
                 <dd className="text-ink">{v.emergencyName ?? <span className="text-status-warn">Not provided</span>}{v.emergencyPhone && <span className="block text-ink-soft tabular">{v.emergencyPhone}</span>}</dd>
                 <dt className="font-semibold text-muted-foreground">Availability</dt><dd className="text-ink-soft">{v.availabilityNote ?? <span className="text-muted-foreground">Not provided</span>}</dd>
@@ -351,6 +352,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
                 regularSlots={v.regularSlots.length}
               />
             )}
+            {v.role !== "ADMIN" && v.id !== admin.id && <DeletePersonButton person={{ id: v.id, firstName: v.firstName, name: fullName(v), active: v.status === "ACTIVE" }} listHref="/admin/volunteers" />}
           </section>
 
           {v.infoodleId && (

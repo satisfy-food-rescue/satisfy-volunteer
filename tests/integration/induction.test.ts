@@ -93,7 +93,7 @@ describe("agreements and resources", () => {
     const emma = await makeVolunteer({ firstName: "Emma", roles: ["HARVEST"] });
     const coordinator = await makeVolunteer({ firstName: "Phillipa", role: "ADMIN" });
     await db.pushToken.create({ data: { token: "ExponentPushToken[margaret]", volunteerId: margaret.id, platform: "ios" } });
-    expect(await saveDocument({ id: null, kind: "GUIDE", title: "How to book shifts", summary: "A two-minute walk-through", url: "https://youtu.be/abc123", body: "", roles: [], notify: true })).toMatchObject({ ok: true, message: "Added. 2 volunteers can see it under Resources and have been told." });
+    expect(await saveDocument({ id: null, kind: "GUIDE", title: "How to book shifts", summary: "A two-minute walk-through", url: "https://youtu.be/abc123", body: "", roles: [], notify: true })).toMatchObject({ ok: true, message: "Added. 2 people can see it under Resources and have been told." });
     const doc = await db.document.findFirstOrThrow();
 
     const sent = await db.email.findMany({ where: { kind: "RESOURCE_ADDED" } });
@@ -102,10 +102,18 @@ describe("agreements and resources", () => {
     expect(sent.find((e) => e.channel === "EMAIL")).toMatchObject({ subject: "New in Resources: How to book shifts", body: expect.stringContaining("A two-minute walk-through."), ctaHref: `/app/resources/${doc.id}` });
 
     // Only for the roles it names, and nothing to tick or publish again.
-    expect(await saveDocument({ id: null, kind: "POLICY", title: "Harvest safety", summary: "Ladders and sun", url: "https://drive.google.com/file/d/abc/view", body: "", roles: ["HARVEST"], notify: true })).toMatchObject({ ok: true, message: "Added. 1 volunteer can see it under Resources and has been told." });
+    expect(await saveDocument({ id: null, kind: "POLICY", title: "Harvest safety", summary: "Ladders and sun", url: "https://drive.google.com/file/d/abc/view", body: "", roles: ["HARVEST"], notify: true })).toMatchObject({ ok: true, message: "Added. 1 person can see it under Resources and has been told." });
     expect(await publishVersion({ id: doc.id, note: "New", notify: true, graceUntil: null })).toMatchObject({ ok: false, error: expect.stringContaining("Only agreements have versions") });
     expect((await resourcesFor(margaret)).map((r) => [r.document.title, r.isNew])).toEqual([["How to book shifts", true]]);
     expect((await resourcesFor(emma)).map((r) => r.document.title)).toEqual(["Harvest safety", "How to book shifts"]);
+  });
+
+  it("shows employees every resource, whichever volunteers it is for, and tells them too", async () => {
+    const dave = await db.volunteer.create({ data: { firstName: "Dave", lastName: "Hollis", email: "dave@example.org", role: "STAFF", roles: ["STAFF"] } });
+    expect(await saveDocument({ id: null, kind: "POLICY", title: "Privacy policy", summary: "Whose details we hold", url: "https://drive.google.com/file/d/abc/view", body: "", roles: ["TRAINING", "WAREHOUSE", "HARVEST"], notify: true })).toMatchObject({ ok: true, message: "Added. 1 person can see it under Resources and has been told." });
+    expect((await resourcesFor(dave)).map((r) => r.document.title)).toEqual(["Privacy policy"]);
+    expect(await db.email.count({ where: { volunteerId: dave.id, kind: "RESOURCE_ADDED" } })).toBe(1);
+    expect(await resourcesFor({ roles: ["DISTRIBUTION"] })).toEqual([]);
   });
 
   it("asks everyone an agreement is for to sign a new version, once each", async () => {
@@ -144,7 +152,7 @@ describe("agreements and resources", () => {
   });
 
   it("keeps agreements and resources apart", async () => {
-    expect(await saveDocument({ id: null, kind: "OTHER", title: "Annual report", summary: "Our year", url: "https://www.satisfyfoodrescue.org.nz/annual-report", body: "", roles: [], notify: false })).toMatchObject({ ok: true, message: "Added. 0 volunteers can see it under Resources." });
+    expect(await saveDocument({ id: null, kind: "OTHER", title: "Annual report", summary: "Our year", url: "https://www.satisfyfoodrescue.org.nz/annual-report", body: "", roles: [], notify: false })).toMatchObject({ ok: true, message: "Added. 0 people can see it under Resources." });
     const report = await db.document.findFirstOrThrow();
     expect(await saveDocument({ id: report.id, kind: "AGREEMENT", title: "Annual report", summary: "Our year", url: report.url!, body: "", roles: ["WAREHOUSE"], notify: false })).toMatchObject({ ok: false, error: "A resource cannot become an agreement. Add a new one instead." });
     // Moving between sections of Resources is fine.

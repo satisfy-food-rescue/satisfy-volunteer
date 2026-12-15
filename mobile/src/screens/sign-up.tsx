@@ -1,12 +1,12 @@
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { createRef, useState } from "react";
 import { Pressable, View, type TextInputInstance } from "react-native";
 
-import type { SignUpField, SignUpInput } from "@satisfy/core/api";
+import type { SignUpField, SignUpForm as FormKind, SignUpInput } from "@satisfy/core/api";
 import { ROLE_DESCRIPTION, ROLE_LABEL, SHIFT_KINDS, type VolunteerRole } from "@satisfy/core/domain";
-import { SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
+import { HARVEST_INTERESTS, HARVEST_SIGN_UP_INTRO, HARVEST_SIGN_UP_TITLE, SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_SWITCH, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
 import { Notice, Panel, SignedOutFrame } from "@/components/signed-out";
 import { Button } from "@/components/ui/button";
 import { Field, FieldErrorText } from "@/components/ui/field";
@@ -17,7 +17,7 @@ import { API_URL } from "@/lib/config";
 import { actions } from "@/lib/queries";
 import { radius, useTheme } from "@/theme";
 
-type Values = Omit<SignUpInput, "birthYear"> & { birthYear: string };
+type Values = Required<Omit<SignUpInput, "birthYear" | "form">> & { birthYear: string };
 type Errors = Partial<Record<SignUpField, string>>;
 
 const EMPTY: Values = {
@@ -25,7 +25,9 @@ const EMPTY: Values = {
   lastName: "",
   email: "",
   phone: "",
+  streetAddress: "",
   suburb: "",
+  postcode: "",
   birthYear: "",
   interests: [],
   availability: "",
@@ -37,23 +39,27 @@ const EMPTY: Values = {
 
 /** Text fields in the order they are filled in, for the keyboard's Next key
  *  and for jumping to the first one that needs fixing. */
-const TEXT_ORDER = ["firstName", "lastName", "email", "phone", "suburb", "birthYear", "availability", "emergencyName", "emergencyPhone", "message"] as const;
+const TEXT_ORDER = ["firstName", "lastName", "email", "phone", "streetAddress", "suburb", "postcode", "birthYear", "availability", "emergencyName", "emergencyPhone", "message"] as const;
 type TextKey = (typeof TEXT_ORDER)[number];
 
-/** Signing up to volunteer, the same form as /sign-up on the website. It
- *  sends an application: the coordinator's approval creates the account. */
+/** Signing up to volunteer, the same two forms as /sign-up and
+ *  /sign-up/harvest on the website. The standard one sends an application:
+ *  the coordinator's approval creates the account. The Harvest only one
+ *  (`?form=HARVEST`) has no roles to choose and is approved straight away. */
 export function SignUpScreen() {
+  const form: FormKind = useLocalSearchParams<{ form?: string }>().form === "HARVEST" ? "HARVEST" : "STANDARD";
   const [sent, setSent] = useState<{ firstName: string; email: string; harvestOnly: boolean } | null>(null);
   const back = () => (router.canGoBack() ? router.back() : router.replace("/sign-in"));
   return (
     <SignedOutFrame back={{ label: "Sign in", onPress: back }}>
-      {sent ? <Sent {...sent} onDone={back} /> : <SignUpForm onSent={setSent} />}
+      {sent ? <Sent {...sent} onDone={back} /> : <SignUpForm key={form} form={form} onSent={setSent} />}
     </SignedOutFrame>
   );
 }
 
-function SignUpForm({ onSent }: { onSent: (who: { firstName: string; email: string; harvestOnly: boolean }) => void }) {
-  const [v, setV] = useState<Values>(EMPTY);
+function SignUpForm({ form, onSent }: { form: FormKind; onSent: (who: { firstName: string; email: string; harvestOnly: boolean }) => void }) {
+  const harvest = form === "HARVEST";
+  const [v, setV] = useState<Values>(harvest ? { ...EMPTY, interests: HARVEST_INTERESTS } : EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,7 +95,7 @@ function SignUpForm({ onSent }: { onSent: (who: { firstName: string; email: stri
     setBusy(true);
     setNotice(null);
     const year = v.birthYear.trim();
-    const input: SignUpInput = { ...v, birthYear: year === "" ? null : /^\d+$/.test(year) ? Number(year) : 0 };
+    const input: SignUpInput = { ...v, form, birthYear: year === "" ? null : /^\d+$/.test(year) ? Number(year) : 0 };
     try {
       await actions.signUp(input);
       if (process.env.EXPO_OS === "ios") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -107,32 +113,37 @@ function SignUpForm({ onSent }: { onSent: (who: { firstName: string; email: stri
   };
 
   return (
-    <Panel title="Sign up to volunteer" subtitle={SIGN_UP_INTRO}>
+    <Panel title={harvest ? HARVEST_SIGN_UP_TITLE : "Sign up to volunteer"} subtitle={harvest ? HARVEST_SIGN_UP_INTRO : SIGN_UP_INTRO}>
+      <FormSwitch {...(harvest ? SIGN_UP_SWITCH.toStandard : SIGN_UP_SWITCH.toHarvest)} onPress={() => router.setParams({ form: harvest ? "STANDARD" : "HARVEST" })} />
       <Section title="About you">
         <Field label="First name" textContentType="givenName" autoComplete="given-name" autoCapitalize="words" {...text("firstName")} />
         <Field label="Last name" textContentType="familyName" autoComplete="family-name" autoCapitalize="words" {...text("lastName")} />
         <Field label="Email" hint={SIGN_UP_HINT.email} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress" autoComplete="email" {...text("email")} />
         <Field label="Mobile" keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" {...text("phone")} />
+        <Field label="Street address" hint={SIGN_UP_HINT.streetAddress} textContentType="fullStreetAddress" autoComplete="street-address" autoCapitalize="words" maxLength={120} {...text("streetAddress")} />
         <Field label="Suburb or town" textContentType="addressCity" autoComplete="postal-address-locality" autoCapitalize="words" {...text("suburb")} />
+        <Field label="Postcode" keyboardType="number-pad" textContentType="postalCode" autoComplete="postal-code" maxLength={4} {...text("postcode")} />
         <Field label="Year of birth" optional keyboardType="number-pad" maxLength={4} {...text("birthYear")} />
       </Section>
 
-      <Section title="How you would like to help" hint={SIGN_UP_HINT.interests}>
-        <View style={{ gap: 8 }}>
-          {SHIFT_KINDS.map((r) => (
-            <RoleOption
-              key={r}
-              role={r}
-              checked={v.interests.includes(r)}
-              onChange={(on) => set("interests", on ? SHIFT_KINDS.filter((x) => x === r || v.interests.includes(x)) : v.interests.filter((x) => x !== r))}
-            />
-          ))}
-        </View>
-        {errors.interests && <FieldErrorText>{errors.interests}</FieldErrorText>}
-      </Section>
+      {!harvest && (
+        <Section title="How you would like to help" hint={SIGN_UP_HINT.interests}>
+          <View style={{ gap: 8 }}>
+            {SHIFT_KINDS.map((r) => (
+              <RoleOption
+                key={r}
+                role={r}
+                checked={v.interests.includes(r)}
+                onChange={(on) => set("interests", on ? SHIFT_KINDS.filter((x) => x === r || v.interests.includes(x)) : v.interests.filter((x) => x !== r))}
+              />
+            ))}
+          </View>
+          {errors.interests && <FieldErrorText>{errors.interests}</FieldErrorText>}
+        </Section>
+      )}
 
       <Section title="When you are free">
-        <Field label="Usual availability" hint={SIGN_UP_HINT.availability} multiline maxLength={300} {...text("availability")} />
+        <Field label="Usual availability" hint={harvest ? SIGN_UP_HINT.harvestAvailability : SIGN_UP_HINT.availability} multiline maxLength={300} {...text("availability")} />
       </Section>
 
       <Section title="Emergency contact" hint={SIGN_UP_HINT.emergency}>
@@ -151,8 +162,26 @@ function SignUpForm({ onSent }: { onSent: (who: { firstName: string; email: stri
 
       {notice && <Notice tone="error">{notice}</Notice>}
       {Object.keys(errors).length > 1 && <Notice tone="error">A few details need fixing. They are marked above.</Notice>}
-      <Button label="Send my application" icon="send" block loading={busy} onPress={() => void submit()} />
+      <Button label={harvest ? "Sign up for harvests" : "Send my application"} icon="send" block loading={busy} onPress={() => void submit()} />
     </Panel>
+  );
+}
+
+/** To the other form, for anyone who opened the wrong one. */
+function FormSwitch({ lead, action, onPress }: { lead: string; action: string; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`${lead} ${action}`}
+      onPress={onPress}
+      style={({ pressed }) => ({ gap: 2, padding: 14, borderRadius: radius.lg, borderCurve: "continuous", backgroundColor: t.tealTint, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Text variant="body">{lead}</Text>
+      <Text variant="bodySemibold" tone="tealText" style={{ textDecorationLine: "underline" }}>
+        {action}
+      </Text>
+    </Pressable>
   );
 }
 

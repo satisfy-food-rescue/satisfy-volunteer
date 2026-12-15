@@ -14,8 +14,8 @@ import { db } from "./db";
 import { RESOURCE_KINDS, VOLUNTEER_ROLES, isResourceKind, sortRoles } from "./domain";
 import { addMonths, dateToISO, formatDate, isoToDate, todayISO } from "./dates";
 import { agreementDueISO } from "./induction";
-import { ACTIVE_POOL } from "./pool";
-import { documentIsFor } from "./documents";
+import { ACTIVE_POOL, ACTIVE_TRAINING } from "./pool";
+import { documentIsFor, resourceIsFor } from "./documents";
 import { queueEmailAndPush, queuePushOrEmail } from "./emails";
 import { documentUpdated, documentUpdatedPush, resourceAdded, resourceAddedPush } from "./email-templates";
 import type { ActionResult } from "./volunteer-actions";
@@ -39,10 +39,12 @@ export type DocumentInput = z.input<typeof documentSchema>;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Active volunteers a document is for. */
-async function audience(doc: Pick<Document, "roles">) {
-  const pool = await db.volunteer.findMany({ where: ACTIVE_POOL, orderBy: { firstName: "asc" } });
-  return pool.filter((v) => documentIsFor(doc, v.roles));
+/** Who a document is for: active volunteers for an agreement, and employees
+ *  as well for a resource. */
+async function audience(doc: Pick<Document, "kind" | "roles">) {
+  const resource = isResourceKind(doc.kind);
+  const people = await db.volunteer.findMany({ where: resource ? ACTIVE_TRAINING : ACTIVE_POOL, orderBy: { firstName: "asc" } });
+  return people.filter((v) => (resource ? resourceIsFor : documentIsFor)(doc, v.roles));
 }
 
 /** Tells everyone a document is for, once each: an agreement's current
@@ -97,7 +99,7 @@ export async function saveDocument(input: DocumentInput): Promise<ActionResult> 
   const doc = await db.document.create({ data: { ...data, order: await nextOrder(d.kind) } });
   const reach = (await audience(doc)).length;
   const told = d.notify ? await notify(doc) : 0;
-  const who = plural(reach, "volunteer", "volunteers");
+  const who = agreement ? plural(reach, "volunteer", "volunteers") : plural(reach, "person", "people");
   return {
     ok: true,
     message: agreement

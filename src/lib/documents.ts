@@ -4,7 +4,7 @@ import type { Document, Volunteer } from "@/generated/prisma/client";
 import { addDays, todayISO } from "./dates";
 import { agreementDueISO } from "./induction";
 import { db } from "./db";
-import { RESOURCE_KINDS, RESOURCE_NEW_DAYS } from "./domain";
+import { RESOURCE_KINDS, RESOURCE_NEW_DAYS, STAFF_ROLE } from "./domain";
 
 export type VolunteerDocument = {
   document: Document;
@@ -21,6 +21,13 @@ export type VolunteerDocument = {
 /** A document is for everyone when it names no roles. */
 export function documentIsFor(doc: Pick<Document, "roles">, roles: readonly string[]): boolean {
   return doc.roles.length === 0 || doc.roles.some((r) => roles.includes(r));
+}
+
+/** A resource is for the roles it names, or everyone when it names none.
+ *  Employees see every one: the roles pick which volunteers it is for, and
+ *  staff need Satisfy's policies whichever of them a policy is aimed at. */
+export function resourceIsFor(doc: Pick<Document, "roles">, roles: readonly string[]): boolean {
+  return roles.includes(STAFF_ROLE) || documentIsFor(doc, roles);
 }
 
 /** The agreements in force that are for this volunteer, in display order. */
@@ -51,7 +58,7 @@ export function resourceIsNew(createdAt: Date, today = todayISO()): boolean {
   return todayISO(createdAt) > addDays(today, -RESOURCE_NEW_DAYS);
 }
 
-/** The resources in use that are for this volunteer: policies, then guides
+/** The resources in use that are for this person: policies, then guides
  *  and videos, then the rest, each in the coordinator's order. */
 export async function resourcesFor(me: Pick<Volunteer, "roles">): Promise<VolunteerResource[]> {
   const docs = await db.document.findMany({
@@ -61,7 +68,7 @@ export async function resourcesFor(me: Pick<Volunteer, "roles">): Promise<Volunt
   const today = todayISO();
   const section = (d: Document) => (RESOURCE_KINDS as readonly string[]).indexOf(d.kind);
   return docs
-    .filter((d) => documentIsFor(d, me.roles))
+    .filter((d) => resourceIsFor(d, me.roles))
     .sort((a, b) => section(a) - section(b))
     .map((document) => ({ document, isNew: resourceIsNew(document.createdAt, today) }));
 }

@@ -5,12 +5,13 @@ import { requireAdmin } from "@/lib/session";
 import { env } from "@/lib/env";
 import { db } from "@/lib/db";
 import { formatInstant } from "@/lib/dates";
-import { INITIAL_VISIT_CODE, ROLE_SHORT, applicationSourceLabel, type VolunteerRole } from "@/lib/domain";
+import { INITIAL_VISIT_CODE, ROLE_SHORT, applicationSourceLabel, fullAddress, type VolunteerRole } from "@/lib/domain";
 import { startingRoles } from "@/lib/applications";
 import { PageHeader } from "@/components/shared/page-header";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { ApplicationReview } from "@/components/admin/application-review";
+import { DeleteApplicationButton } from "@/components/admin/delete-controls";
 import type { Application } from "@/generated/prisma/client";
 
 export const metadata = { title: "Applications" };
@@ -28,7 +29,10 @@ export default async function ApplicationsPage() {
   // Someone signing up again after they stopped volunteering.
   const known = await db.volunteer.findMany({ where: { email: { in: [...pending, ...waitlisted].map((a) => a.email) } }, select: { id: true, email: true, status: true, role: true } });
   const accountFor = new Map(known.map((v) => [v.email, v]));
-  const signUpUrl = new URL("/sign-up", env().APP_URL).toString();
+  const forms = [
+    { path: "/sign-up", name: "Volunteer form", note: "Every way to help, harvests included. Waits here for you to review. Also in the app, under Sign up to volunteer." },
+    { path: "/sign-up/harvest", name: "Harvest only form", note: "Harvests and nothing else. Approved straight away into the harvest pool, and the harvest coordinators are told." },
+  ].map((f) => ({ ...f, url: new URL(f.path, env().APP_URL).toString() }));
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
       <PageHeader
@@ -45,9 +49,20 @@ export default async function ApplicationsPage() {
       <div className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4 text-sm">
         <Link2 className="mt-0.5 size-5 shrink-0 text-sky" aria-hidden />
         <div className="min-w-0">
-          <p className="font-bold text-ink">Share the sign-up form</p>
-          <p className="text-muted-foreground">
-            <a href={signUpUrl} target="_blank" rel="noreferrer" className="break-all font-semibold text-teal hover:underline">{signUpUrl}</a>, or Sign up to volunteer in the Satisfy volunteer app. Each one is emailed to you as well. People who sign up for harvests alone are approved straight away into the harvest pool, and the harvest coordinators are told. Approving creates their account and emails them a sign-in invite. They do their online induction in the app, then book their own initial visit from the Training tab{induction ? ` (the next is ${formatInstant(induction.startsAt)})` : ""}.
+          <p className="font-bold text-ink">Share the sign-up forms</p>
+          <dl className="mt-1 grid gap-x-6 gap-y-2 @2xl/admin:grid-cols-2">
+            {forms.map((f) => (
+              <div key={f.path}>
+                <dt className="font-semibold text-ink">{f.name}</dt>
+                <dd className="text-muted-foreground">
+                  <a href={f.url} target="_blank" rel="noreferrer" className="block break-all font-semibold text-teal hover:underline">{f.url}</a>
+                  {f.note}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-2 text-muted-foreground">
+            Each one is emailed to you as well. Approving creates their account and emails them a sign-in invite. They do their online induction in the app, then book their own initial visit from the Training tab{induction ? ` (the next is ${formatInstant(induction.startsAt)})` : ""}.
           </p>
           {!induction && (
             <p className="mt-2 font-semibold text-status-warn">
@@ -85,6 +100,7 @@ export default async function ApplicationsPage() {
                 <span className="block text-xs text-muted-foreground">{a.status === "APPROVED" ? "Approved" : "Declined"} {a.reviewedAt ? formatInstant(a.reviewedAt) : ""}{a.reviewNote ? ` · ${a.reviewNote}` : ""}</span>
               </span>
               {a.status === "APPROVED" ? <Chip tone="good" size="sm" icon={CalendarCheck}>Approved</Chip> : <Chip tone="neutral" size="sm" icon={XCircle}>Declined</Chip>}
+              {a.status === "DECLINED" && <DeleteApplicationButton id={a.id} name={`${a.firstName} ${a.lastName}`} />}
               {a.volunteerId && <Link href={`/admin/volunteers/${a.volunteerId}`} className="text-sm font-semibold text-teal hover:underline">Profile</Link>}
             </li>
           ))}
@@ -105,7 +121,7 @@ function ApplicationCard({ a, account, waitlisted = false }: { a: Application; a
         <div className="min-w-0 flex-1">
           <h3 className="text-xl font-bold text-ink">{a.firstName} {a.lastName}{a.birthYear ? <span className="ml-2 text-base font-normal text-muted-foreground">aged {new Date().getFullYear() - a.birthYear}</span> : null}</h3>
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-soft">
-            {a.suburb && <span className="inline-flex items-center gap-1"><MapPin className="size-4 text-sky" aria-hidden />{a.suburb}</span>}
+            {fullAddress(a) && <span className="inline-flex items-center gap-1"><MapPin className="size-4 text-sky" aria-hidden />{fullAddress(a)}</span>}
             <span className="inline-flex items-center gap-1"><Mail className="size-4 text-sky" aria-hidden />{a.email}</span>
             {a.phone && <span className="inline-flex items-center gap-1 tabular"><Phone className="size-4 text-sky" aria-hidden />{a.phone}</span>}
           </p>

@@ -43,12 +43,12 @@ export default function PrivacyPage() {
               <p>Only what we need to run volunteering safely:</p>
               <LegalList>
                 <li>
-                  <Term>Your application.</Term> When you sign up to volunteer: your name, email address, phone number, suburb, year
+                  <Term>Your application.</Term> When you sign up to volunteer: your name, email address, phone number, address, year
                   of birth if you give it, the roles you are interested in, your availability, your emergency contact&apos;s name and
                   phone number, and anything else you tell us in the sign-up form.
                 </li>
                 <li>
-                  <Term>Your profile.</Term> Your phone number, suburb, emergency contact&apos;s name and phone number, a note about
+                  <Term>Your profile.</Term> Your phone number, address, emergency contact&apos;s name and phone number, a note about
                   your availability, whether you are happy to be asked for last-minute cover, your roles and your regular slot.
                 </li>
                 <li>

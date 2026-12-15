@@ -13,9 +13,9 @@ test("a coordinator adds a video to Resources, and a volunteer is told and can w
   await page.getByLabel("Summary").fill("A one-minute walk-through of the volunteer app.");
   await page.getByLabel("Link", { exact: true }).fill("https://youtu.be/Dcf9bT9DK94");
   await expect(page.getByText("The video plays inside the app.")).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: /Let volunteers know/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Let people know/ })).toBeChecked();
   await page.getByRole("button", { name: "Add resource" }).click();
-  await expect(page.getByText(/volunteers can see it under Resources and have been told\./)).toBeVisible();
+  await expect(page.getByText(/people can see it under Resources and have been told\./)).toBeVisible();
   await expect(page.getByRole("article").filter({ hasText: "How to swap a shift" }).getByText("New", { exact: true })).toBeVisible();
 
   await page.goto("/admin/outbox");

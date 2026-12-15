@@ -17,11 +17,12 @@ import { afterShiftReleased, runCoverChecks } from "@/lib/cover";
 import { joinUpcomingShifts, notStarted, patternOf, rosterRegulars, skippedShifts } from "@/lib/regulars";
 import { queueEmail } from "@/lib/emails";
 import * as T from "@/lib/email-templates";
-import type { ActionResult } from "@/lib/volunteer-actions";
+import { postcodeSchema, type ActionResult } from "@/lib/volunteer-actions";
 import * as A from "@/lib/admin-actions";
 import { commentSchema } from "@/lib/admin-actions";
 import { STAFF_CANDIDATES, tellTrainer } from "@/lib/staff";
 import * as S from "@/lib/staff";
+import * as D from "@/lib/delete-person";
 import { shiftTypeSchema, updateShiftType as saveShiftType, type ShiftTypeInput } from "@/lib/shift-types";
 import { copiedSiteForm, saveSiteForm as saveSiteFormFor, type SiteFormData, type SiteFormValues } from "@/lib/site-forms";
 import { slotLabel, slotOccurs } from "@satisfy/core/slots";
@@ -471,7 +472,9 @@ export async function saveVolunteerNotes(volunteerId: string, notes: string): Pr
 const profileSchema = z.object({
   volunteerId: z.string(),
   phone: z.string().trim().max(30),
+  streetAddress: z.string().trim().max(120),
   suburb: z.string().trim().max(60),
+  postcode: postcodeSchema,
   emergencyName: z.string().trim().max(80),
   emergencyPhone: z.string().trim().max(30),
   availabilityNote: z.string().trim().max(300),
@@ -482,7 +485,9 @@ const profileSchema = z.object({
 
 const PROFILE_FIELD_LABEL = {
   phone: "phone",
+  streetAddress: "street address",
   suburb: "suburb",
+  postcode: "postcode",
   emergencyName: "emergency contact",
   emergencyPhone: "emergency contact phone",
   availabilityNote: "availability",
@@ -494,13 +499,15 @@ const PROFILE_FIELD_LABEL = {
 export async function updateVolunteerProfile(input: z.infer<typeof profileSchema>): Promise<ActionResult> {
   const admin = await requireAdmin();
   const parsed = profileSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Please check the form." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.path[0] === "postcode" ? parsed.error.issues[0].message : "Please check the form." };
   const { volunteerId, ...d } = parsed.data;
   const before = await db.volunteer.findUnique({ where: { id: volunteerId } });
   if (!before) return { ok: false, error: "Volunteer not found." };
   const data = {
     phone: d.phone || null,
+    streetAddress: d.streetAddress || null,
     suburb: d.suburb || null,
+    postcode: d.postcode || null,
     emergencyName: d.emergencyName || null,
     emergencyPhone: d.emergencyPhone || null,
     availabilityNote: d.availabilityNote || null,
@@ -726,6 +733,16 @@ export async function setVolunteerStatus(volunteerId: string, active: boolean): 
   for (const shiftId of new Set(upcoming.map((a) => a.shiftId))) if (await afterShiftReleased(shiftId, null)) gaps++;
   revalidateAll();
   return { ok: true, message: `${volunteer.firstName} deactivated.${gaps ? ` ${gaps} upcoming ${gaps === 1 ? "shift now needs" : "shifts now need"} cover.` : ""}` };
+}
+
+/** For good, with everything recorded about them: src/lib/delete-person.ts. */
+export async function deletePerson(id: string, typedName: string): Promise<ActionResult> {
+  return landed(await D.deletePerson(await requireAdmin(), z.string().parse(id), z.string().parse(typedName)));
+}
+
+export async function deleteApplication(id: string): Promise<ActionResult> {
+  await requireAdmin();
+  return landed(await D.deleteApplication(z.string().parse(id)));
 }
 
 // --- Employees: paid staff who read the roster and do training. The rules

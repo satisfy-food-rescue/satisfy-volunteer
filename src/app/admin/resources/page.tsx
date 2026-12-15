@@ -3,10 +3,10 @@ import { documentSiteLabel, linkKind } from "@satisfy/core/documents";
 import type { Document } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
-import { ACTIVE_POOL } from "@/lib/pool";
+import { ACTIVE_TRAINING } from "@/lib/pool";
 import { formatDate, todayISO } from "@/lib/dates";
 import { RESOURCES_TITLE, RESOURCE_KINDS, RESOURCE_SECTION, ROLE_SHORT } from "@/lib/domain";
-import { documentIsFor, resourceIsNew } from "@/lib/documents";
+import { resourceIsFor, resourceIsNew } from "@/lib/documents";
 import { PageHeader } from "@/components/shared/page-header";
 import { Chip } from "@/components/shared/status-chip";
 import { ArchiveDocumentButton, DocumentEditor } from "@/components/admin/document-controls";
@@ -18,19 +18,19 @@ const LINK_LABEL = { DOCUMENT: "shown in the app", VIDEO: "a video, plays in the
 
 export default async function ResourcesAdminPage() {
   await requireAdmin();
-  const [documents, pool] = await Promise.all([
+  const [documents, people] = await Promise.all([
     db.document.findMany({ where: { kind: { in: [...RESOURCE_KINDS] } }, orderBy: [{ archived: "asc" }, { order: "asc" }, { createdAt: "asc" }] }),
-    db.volunteer.findMany({ where: ACTIVE_POOL, select: { roles: true } }),
+    db.volunteer.findMany({ where: ACTIVE_TRAINING, select: { roles: true } }),
   ]);
   const today = todayISO();
-  const reach = (d: Document) => pool.filter((v) => documentIsFor(d, v.roles)).length;
+  const reach = (d: Document) => people.filter((v) => resourceIsFor(d, v.roles)).length;
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
       <PageHeader
         eyebrow="Set-up"
         title={RESOURCES_TITLE}
-        description="Health and safety information, policies, guides and videos on using the volunteer app, and anything else from Satisfy, such as the annual report. Volunteers find them under Resources, to look at whenever they like; nothing is signed or ticked. Policies are listed on a page of their own, so the rest stays easy to find. Change order puts each heading in the order you want. Edits show straight away, and adding one can let everyone it is for know."
+        description="Health and safety information, policies, guides and videos on using the volunteer app, and anything else from Satisfy, such as the annual report. Volunteers and employees find them under Resources, to look at whenever they like; nothing is signed or ticked. Policies are listed on a page of their own, so the rest stays easy to find. Change order puts each heading in the order you want. Edits show straight away, and adding one can let everyone it is for know."
       />
       <div className="self-start"><DocumentEditor kind="POLICY" /></div>
       {RESOURCE_KINDS.map((kind) => {
@@ -60,7 +60,7 @@ function ResourceCard({ d, reach, isNew }: { d: Document; reach: number; isNew: 
       <p className="mt-1 text-sm text-muted-foreground">{d.summary}</p>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-soft">
         <span>Added {formatDate(todayISO(d.createdAt))}</span>
-        <span>{d.roles.length === 0 ? "For everyone" : `For ${d.roles.map((r) => ROLE_SHORT[r].toLowerCase()).join(", ")}`}{d.archived ? "" : `, ${reach} ${reach === 1 ? "volunteer" : "volunteers"}`}</span>
+        <span>{d.roles.length === 0 ? "For everyone" : `For ${d.roles.map((r) => ROLE_SHORT[r].toLowerCase()).join(", ")} and employees`}{d.archived ? "" : `, ${reach} ${reach === 1 ? "person" : "people"}`}</span>
         {d.url && (
           <a href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-teal hover:underline">
             {documentSiteLabel(d.url)} <ExternalLink className="size-3.5" aria-hidden />
