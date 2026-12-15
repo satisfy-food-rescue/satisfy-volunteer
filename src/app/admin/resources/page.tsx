@@ -1,4 +1,4 @@
-import { Download, ExternalLink, FileText } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { documentSiteLabel, linkKind } from "@satisfy/core/documents";
 import type { Document } from "@/generated/prisma/client";
 import { requireAdmin } from "@/lib/session";
@@ -7,12 +7,10 @@ import { ACTIVE_TRAINING } from "@/lib/pool";
 import { formatDate, todayISO } from "@/lib/dates";
 import { RESOURCES_TITLE, RESOURCE_KINDS, RESOURCE_SECTION, ROLE_SHORT } from "@/lib/domain";
 import { resourceIsFor, resourceIsNew } from "@/lib/documents";
-import { availableGuides, fileSize, guideHref } from "@/lib/guides";
 import { PageHeader } from "@/components/shared/page-header";
 import { Chip } from "@/components/shared/status-chip";
 import { ArchiveDocumentButton, DocumentEditor } from "@/components/admin/document-controls";
 import { ResourceSection } from "@/components/admin/resource-order";
-import { Button } from "@/components/ui/button";
 
 export const metadata = { title: RESOURCES_TITLE };
 
@@ -20,10 +18,9 @@ const LINK_LABEL = { DOCUMENT: "shown in the app", VIDEO: "a video, plays in the
 
 export default async function ResourcesAdminPage() {
   await requireAdmin();
-  const [documents, people, guides] = await Promise.all([
+  const [documents, people] = await Promise.all([
     db.document.findMany({ where: { kind: { in: [...RESOURCE_KINDS] } }, orderBy: [{ archived: "asc" }, { order: "asc" }, { createdAt: "asc" }] }),
     db.volunteer.findMany({ where: ACTIVE_TRAINING, select: { roles: true } }),
-    availableGuides(),
   ]);
   const today = todayISO();
   const reach = (d: Document) => people.filter((v) => resourceIsFor(d, v.roles)).length;
@@ -35,7 +32,6 @@ export default async function ResourcesAdminPage() {
         title={RESOURCES_TITLE}
         description="Health and safety information, policies, guides and videos on using the volunteer app, and anything else from Satisfy, such as the annual report. Volunteers and employees find them under Resources, to look at whenever they like; nothing is signed or ticked. Policies are listed on a page of their own, so the rest stays easy to find. Change order puts each heading in the order you want. Edits show straight away, and adding one can let everyone it is for know."
       />
-      {guides.length > 0 && <HowToGuides guides={guides} />}
       <div className="self-start"><DocumentEditor kind="POLICY" /></div>
       {RESOURCE_KINDS.map((kind) => {
         const docs = documents.filter((d) => d.kind === kind);
@@ -77,38 +73,5 @@ function ResourceCard({ d, reach, isNew }: { d: Document; reach: number; isNew: 
         <ArchiveDocumentButton id={d.id} title={d.title} archived={d.archived} accept="resource" />
       </div>
     </article>
-  );
-}
-
-/** The printable how-to guides, to download and share. */
-function HowToGuides({ guides }: { guides: Awaited<ReturnType<typeof availableGuides>> }) {
-  return (
-    <section aria-labelledby="guides-h" className="rounded-2xl border border-border bg-card p-5">
-      <h2 id="guides-h" className="text-2xl text-ink">How-to guides</h2>
-      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-        Step-by-step guides to the volunteer app and the admin, with pictures, to print or share. To put one in the app, upload it to Google Drive, share it as anyone with the link can view, and add the link under Guides and videos.
-      </p>
-      <ul className="mt-4 grid gap-3 @3xl/admin:grid-cols-3">
-        {guides.map((g) => (
-          <li key={g.file} className="flex flex-col gap-3 rounded-xl border border-border p-4">
-            <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-teal-tint text-teal">
-                <FileText className="size-5" aria-hidden />
-              </span>
-              <div className="min-w-0">
-                <h3 className="font-bold text-ink">{g.title}</h3>
-                <p className="text-sm text-muted-foreground">{g.description}</p>
-              </div>
-            </div>
-            <div className="mt-auto flex items-center gap-3">
-              <Button variant="outline" render={<a href={guideHref(g)} download />} className="h-11">
-                <Download className="size-4" aria-hidden /> Download<span className="sr-only"> the {g.title.toLowerCase()}</span>
-              </Button>
-              <span className="text-sm text-muted-foreground tabular">PDF, {fileSize(g.bytes)}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

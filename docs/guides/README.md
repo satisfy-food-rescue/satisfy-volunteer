@@ -12,7 +12,28 @@ The words are in `content/` (`volunteer.ts`, `coordinator.ts`, and `settings.ts`
 
 ## Sharing a guide with volunteers
 
-Coordinators can download the PDFs from **Admin > Resources > How-to guides**, which serves the files in `pdf/` (`src/lib/guides.ts` lists them). To put one in the app, upload the PDF to Google Drive, share it as **Anyone with the link** and **Viewer**, then add the link in **Admin > Resources > Add a resource** under **Guides and videos**. The coordinator guide shows how, with a picture.
+The guides reach Satisfy as Google Docs and Slides links (see below), not through the admin. To put one in the app, share it in Google Drive as **Anyone with the link** and **Viewer**, then add the link in **Admin > Resources > Add a resource** under **Guides and videos**. The coordinator guide shows how, with a picture. A PDF for printing comes from Google's **File > Download > PDF**, or from `pdf/` here.
+
+## Editable copies in Google Docs and Slides
+
+So Satisfy can keep the guides up to date themselves, each one also comes as a Google Doc or Google Slides deck. Every word is text they can change, the steps are real numbered lists, and the screenshots (with their orange numbers drawn in) are pictures they can replace.
+
+Once Satisfy start editing their Google copies, those copies are the master. Building again from this folder starts from these words and does not include Satisfy's changes, so only do it for a fresh start, and say so.
+
+To make them:
+
+1. Build the Word and PowerPoint files (after step 5 below, so the screenshots are current):
+
+   ```bash
+   pnpm exec tsx docs/guides/build-editable.ts
+   ```
+
+   This writes `editable/satisfy-volunteer-guide.docx`, `editable/satisfy-coordinator-guide.docx` and `editable/satisfy-volunteer-training-slides.pptx`. They are not committed.
+
+2. In Google Drive, turn on **Settings > Convert uploads to Google Docs editor format**, then upload the three files. Each becomes a Google Doc or a Google Slides deck.
+3. Look through every page. The contents page numbers are right while each task fits on one page; if Satisfy add pages, they can swap it for **Insert > Table of contents**.
+
+The slides need two fixes to what pptxgenjs writes, both in `build-editable.ts`: one set of paragraph properties per paragraph (or Google Slides drops the step numbers), and bold step numbers. Leave the zip's folder entries in: Drive refused to convert the deck when they were taken out.
 
 ## Changing the words
 
