@@ -369,8 +369,8 @@ async function main() {
       if (shrunk) console.log(`  ${shrunk} slides scaled to fit`);
       const families = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family));
       if (!families.some((f) => f.includes("Montserrat"))) throw new Error("Montserrat did not load");
-      await page.pdf({ path: path.join(DIR, job.file), preferCSSPageSize: true, printBackground: true });
-      console.log(`${job.file}`);
+      await page.pdf({ path: path.join(DIR, "pdf", job.file), preferCSSPageSize: true, printBackground: true });
+      console.log(`pdf/${job.file}`);
     }
   } finally {
     await browser.close();

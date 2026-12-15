@@ -82,3 +82,20 @@ test("a coordinator puts the policies in order, and volunteers see it", async ({
   await page.goto("/app/resources/policies");
   await expect(page.getByRole("main").getByRole("listitem").first()).toContainText(first);
 });
+
+test("a coordinator downloads the how-to guides from Resources", async ({ page }) => {
+  await signInAs(page, "phillipa");
+  await page.goto("/admin/resources");
+  const guides = page.getByRole("region", { name: "How-to guides" });
+  await expect(guides.getByRole("heading", { level: 3 })).toHaveText(["Volunteer guide", "Training slides", "Coordinator guide"]);
+  const download = page.waitForEvent("download");
+  await guides.getByRole("link", { name: "Download the coordinator guide" }).click();
+  expect((await download).suggestedFilename()).toBe("satisfy-coordinator-guide.pdf");
+
+  // Only coordinators can download them, and only the guides in the list.
+  expect((await page.request.get("/admin/guides/README.md")).status()).toBe(404);
+  await page.context().clearCookies();
+  await signInAs(page, "margaret");
+  const asVolunteer = await page.request.get("/admin/guides/satisfy-volunteer-guide.pdf", { maxRedirects: 0 });
+  expect(asVolunteer.headers()["content-type"] ?? "").not.toContain("application/pdf");
+});

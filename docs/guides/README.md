@@ -1,6 +1,6 @@
 # How-to guides
 
-Printable guides for Satisfy's volunteers and coordinators, made from the real screens:
+Printable guides for Satisfy's volunteers and coordinators, made from the real screens. The PDFs are in `pdf/`:
 
 | File | What it is |
 | --- | --- |
@@ -12,7 +12,7 @@ The words are in `content/` (`volunteer.ts`, `coordinator.ts`, and `settings.ts`
 
 ## Sharing a guide with volunteers
 
-Upload the PDF to Google Drive, share it as **Anyone with the link** and **Viewer**, then add the link in **Admin > Resources > Add a resource** under **Guides and videos**. The coordinator guide shows how, with a picture.
+Coordinators can download the PDFs from **Admin > Resources > How-to guides**, which serves the files in `pdf/` (`src/lib/guides.ts` lists them). To put one in the app, upload the PDF to Google Drive, share it as **Anyone with the link** and **Viewer**, then add the link in **Admin > Resources > Add a resource** under **Guides and videos**. The coordinator guide shows how, with a picture.
 
 ## Changing the words
 
