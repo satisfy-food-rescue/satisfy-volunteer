@@ -12,7 +12,7 @@ The words are in `content/` (`volunteer.ts`, `coordinator.ts`, and `settings.ts`
 
 ## Sharing a guide with volunteers
 
-Coordinators can download the PDFs from **Admin > Resources > How-to guides**, which serves the files in `pdf/` (`src/lib/guides.ts` lists them). To put one in the app, upload the PDF to Google Drive, share it as **Anyone with the link** and **Viewer**, then add the link in **Admin > Resources > Add a resource** under **Guides and videos**. The coordinator guide shows how, with a picture.
+The guides reach Satisfy as Google Docs and Slides links (see below), not through the admin. To put one in the app, share it in Google Drive as **Anyone with the link** and **Viewer**, then add the link in **Admin > Resources > Add a resource** under **Guides and videos**. The coordinator guide shows how, with a picture. A PDF for printing comes from Google's **File > Download > PDF**, or from `pdf/` here.
 
 ## Editable copies in Google Docs and Slides
 
