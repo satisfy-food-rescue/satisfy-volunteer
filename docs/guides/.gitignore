@@ -1,2 +1,4 @@
 # The HTML each PDF is printed from; build.ts makes it again every time.
 .build/
+# The Word and PowerPoint files build-editable.ts makes, to upload to Google Drive.
+editable/

@@ -10,47 +10,15 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { chromium } from "playwright";
 import QRCode from "qrcode";
-import { BrandWaves, FoodIcon, Logo } from "@/components/brand/logo";
+import { BRAND_VARS, C, DIR, FONT_FACES, FOOD, LOGO_WHITE, QR_CODES, SHOTS, WAVES, photoUrl } from "./brand";
 import { coordinatorGuide } from "./content/coordinator";
-import { APP_STORE_URL, PLAY_STORE_URL, WEBSITE_URL } from "./content/settings";
 import { volunteerGuide } from "./content/volunteer";
 import type { Guide, GuidePage } from "./content/types";
 
-const DIR = __dirname;
-const ROOT = path.resolve(DIR, "../..");
-const SHOTS = path.join(DIR, "screenshots");
 const WORK = path.join(DIR, ".build");
 
-// Brand colours, as in src/app/globals.css.
-const C = {
-  teal: "#106379",
-  tealDeep: "#0b4a5b",
-  tealTint: "#dcebef",
-  tealTintSoft: "#eef5f7",
-  tealOn: "#b8e3c4",
-  green: "#00a651",
-  greenText: "#00783b",
-  greenTint: "#dbf2e3",
-  orange: "#e08c3c",
-  orangeText: "#8f4a10",
-  orangeTint: "#fbe9d7",
-  sky: "#4395a2",
-  skyText: "#1d5c66",
-  skyTint: "#dfeff1",
-  ink: "#10303a",
-  inkSoft: "#48616a",
-  canvas: "#f3f7f8",
-  border: "#d6e3e7",
-};
-
-const svg = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
-const LOGO_WHITE = svg(createElement(Logo, { tone: "white", className: "logo" }));
-const WAVES = svg(createElement(BrandWaves, { className: "waves" }));
-const FOOD = ["broccoli", "carrot", "apple"].map((kind) => svg(createElement(FoodIcon, { kind: kind as "broccoli", className: "food" }))).join("");
 const PICTURES: Record<string, string> = {
   "app-icon.png": `<img class="app-icon" src="${pathToFileURL(path.join(DIR, "assets/app-icon.png"))}" alt="">`,
 };
@@ -73,13 +41,9 @@ function shotUrl(id: string) {
   return pathToFileURL(file).toString();
 }
 
-const FONT_FACES = ["latin", "latin-ext"]
-  .map((subset) => `@font-face { font-family: Montserrat; font-weight: 100 900; src: url("${pathToFileURL(path.join(DIR, `assets/fonts/montserrat-${subset}.woff2`))}") format("woff2"); ${subset === "latin" ? "" : "unicode-range: U+100-2BA, U+1E00-1EFF;"} }`)
-  .join("\n");
-
 const BASE_CSS = `
 ${FONT_FACES}
-:root { --brand-green: ${C.green}; --brand-teal: ${C.teal}; --brand-orange: ${C.orange}; --brand-green-50: #80d190; --brand-green-75: #40bb6a; --brand-teal-90: #386983; --brand-orange-50: #f0ba84; }
+${BRAND_VARS}
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { font-family: Montserrat, sans-serif; color: ${C.ink}; font-variant-numeric: lining-nums; }
@@ -221,7 +185,7 @@ function a4Page(guide: Guide, { page: p, section, number }: Numbered) {
 }
 
 function photo(guide: Guide) {
-  return pathToFileURL(path.join(ROOT, "src/assets/photos", `${guide.photo}.webp`)).toString();
+  return photoUrl(guide.photo);
 }
 
 function a4Cover(guide: Guide, when: string) {
@@ -321,13 +285,8 @@ function slideHtml(guide: Guide, when: string) {
 
 /** Codes to scan with a phone's camera: the app in each store, and the website. */
 async function qrCards() {
-  const codes = [
-    { url: APP_STORE_URL, title: "iPhone", sub: "App Store" },
-    { url: PLAY_STORE_URL, title: "Android", sub: "Google Play" },
-    { url: WEBSITE_URL, title: "Website", sub: "Opens in your browser" },
-  ];
   const cards = await Promise.all(
-    codes.map(async (c) => {
+    QR_CODES.map(async (c) => {
       const svg = await QRCode.toString(c.url, { type: "svg", errorCorrectionLevel: "M", margin: 0, color: { dark: C.ink, light: "#ffffff" } });
       return `<div class="qr">${svg}<div><div class="t">${esc(c.title)}</div><div class="s">${esc(c.sub)}</div></div></div>`;
     }),
