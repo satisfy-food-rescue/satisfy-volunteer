@@ -1,0 +1,2 @@
+# The HTML each PDF is printed from; build.ts makes it again every time.
+.build/
