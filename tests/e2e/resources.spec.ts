@@ -3,10 +3,20 @@ import { signInAs } from "./support/auth";
 
 // Agreements stand alone; health and safety, policies (on a page of their
 // own), guides, videos and more from Satisfy sit in Resources, never ticked.
-// A new resource can tell volunteers.
+// A new resource can tell volunteers. Coordinators can also download the
+// how-to guides there. (One test, to keep the run's sign-ins under the
+// per-address limit.)
 test("a coordinator adds a video to Resources, and a volunteer is told and can watch it", async ({ page }) => {
   await signInAs(page, "phillipa");
   await page.goto("/admin/resources");
+  const guides = page.getByRole("region", { name: "How-to guides" });
+  await expect(guides.getByRole("heading", { level: 3 })).toHaveText(["Volunteer guide", "Training slides", "Coordinator guide"]);
+  const download = page.waitForEvent("download");
+  await guides.getByRole("link", { name: "Download the coordinator guide" }).click();
+  expect((await download).suggestedFilename()).toBe("satisfy-coordinator-guide.pdf");
+  // Only the guides in the list are served.
+  expect((await page.request.get("/admin/guides/README.md")).status()).toBe(404);
+
   await page.getByRole("button", { name: "Add a resource" }).click();
   await page.getByRole("radio", { name: /Guides and videos/ }).check();
   await page.getByLabel("Title").fill("How to swap a shift");
@@ -23,6 +33,9 @@ test("a coordinator adds a video to Resources, and a volunteer is told and can w
 
   await page.context().clearCookies();
   await signInAs(page, "margaret");
+  // Volunteers cannot download the guides from the admin.
+  const asVolunteer = await page.request.get("/admin/guides/satisfy-volunteer-guide.pdf", { maxRedirects: 0 });
+  expect(asVolunteer.headers()["content-type"] ?? "").not.toContain("application/pdf");
   // Older emails link to the policies page, which is now Resources.
   await page.goto("/app/policies");
   await expect(page).toHaveURL(/\/app\/resources$/);
