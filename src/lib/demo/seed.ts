@@ -66,6 +66,18 @@ const SUBURBS = [
   "Oxford", "Amberley", "Belfast", "Redwood", "Northwood", "Ohoka", "Swannanoa",
   "Fernside", "Waikuku Beach", "Cust", "Loburn",
 ];
+const POSTCODES: Record<string, string> = {
+  Rangiora: "7400", Kaiapoi: "7630", Woodend: "7610", Pegasus: "7612", Oxford: "7430", Amberley: "7410", Belfast: "8051", Redwood: "8051", Northwood: "8051",
+  Ohoka: "7692", Swannanoa: "7475", Fernside: "7471", "Waikuku Beach": "7402", Cust: "7444", Loburn: "7472", "Christchurch Central": "8011",
+};
+const STREETS = ["Sample Street", "Example Road", "Demo Lane", "Placeholder Avenue"];
+/** A made-up street address, with the real suburb's postcode. Counted, not
+ *  random, so adding one does not change the rest of the demo. */
+let addressSeq = 0;
+function address(suburb: string) {
+  addressSeq++;
+  return { streetAddress: `${(addressSeq * 7) % 120 + 1} ${STREETS[addressSeq % STREETS.length]}`, suburb, postcode: POSTCODES[suburb] ?? null };
+}
 
 // ---------------------------------------------------------------------------
 // Volunteers
@@ -278,7 +290,7 @@ export async function seedDemo() {
         lastName: v.last,
         email,
         phone: phone(),
-        suburb: pick(SUBURBS),
+        ...address(pick(SUBURBS)),
         birthYear: v.born,
         role: v.admin ? "ADMIN" : v.staff ? "STAFF" : "VOLUNTEER",
         passwordHash: v.key ? personaPassword : null,
@@ -733,13 +745,13 @@ export async function seedDemo() {
   // Applications -------------------------------------------------------------
   await db.application.createMany({
     data: [
-      { firstName: "Aroha", lastName: "Ngata", email: "aroha.ngata@example.nz", phone: phone(), suburb: "Kaiapoi", birthYear: 1969, emergencyName: "Hemi Ngata", emergencyPhone: phone(), interests: ["WAREHOUSE", "DRIVERS_ASSISTANT"], availability: "Monday, Wednesday and Friday mornings", message: "Recently retired from the DHB and keen to do something practical for the community. I have a full licence and do not mind early starts.", source: "APP", submittedAt: nzInstant(addDays(TODAY, -1), "19:42") },
-      { firstName: "Callum", lastName: "Reid", email: "callum.reid@example.nz", phone: phone(), suburb: "Rangiora", birthYear: 1996, emergencyName: "Isla Reid", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesdays and Thursdays before 1pm", message: "Shift worker at the hospital, free most weekday mornings. Heard about you through Thrive Church.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -3), "08:15") },
-      { firstName: "Priya", lastName: "Sharma", email: "priya.sharma@example.nz", phone: phone(), suburb: "Pegasus", birthYear: 1985, emergencyName: "Arjun Sharma", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Any weekday morning while the kids are at school", message: null, source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -6), "13:05") },
-      { firstName: "Jess", lastName: "Moorhouse", email: jess.email, phone: phone(), suburb: "Rangiora", birthYear: 2001, emergencyName: "Sue Moorhouse", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesday and Thursday mornings during uni term", message: "Studying environmental science at Lincoln, want to help reduce food waste locally.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -5), "17:30"), status: "APPROVED", reviewedAt: nzInstant(addDays(TODAY, -2), "09:10"), volunteerId: jess.id },
+      { firstName: "Aroha", lastName: "Ngata", email: "aroha.ngata@example.nz", phone: phone(), ...address("Kaiapoi"), birthYear: 1969, emergencyName: "Hemi Ngata", emergencyPhone: phone(), interests: ["WAREHOUSE", "DRIVERS_ASSISTANT"], availability: "Monday, Wednesday and Friday mornings", message: "Recently retired from the DHB and keen to do something practical for the community. I have a full licence and do not mind early starts.", source: "APP", submittedAt: nzInstant(addDays(TODAY, -1), "19:42") },
+      { firstName: "Callum", lastName: "Reid", email: "callum.reid@example.nz", phone: phone(), ...address("Rangiora"), birthYear: 1996, emergencyName: "Isla Reid", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesdays and Thursdays before 1pm", message: "Shift worker at the hospital, free most weekday mornings. Heard about you through Thrive Church.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -3), "08:15") },
+      { firstName: "Priya", lastName: "Sharma", email: "priya.sharma@example.nz", phone: phone(), ...address("Pegasus"), birthYear: 1985, emergencyName: "Arjun Sharma", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Any weekday morning while the kids are at school", message: null, source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -6), "13:05") },
+      { firstName: "Jess", lastName: "Moorhouse", email: jess.email, phone: phone(), ...address("Rangiora"), birthYear: 2001, emergencyName: "Sue Moorhouse", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesday and Thursday mornings during uni term", message: "Studying environmental science at Lincoln, want to help reduce food waste locally.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -5), "17:30"), status: "APPROVED", reviewedAt: nzInstant(addDays(TODAY, -2), "09:10"), volunteerId: jess.id },
       // On the waiting list: no Wednesday warehouse place yet.
-      { firstName: "Hannah", lastName: "Brooks", email: "hannah.brooks@example.nz", phone: phone(), suburb: "Woodend", birthYear: 1979, emergencyName: "Tom Brooks", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Wednesday mornings only", message: "I work part time and Wednesdays are my day off.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -16), "20:05"), status: "WAITLISTED", reviewedAt: nzInstant(addDays(TODAY, -14), "10:30") },
-      { firstName: "Mark", lastName: "Eldridge", email: "mark.eldridge@example.nz", phone: phone(), suburb: "Christchurch Central", birthYear: 1990, emergencyName: "Kate Eldridge", emergencyPhone: phone(), interests: ["VOLUNTEER_DRIVER"], availability: "Weekends only", message: "Only free on weekends.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -12), "21:00"), status: "DECLINED", reviewedAt: nzInstant(addDays(TODAY, -10), "10:00"), reviewNote: "Weekend-only availability; we operate Monday to Friday. Suggested the harvest pool and Christchurch City Mission." },
+      { firstName: "Hannah", lastName: "Brooks", email: "hannah.brooks@example.nz", phone: phone(), ...address("Woodend"), birthYear: 1979, emergencyName: "Tom Brooks", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Wednesday mornings only", message: "I work part time and Wednesdays are my day off.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -16), "20:05"), status: "WAITLISTED", reviewedAt: nzInstant(addDays(TODAY, -14), "10:30") },
+      { firstName: "Mark", lastName: "Eldridge", email: "mark.eldridge@example.nz", phone: phone(), ...address("Christchurch Central"), birthYear: 1990, emergencyName: "Kate Eldridge", emergencyPhone: phone(), interests: ["VOLUNTEER_DRIVER"], availability: "Weekends only", message: "Only free on weekends.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -12), "21:00"), status: "DECLINED", reviewedAt: nzInstant(addDays(TODAY, -10), "10:00"), reviewNote: "Weekend-only availability; we operate Monday to Friday. Suggested the harvest pool and Christchurch City Mission." },
     ],
   });
 

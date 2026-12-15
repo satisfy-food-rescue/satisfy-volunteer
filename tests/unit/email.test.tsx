@@ -26,7 +26,7 @@ describe("email rendering", () => {
   });
 
   it("tells applicants why they got it", async () => {
-    const { text } = await renderEmail({ ...T.applicationReceived({ firstName: "Aroha" }), audience: "applicant" });
+    const { text } = await renderEmail({ ...T.applicationReceived({ firstName: "Aroha", interests: ["Sorting", "Harvest"] }), audience: "applicant" });
     expect(text).toContain("because you applied to volunteer with Satisfy");
     expect(text).toContain("Kia ora Aroha,");
   });
@@ -66,10 +66,12 @@ describe("templates", () => {
   });
 
   it("word sign-up emails for who gets them", () => {
-    const received = T.applicationReceived({ firstName: "Aroha" });
+    const received = T.applicationReceived({ firstName: "Aroha", interests: ["Sorting", "Harvest"] });
     expect(received.kind).toBe("APPLICATION_RECEIVED");
     expect(received.ctaHref).toBeUndefined();
     expect(received.body).toContain("initial visit");
+    expect(received.body).toContain("You would like to help with: Sorting, Harvest.");
+    expect(received.body).toContain("This is not a confirmed place yet.");
 
     const fresh = T.applicationNew({ applicationId: "a1", name: "Aroha Ngata", source: "app", suburb: "Kaiapoi", interests: ["Warehouse sorting", "Harvest"], availability: "Monday mornings", message: null });
     expect(fresh).toMatchObject({ kind: "APPLICATION_NEW", subject: "New volunteer application from Aroha Ngata", ctaHref: "/admin/applications#a1" });
@@ -79,7 +81,22 @@ describe("templates", () => {
 
     const already = T.alreadyRegistered({ firstName: "Margaret" });
     expect(already).toMatchObject({ kind: "ALREADY_REGISTERED", ctaHref: "/sign-in" });
+    expect(already.body).not.toContain("harvest");
+    expect(T.alreadyRegistered({ firstName: "Margaret", wants: "HARVEST" }).body).toContain("Count me in for harvests");
+    expect(T.alreadyRegistered({ firstName: "Emma", wants: "REGULAR" }).body).toContain("Ask to help regularly");
     for (const d of [received, fresh, already]) expect(EMAIL_KIND_LABEL[d.kind]).toBeTruthy();
+  });
+
+  it("say Harvest only, in the title and the text, when harvests are all it is", () => {
+    const harvest = [T.harvestWelcome({ firstName: "Tom" }), T.harvestReceived({ firstName: "Tom" }), T.accountInvite({ firstName: "Tom", expiresDays: 7, harvestOnly: true })];
+    for (const d of harvest) {
+      expect(d.subject).toMatch(/^Harvest only: /);
+      expect(d.body).toContain("Harvest only");
+    }
+    expect(harvest[0].body).toContain("does not include a place at our warehouse");
+    // Never on the standard form's, which can include harvests.
+    const standard = [T.applicationReceived({ firstName: "Aroha", interests: ["Sorting", "Harvest"] }), T.applicationApproved({ firstName: "Aroha" }), T.accountInvite({ firstName: "Aroha", expiresDays: 7 })];
+    for (const d of standard) expect(`${d.subject} ${d.body}`).not.toMatch(/harvest only/i);
   });
 
   it("marks last-minute callouts as push notifications", () => {

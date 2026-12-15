@@ -3,7 +3,7 @@ import { Linking, View } from "react-native";
 
 import type { AdminTrainingRow, AdminVolunteerDetail } from "@satisfy/core/api";
 import { formatDate, formatDayRange, formatTenure, formatTimeRange, relativeDay, WEEKDAY_LONG } from "@satisfy/core/dates";
-import { ABSENCE_REASON_LABEL, ROLE_LABEL, fullName, inHarvestPool, inTraining } from "@satisfy/core/domain";
+import { ABSENCE_REASON_LABEL, ROLE_LABEL, fullAddress, fullName, inHarvestPool, inTraining } from "@satisfy/core/domain";
 import { callNumber, RowCard, Stat, textNumber } from "@/components/admin/rows";
 import { QueryScreen } from "@/components/screen";
 import { Avatar } from "@/components/ui/avatar";
@@ -59,6 +59,7 @@ function Profile({ v }: { v: AdminVolunteerDetail }) {
       <Card style={{ gap: 12 }}>
         <Detail label="Phone" value={v.phone ?? "Not given"} />
         <Detail label="Email" value={v.email} />
+        <Detail label="Address" value={fullAddress(v) ?? "Not given"} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View style={{ flex: 1 }}>
             <Detail label="Emergency contact" value={[v.emergencyName, v.emergencyPhone].filter(Boolean).join(", ") || "Not given"} />

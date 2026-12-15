@@ -155,13 +155,13 @@ export function DocumentEditor({ document, kind }: { document?: DocumentForm; ki
             );
           })}
         </div>
-        <p className="text-xs text-muted-foreground">{agreement ? `Volunteers with any of these roles ${v.acceptance === "READ" ? "read" : "sign"} it before training or booking.` : "Leave them all off for something everyone sees."}</p>
+        <p className="text-xs text-muted-foreground">{agreement ? `Volunteers with any of these roles ${v.acceptance === "READ" ? "read" : "sign"} it before training or booking.` : "Leave them all off for something every volunteer sees. Employees always see it."}</p>
       </fieldset>
       {!document && (
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 @xl/admin:col-span-2">
           <Checkbox className="mt-0.5 size-5" checked={notify} onCheckedChange={setNotify} />
           <span className="flex flex-col">
-            <span className="text-sm font-semibold text-ink">{agreement ? "Email and notify volunteers now" : "Let volunteers know"}</span>
+            <span className="text-sm font-semibold text-ink">{agreement ? "Email and notify volunteers now" : "Let people know"}</span>
             <span className="text-xs text-muted-foreground">{agreement ? `Everyone it is for is asked to ${v.acceptance === "READ" ? "read" : "sign"} it. Until they do, they cannot book new shifts.` : "Everyone it is for gets a push on their phone, or an email if they do not have the app, saying it is in Resources."}</span>
           </span>
         </label>

@@ -77,6 +77,11 @@ export function volunteerRolesOf(v: { roles: readonly VolunteerRole[] }): Volunt
   return v.roles.filter((r) => r !== STAFF_ROLE);
 }
 
+/** An address on one line, from whatever parts are on file. */
+export function fullAddress(v: { streetAddress: string | null; suburb: string | null; postcode: string | null }): string | null {
+  return [v.streetAddress, [v.suburb, v.postcode].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null;
+}
+
 /** The roles a coordinator gives after training. */
 export const REGULAR_ROLES = ["WAREHOUSE", "DISTRIBUTION", "SITE_SUPPORT", "VOLUNTEER_DRIVER", "DRIVERS_ASSISTANT"] as const satisfies readonly VolunteerRole[];
 

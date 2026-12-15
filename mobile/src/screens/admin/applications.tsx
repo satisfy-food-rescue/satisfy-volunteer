@@ -3,7 +3,7 @@ import { Alert, Linking, View } from "react-native";
 
 import type { AdminApplication } from "@satisfy/core/api";
 import { relativeDay } from "@satisfy/core/dates";
-import { ROLE_LABEL } from "@satisfy/core/domain";
+import { ROLE_LABEL, fullAddress } from "@satisfy/core/domain";
 import { callNumber } from "@/components/admin/rows";
 import { QueryScreen } from "@/components/screen";
 import { Avatar } from "@/components/ui/avatar";
@@ -88,6 +88,7 @@ function ApplicationCard({ a, today, waitlisted = false }: { a: AdminApplication
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
         {a.interests.map((r) => <Chip key={r} tone="info" small label={ROLE_LABEL[r]} />)}
       </View>
+      {a.streetAddress && <Line label="Address" value={fullAddress(a) ?? a.streetAddress} />}
       <Line label="Availability" value={a.availability} />
       {a.message && <Line label="Message" value={a.message} />}
       <Line label="Emergency contact" value={[a.emergencyName, a.emergencyPhone].filter(Boolean).join(", ") || "Not given"} />

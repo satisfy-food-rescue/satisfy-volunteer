@@ -7,7 +7,7 @@ import { requireAdmin } from "@/lib/session";
 import { shiftName } from "@/lib/roster";
 import { db } from "@/lib/db";
 import { addDays, dateToISO, formatDate, formatDay, formatDayRange, formatInstant, formatTimeRange, isoToDate, todayISO } from "@/lib/dates";
-import { ROLE_SHORT, fullName, staffTitle, volunteerRolesOf } from "@/lib/domain";
+import { ROLE_SHORT, fullAddress, fullName, staffTitle, volunteerRolesOf } from "@/lib/domain";
 import { inductionFor } from "@/lib/induction-data";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { firstAidRecord } from "@/lib/first-aid";
@@ -17,6 +17,7 @@ import { Chip, TrainingChip } from "@/components/shared/status-chip";
 import { FirstAidMark } from "@/components/shared/first-aid-mark";
 import { EmployeeVolunteering } from "@/components/admin/employee-volunteering";
 import { ContactLogForm, FirstAidEditor, NotesEditor, ProfileEditor } from "@/components/admin/volunteer-admin-controls";
+import { DeletePersonButton } from "@/components/admin/delete-controls";
 import { EmployeeAccountControls } from "@/components/admin/employee-controls";
 import { TrainingRecord } from "@/components/admin/training-record";
 import { ContactTimeline } from "@/components/admin/contact-timeline";
@@ -161,11 +162,11 @@ export default async function EmployeeProfilePage({ params, searchParams }: { pa
               <ProfileEditor
                 staff
                 volunteerId={e.id}
-                initial={{ phone: e.phone ?? "", suburb: e.suburb ?? "", emergencyName: e.emergencyName ?? "", emergencyPhone: e.emergencyPhone ?? "", availabilityNote: e.availabilityNote ?? "", lastMinuteOk: e.lastMinuteOk, photoConsent: e.photoConsent, videoConsent: e.videoConsent }}
+                initial={{ phone: e.phone ?? "", streetAddress: e.streetAddress ?? "", suburb: e.suburb ?? "", postcode: e.postcode ?? "", emergencyName: e.emergencyName ?? "", emergencyPhone: e.emergencyPhone ?? "", availabilityNote: e.availabilityNote ?? "", lastMinuteOk: e.lastMinuteOk, photoConsent: e.photoConsent, videoConsent: e.videoConsent }}
               >
                 <dl className="grid grid-cols-[7.5rem_1fr] gap-x-3 gap-y-2 text-sm">
                   <dt className="font-semibold text-muted-foreground">Mobile</dt><dd className="text-ink tabular">{e.phone ?? <span className="text-muted-foreground">Not provided</span>}</dd>
-                  <dt className="font-semibold text-muted-foreground">Suburb</dt><dd className="text-ink">{e.suburb ?? <span className="text-muted-foreground">Not provided</span>}</dd>
+                  <dt className="font-semibold text-muted-foreground">Address</dt><dd className="text-ink">{fullAddress(e) ?? <span className="text-muted-foreground">Not provided</span>}</dd>
                   <dt className="font-semibold text-muted-foreground">Emergency</dt>
                   <dd className="text-ink">{e.emergencyName ?? <span className="text-status-warn">Not provided</span>}{e.emergencyPhone && <span className="block text-ink-soft tabular">{e.emergencyPhone}</span>}</dd>
                 </dl>
@@ -248,6 +249,7 @@ export default async function EmployeeProfilePage({ params, searchParams }: { pa
               duties={duties.length}
               usualDays={e.staffSlots.length}
             />
+            <DeletePersonButton person={{ id: e.id, firstName: e.firstName, name: fullName(e), active }} listHref="/admin/employees" />
           </section>
         </div>
       </div>

@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CalendarCheck, CalendarClock, Check, CheckCircle2, ClipboardCheck, GraduationCap, KeyRound, Loader2, Mail, Send, type LucideIcon } from "lucide-react";
-import type { SignUpField, SignUpInput } from "@satisfy/core/api";
-import { SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
+import type { SignUpField, SignUpForm as FormKind, SignUpInput } from "@satisfy/core/api";
+import { HARVEST_INTERESTS, HARVEST_SIGN_UP_INTRO, HARVEST_SIGN_UP_TITLE, SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_SWITCH, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
 import { ROLE_DESCRIPTION, ROLE_LABEL, SHIFT_KINDS, type VolunteerRole } from "@/lib/domain";
 import { signUp } from "@/app/sign-up/actions";
 import { FieldError } from "@/components/admin/field-error";
@@ -15,14 +15,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { FormNotice } from "./form-notice";
 
-type Values = Omit<SignUpInput, "birthYear"> & { birthYear: string };
+type Values = Required<Omit<SignUpInput, "birthYear" | "form">> & { birthYear: string };
 
 const EMPTY: Values = {
   firstName: "",
   lastName: "",
   email: "",
   phone: "",
+  streetAddress: "",
   suburb: "",
+  postcode: "",
   birthYear: "",
   interests: [],
   availability: "",
@@ -38,7 +40,9 @@ const FIELD_ID: Record<SignUpField, string> = {
   lastName: "su-last",
   email: "su-email",
   phone: "su-phone",
+  streetAddress: "su-street",
   suburb: "su-suburb",
+  postcode: "su-postcode",
   birthYear: "su-birth",
   interests: "su-interests",
   availability: "su-availability",
@@ -48,9 +52,13 @@ const FIELD_ID: Record<SignUpField, string> = {
   privacy: "su-privacy",
 };
 
-/** Signing up to volunteer: an application the coordinator approves. */
-export function SignUpForm() {
-  const [v, setV] = useState<Values>(EMPTY);
+/** Signing up to volunteer. The standard form is an application the
+ *  coordinator approves; the Harvest only one (`form="HARVEST"`) has no roles
+ *  to choose and is approved straight away. Each links to the other, for
+ *  anyone who followed the wrong link. */
+export function SignUpForm({ form = "STANDARD" }: { form?: FormKind }) {
+  const harvest = form === "HARVEST";
+  const [v, setV] = useState<Values>(harvest ? { ...EMPTY, interests: HARVEST_INTERESTS } : EMPTY);
   const [errors, setErrors] = useState<Partial<Record<SignUpField, string>>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -95,7 +103,7 @@ export function SignUpForm() {
     e.preventDefault();
     const website = String(new FormData(e.currentTarget).get("website") ?? "");
     const year = v.birthYear.trim();
-    const input: SignUpInput = { ...v, birthYear: year === "" ? null : /^\d+$/.test(year) ? Number(year) : 0 };
+    const input: SignUpInput = { ...v, form, birthYear: year === "" ? null : /^\d+$/.test(year) ? Number(year) : 0 };
     start(async () => {
       const r = await signUp({ ...input, website });
       if (r.ok) return setSent({ firstName: v.firstName.trim(), email: v.email.trim(), harvestOnly: harvestOnlySignUp(v.interests) });
@@ -109,8 +117,14 @@ export function SignUpForm() {
 
   return (
     <div className="rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8">
-      <h1 className="text-2xl text-ink sm:text-3xl">Sign up to volunteer</h1>
-      <p className="mt-2 text-ink-soft">{SIGN_UP_INTRO}</p>
+      <h1 className="text-2xl text-ink sm:text-3xl">{harvest ? HARVEST_SIGN_UP_TITLE : "Sign up to volunteer"}</h1>
+      <p className="mt-2 text-ink-soft">{harvest ? HARVEST_SIGN_UP_INTRO : SIGN_UP_INTRO}</p>
+      <p className="mt-4 rounded-xl bg-teal-tint-soft px-4 py-3 text-ink ring-1 ring-teal/25">
+        {(harvest ? SIGN_UP_SWITCH.toStandard : SIGN_UP_SWITCH.toHarvest).lead}{" "}
+        <Link href={harvest ? "/sign-up" : "/sign-up/harvest"} className="font-semibold text-teal underline underline-offset-4">
+          {(harvest ? SIGN_UP_SWITCH.toStandard : SIGN_UP_SWITCH.toHarvest).action}
+        </Link>
+      </p>
 
       <form onSubmit={submit} noValidate className="mt-6 flex flex-col gap-8">
         {notice && <FormNotice tone="error">{notice}</FormNotice>}
@@ -122,28 +136,32 @@ export function SignUpForm() {
           </div>
           <TextField label="Email" type="email" inputMode="email" autoComplete="email" {...text("email")} hint={SIGN_UP_HINT.email}>{errorFor("email")}</TextField>
           <TextField label="Mobile" type="tel" autoComplete="tel" {...text("phone")}>{errorFor("phone")}</TextField>
+          <TextField label="Street address" autoComplete="street-address" maxLength={120} hint={SIGN_UP_HINT.streetAddress} {...text("streetAddress")}>{errorFor("streetAddress")}</TextField>
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField label="Suburb or town" autoComplete="address-level2" {...text("suburb")}>{errorFor("suburb")}</TextField>
+            <TextField label="Postcode" inputMode="numeric" autoComplete="postal-code" maxLength={4} {...text("postcode")}>{errorFor("postcode")}</TextField>
             <TextField label="Year of birth" optional inputMode="numeric" autoComplete="bday-year" maxLength={4} {...text("birthYear")}>{errorFor("birthYear")}</TextField>
           </div>
         </Section>
 
-        <Section title="How you would like to help" id={FIELD_ID.interests} invalid={Boolean(errors.interests)} hint={SIGN_UP_HINT.interests}>
-          <div className="grid gap-2">
-            {SHIFT_KINDS.map((r) => (
-              <RoleOption
-                key={r}
-                role={r}
-                checked={v.interests.includes(r)}
-                onChange={(on) => set("interests", on ? SHIFT_KINDS.filter((x) => x === r || v.interests.includes(x)) : v.interests.filter((x) => x !== r))}
-              />
-            ))}
-          </div>
-          {errorFor("interests")}
-        </Section>
+        {!harvest && (
+          <Section title="How you would like to help" id={FIELD_ID.interests} invalid={Boolean(errors.interests)} hint={SIGN_UP_HINT.interests}>
+            <div className="grid gap-2">
+              {SHIFT_KINDS.map((r) => (
+                <RoleOption
+                  key={r}
+                  role={r}
+                  checked={v.interests.includes(r)}
+                  onChange={(on) => set("interests", on ? SHIFT_KINDS.filter((x) => x === r || v.interests.includes(x)) : v.interests.filter((x) => x !== r))}
+                />
+              ))}
+            </div>
+            {errorFor("interests")}
+          </Section>
+        )}
 
         <Section title="When you are free">
-          <TextField label="Usual availability" multiline hint={SIGN_UP_HINT.availability} {...text("availability")}>{errorFor("availability")}</TextField>
+          <TextField label="Usual availability" multiline hint={harvest ? SIGN_UP_HINT.harvestAvailability : SIGN_UP_HINT.availability} {...text("availability")}>{errorFor("availability")}</TextField>
         </Section>
 
         <Section title="Emergency contact" hint={SIGN_UP_HINT.emergency}>
@@ -190,7 +208,7 @@ export function SignUpForm() {
 
         <Button type="submit" size="lg" className="h-12 text-base" disabled={pending}>
           {pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Send className="size-5" aria-hidden />}
-          Send my application
+          {harvest ? "Sign up for harvests" : "Send my application"}
         </Button>
       </form>
     </div>

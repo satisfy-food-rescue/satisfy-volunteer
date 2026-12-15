@@ -109,7 +109,11 @@ export type SignUpInput = {
   lastName: string;
   email: string;
   phone: string;
+  /** Required from app 1.0.10 and the website. Earlier builds leave both out. */
+  streetAddress?: string;
   suburb: string;
+  /** Four digits. */
+  postcode?: string;
   birthYear: number | null;
   /** At least one. */
   interests: VolunteerRole[];
@@ -119,8 +123,13 @@ export type SignUpInput = {
   message: string;
   /** Has read the privacy policy. Must be true. */
   privacy: boolean;
+  /** Which form it came from. HARVEST is the Harvest only form: its interests
+   *  are always harvests alone, and it never changes what someone asked for
+   *  on the standard form. Left out, it is the standard form. */
+  form?: SignUpForm;
 };
-export type SignUpField = keyof SignUpInput;
+export type SignUpForm = "STANDARD" | "HARVEST";
+export type SignUpField = Exclude<keyof SignUpInput, "form">;
 
 /** GET /api/mobile/auth/personas (demo only). The personas a demo user can
  *  sign in as, the coordinator first. */
@@ -149,7 +158,10 @@ export type Me = {
   lastName: string | null;
   email: string;
   phone: string | null;
+  /** Read from app 1.0.10, as is the postcode. */
+  streetAddress: string | null;
   suburb: string | null;
+  postcode: string | null;
   emergencyName: string | null;
   emergencyPhone: string | null;
   availabilityNote: string | null;
@@ -637,7 +649,10 @@ export type HarvestPoolInput = { inPool: boolean };
 /** PATCH /api/mobile/profile returns MutationOk. Empty strings clear a field. */
 export type ProfileInput = {
   phone: string;
+  /** Sent from app 1.0.10, as is the postcode. Left out, they are unchanged. */
+  streetAddress?: string;
   suburb: string;
+  postcode?: string;
   emergencyName: string;
   emergencyPhone: string;
   availabilityNote: string;
@@ -1089,7 +1104,10 @@ export type AdminVolunteerDetail = {
   lastName: string | null;
   email: string;
   phone: string | null;
+  /** Read from app 1.0.10, as is the postcode. */
+  streetAddress: string | null;
   suburb: string | null;
+  postcode: string | null;
   age: number | null;
   emergencyName: string | null;
   emergencyPhone: string | null;
@@ -1145,6 +1163,9 @@ export type RecordTrainingInput = { moduleId: string; completedISO: string; comm
 export type AdminApplication = AdminApplicationSummary & {
   email: string;
   phone: string | null;
+  /** Read from app 1.0.10, as is the postcode. */
+  streetAddress: string | null;
+  postcode: string | null;
   age: number | null;
   interests: VolunteerRole[];
   /** The roles approving gives them. */

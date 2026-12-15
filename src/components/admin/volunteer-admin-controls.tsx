@@ -230,7 +230,7 @@ export function TrainingCommentButton({ recordId, comment, moduleName, firstName
   );
 }
 
-export type ProfileValues = { phone: string; suburb: string; emergencyName: string; emergencyPhone: string; availabilityNote: string; lastMinuteOk: boolean; photoConsent: boolean | null; videoConsent: boolean | null };
+export type ProfileValues = { phone: string; streetAddress: string; suburb: string; postcode: string; emergencyName: string; emergencyPhone: string; availabilityNote: string; lastMinuteOk: boolean; photoConsent: boolean | null; videoConsent: boolean | null };
 
 type ConsentChoice = "yes" | "no" | "unanswered";
 const CONSENT_OPTIONS: Option<ConsentChoice>[] = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }, { value: "unanswered", label: "Not answered" }];
@@ -277,7 +277,9 @@ export function ProfileEditor({ volunteerId, initial, staff = false, children }:
     >
       <div className="grid gap-3 @md:grid-cols-2">
         {field("phone", "Mobile", { type: "tel" })}
+        {field("streetAddress", "Street address", { maxLength: 120 })}
         {field("suburb", "Suburb or town")}
+        {field("postcode", "Postcode", { inputMode: "numeric", maxLength: 4 })}
         {field("emergencyName", "Emergency contact", { placeholder: "e.g. Sam, partner" })}
         {field("emergencyPhone", "Emergency phone", { type: "tel" })}
       </div>

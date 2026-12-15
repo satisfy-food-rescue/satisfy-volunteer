@@ -77,7 +77,7 @@ export default function SupportPage() {
           body: (
             <>
               <p>
-                Once signed in, you can change your phone number, suburb, emergency contact and availability in{" "}
+                Once signed in, you can change your phone number, address, emergency contact and availability in{" "}
                 <LegalLink href="/app/profile">your profile</LegalLink>, and manage passkeys, Google, Apple and your signed-in devices in{" "}
                 <LegalLink href="/app/security">Sign-in and security</LegalLink>. In the app, both are under Me.
               </p>

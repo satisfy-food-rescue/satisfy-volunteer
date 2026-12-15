@@ -306,9 +306,17 @@ export async function setHarvestPool(me: Volunteer, inPool: boolean): Promise<Ac
   return { ok: true, message: inPool ? "You're in the harvest pool." : "You've left the harvest pool." };
 }
 
+/** Blank, or four digits. Shared with the coordinator's profile form. */
+export const postcodeSchema = z.string().trim().regex(/^(\d{4})?$/, "Enter a postcode with 4 digits, like 7400.");
+/** Undefined stays undefined (unchanged); blank clears the field. */
+const orNull = (v: string | undefined) => (v === undefined ? undefined : v || null);
+
 export const profileSchema = z.object({
   phone: z.string().trim().max(30),
+  // Left out by app builds before 1.0.10: unchanged then.
+  streetAddress: z.string().trim().max(120).optional(),
   suburb: z.string().trim().max(60),
+  postcode: postcodeSchema.optional(),
   emergencyName: z.string().trim().max(80),
   emergencyPhone: z.string().trim().max(30),
   availabilityNote: z.string().trim().max(300),
@@ -317,11 +325,11 @@ export const profileSchema = z.object({
 
 export async function updateProfile(me: Volunteer, input: z.infer<typeof profileSchema>): Promise<ActionResult> {
   const parsed = profileSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Please check the form." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.path[0] === "postcode" ? parsed.error.issues[0].message : "Please check the form." };
   const d = parsed.data;
   await db.volunteer.update({
     where: { id: me.id },
-    data: { phone: d.phone || null, suburb: d.suburb || null, emergencyName: d.emergencyName || null, emergencyPhone: d.emergencyPhone || null, availabilityNote: d.availabilityNote || null, lastMinuteOk: d.lastMinuteOk },
+    data: { phone: d.phone || null, streetAddress: orNull(d.streetAddress), suburb: d.suburb || null, postcode: orNull(d.postcode), emergencyName: d.emergencyName || null, emergencyPhone: d.emergencyPhone || null, availabilityNote: d.availabilityNote || null, lastMinuteOk: d.lastMinuteOk },
   });
   revalidateAll();
   return { ok: true, message: "Profile saved." };
@@ -370,7 +378,9 @@ export function deletedVolunteerData(id: string) {
     lastName: "volunteer",
     email: `deleted-${id}@deleted.invalid`,
     phone: null,
+    streetAddress: null,
     suburb: null,
+    postcode: null,
     birthYear: null,
     emergencyName: null,
     emergencyPhone: null,
@@ -422,7 +432,7 @@ export async function deleteMyAccount(me: Volunteer): Promise<ActionResult> {
     // Their application, if it is still on file, said as much as the profile.
     await tx.application.updateMany({
       where: { OR: [{ volunteerId: me.id }, { email: me.email }] },
-      data: { firstName: "Deleted", lastName: "volunteer", email: `deleted-${me.id}@deleted.invalid`, phone: null, suburb: null, birthYear: null, emergencyName: null, emergencyPhone: null, message: null, availability: "", reviewNote: null },
+      data: { firstName: "Deleted", lastName: "volunteer", email: `deleted-${me.id}@deleted.invalid`, phone: null, streetAddress: null, suburb: null, postcode: null, birthYear: null, emergencyName: null, emergencyPhone: null, message: null, availability: "", reviewNote: null },
     });
     await tx.volunteer.update({ where: { id: me.id }, data: deletedVolunteerData(me.id) });
     await tx.contactLog.create({

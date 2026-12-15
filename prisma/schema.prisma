@@ -287,7 +287,11 @@ model Volunteer {
   // Always stored lower-cased and trimmed (see normaliseEmail).
   email             String          @unique
   phone             String?
+  // With the suburb and postcode, the full address the CRM holds. Null for
+  // anyone who joined before it was asked for.
+  streetAddress     String?
   suburb            String?
+  postcode          String?
   birthYear         Int?
   role              AccountRole     @default(VOLUNTEER)
   // Admins only: which coordinator alerts they get (see CoordinatorType).
@@ -829,7 +833,10 @@ model Application {
   // Always stored lower-cased and trimmed (see normaliseEmail).
   email          String
   phone          String?
+  // Null from app builds before 1.0.10, which do not ask for them.
+  streetAddress  String?
   suburb         String?
+  postcode       String?
   birthYear      Int?
   interests      VolunteerRole[]
   availability   String

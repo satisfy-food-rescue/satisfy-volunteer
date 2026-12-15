@@ -1,6 +1,7 @@
 import "server-only";
 import type { AuthTokenPurpose, Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
+import { harvestOnly } from "./domain";
 import { accountInvite, passwordReset } from "./email-templates";
 import { sendSignInLinkEmail } from "./emails";
 import { absoluteUrl } from "./env";
@@ -33,7 +34,7 @@ export async function sendSignInLink(volunteer: Volunteer, purpose: LinkPurpose)
   const url = absoluteUrl(`/reset-password?token=${raw}`);
   const draft =
     purpose === "INVITE"
-      ? accountInvite({ firstName: volunteer.firstName, expiresDays: hours / 24, coordinator: volunteer.role === "ADMIN", staff: volunteer.role === "STAFF" })
+      ? accountInvite({ firstName: volunteer.firstName, expiresDays: hours / 24, coordinator: volunteer.role === "ADMIN", staff: volunteer.role === "STAFF", harvestOnly: harvestOnly(volunteer) })
       : passwordReset({ firstName: volunteer.firstName, expiresHours: hours, hasPassword: volunteer.passwordHash !== null });
   return sendSignInLinkEmail(volunteer, draft, url);
 }

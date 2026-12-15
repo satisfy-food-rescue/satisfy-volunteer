@@ -8,6 +8,7 @@ import { createMobileSession } from "@/lib/mobile-auth";
 import { checkPassword } from "@/lib/sign-in";
 import { hashPassword } from "@/lib/passwords";
 import { deleteMyAccount } from "@/lib/volunteer-actions";
+import { deleteApplication, deletePerson } from "@/lib/delete-person";
 import { DELETE as deleteAccount } from "@/app/api/mobile/account/route";
 import { GET as getSession } from "@/app/api/mobile/session/route";
 import { makeVolunteer, resetDb } from "./helpers";
@@ -28,7 +29,7 @@ async function shiftOn(iso: string) {
 async function wholeLife() {
   const me = await db.volunteer.create({
     data: {
-      firstName: "Margaret", lastName: "Fairweather", email: "margaret@example.org", phone: "021 555 0100", suburb: "Rangiora", birthYear: 1961,
+      firstName: "Margaret", lastName: "Fairweather", email: "margaret@example.org", phone: "021 555 0100", streetAddress: "12 Sample Street", suburb: "Rangiora", postcode: "7400", birthYear: 1961,
       emergencyName: "Tom Fairweather", emergencyPhone: "021 555 0101", availabilityNote: "Tuesdays", notes: "Prefers the morning sort.",
       isRegular: true, lastMinuteOk: true, passwordHash: await hashPassword("kai-rescue-demo"), emailVerifiedAt: new Date(), lastSignInAt: new Date(),
     },
@@ -66,8 +67,8 @@ describe("deleting my own account", () => {
     expect(await deleteMyAccount(me)).toMatchObject({ ok: true });
 
     const after = await db.volunteer.findUniqueOrThrow({ where: { id: me.id } });
-    expect(after).toMatchObject({ status: "DELETED", firstName: "Deleted", lastName: "volunteer", email: `deleted-${me.id}@deleted.invalid`, phone: null, suburb: null, birthYear: null, emergencyName: null, emergencyPhone: null, availabilityNote: null, notes: null, passwordHash: null, isRegular: false, lastMinuteOk: false });
-    expect(JSON.stringify(after)).not.toMatch(/Margaret|Fairweather|Rangiora|555|knee/);
+    expect(after).toMatchObject({ status: "DELETED", firstName: "Deleted", lastName: "volunteer", email: `deleted-${me.id}@deleted.invalid`, phone: null, streetAddress: null, suburb: null, postcode: null, birthYear: null, emergencyName: null, emergencyPhone: null, availabilityNote: null, notes: null, passwordHash: null, isRegular: false, lastMinuteOk: false });
+    expect(JSON.stringify(after)).not.toMatch(/Margaret|Fairweather|Rangiora|Sample|7400|555|knee/);
 
     // Signed out everywhere, and nothing left to sign in with.
     expect(await db.session.count({ where: { volunteerId: me.id } })).toBe(0);
@@ -123,5 +124,56 @@ describe("deleting my own account", () => {
     vi.spyOn(env, "isDemo").mockReturnValue(true);
     expect(await deleteMyAccount(persona)).toMatchObject({ ok: false, error: expect.stringMatching(/Demo accounts/) });
     expect((await db.volunteer.findUniqueOrThrow({ where: { id: persona.id } })).status).toBe("ACTIVE");
+  });
+});
+
+describe("a coordinator deleting someone for good", () => {
+  beforeEach(async () => {
+    await resetDb();
+    vi.spyOn(mailer, "sendEmail").mockResolvedValue("re");
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("leaves nothing about them, and the shifts they were on", async () => {
+    const admin = await makeVolunteer({ firstName: "Phillipa", role: "ADMIN" });
+    const other = await makeVolunteer({ firstName: "Brian" });
+    const { me, upcoming, application } = await wholeLife();
+    await db.assignment.create({ data: { shiftId: upcoming.id, volunteerId: other.id } });
+    // Emails from before they had an account, and to coordinators about them.
+    await db.email.create({ data: { applicationId: application.id, toName: "Margaret Fairweather", toEmail: me.email, kind: "APPLICATION_RECEIVED", subject: "We have it", preview: "", body: "", status: "SENT" } });
+    await db.email.create({ data: { toName: "Coordinator", toEmail: "coordinator@example.org", kind: "APPLICATION_NEW", subject: "New volunteer application from Margaret Fairweather", preview: "", body: "", ref: `application-new:${application.id}`, status: "SENT" } });
+
+    expect(await deletePerson(admin, me.id, "Margaret")).toMatchObject({ ok: false, error: "Type Margaret Fairweather to confirm." });
+    expect(await db.volunteer.count({ where: { id: me.id } })).toBe(1);
+    expect(await deletePerson(admin, me.id, " margaret  fairweather ")).toMatchObject({ ok: true, message: expect.stringContaining("Margaret Fairweather has been deleted.") });
+
+    expect(await db.volunteer.count({ where: { id: me.id } })).toBe(0);
+    for (const left of [db.trainingRecord.count(), db.absence.count(), db.regularSlot.count(), db.session.count(), db.contactLog.count(), db.application.count(), db.email.count({ where: { OR: [{ toEmail: me.email }, { subject: { contains: "Margaret" } }] } })]) expect(await left).toBe(0);
+    expect(await db.shift.count()).toBe(2);
+    expect((await db.assignment.findMany()).map((a) => a.volunteerId)).toEqual([other.id]);
+    expect(await deletePerson(admin, me.id, "Margaret Fairweather")).toMatchObject({ ok: false, notFound: true });
+    expect(await makeVolunteer({ email: "margaret@example.org" })).toMatchObject({ email: "margaret@example.org" });
+  });
+
+  it("is not for themselves, another coordinator, or the demo", async () => {
+    const admin = await makeVolunteer({ role: "ADMIN" });
+    const kylie = await makeVolunteer({ firstName: "Kylie", role: "ADMIN" });
+    const v = await makeVolunteer({ firstName: "Tama" });
+    expect(await deletePerson(admin, admin.id, `${admin.firstName} Test`)).toMatchObject({ ok: false, error: "You cannot delete your own account." });
+    expect(await deletePerson(admin, kylie.id, "Kylie Test")).toMatchObject({ ok: false, error: expect.stringContaining("Remove their coordinator access first") });
+    vi.spyOn(env, "isDemo").mockReturnValue(true);
+    expect(await deletePerson(admin, v.id, "Tama Test")).toMatchObject({ ok: false, error: expect.stringContaining("demo") });
+    expect(await db.volunteer.count()).toBe(3);
+  });
+
+  it("clears a declined application, and no other", async () => {
+    const make = (status: "PENDING" | "DECLINED") => db.application.create({ data: { firstName: "Mark", lastName: "Eldridge", email: "mark@example.org", availability: "", source: "WEBSITE", status } });
+    const pending = await make("PENDING");
+    const declined = await make("DECLINED");
+    await db.email.create({ data: { applicationId: declined.id, toName: "Mark", toEmail: "mark@example.org", kind: "APPLICATION_DECLINED", subject: "Your volunteer application", preview: "", body: "", status: "SENT" } });
+    expect(await deleteApplication(pending.id)).toMatchObject({ ok: false, error: "Decline the application first." });
+    expect(await deleteApplication(declined.id)).toMatchObject({ ok: true, message: "Mark Eldridge's application has been deleted." });
+    expect((await db.application.findMany()).map((a) => a.id)).toEqual([pending.id]);
+    expect(await db.email.count()).toBe(0);
   });
 });

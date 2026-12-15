@@ -116,7 +116,7 @@ export default async function ProfilePage() {
           <ProfileForm
             email={me.email}
             staff={staff}
-            initial={{ phone: me.phone ?? "", suburb: me.suburb ?? "", emergencyName: me.emergencyName ?? "", emergencyPhone: me.emergencyPhone ?? "", availabilityNote: me.availabilityNote ?? "", lastMinuteOk: me.lastMinuteOk }}
+            initial={{ phone: me.phone ?? "", streetAddress: me.streetAddress ?? "", suburb: me.suburb ?? "", postcode: me.postcode ?? "", emergencyName: me.emergencyName ?? "", emergencyPhone: me.emergencyPhone ?? "", availabilityNote: me.availabilityNote ?? "", lastMinuteOk: me.lastMinuteOk }}
           />
           <section aria-labelledby="consent-h" className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 @3xl/app:p-5">
             <h2 id="consent-h" className="text-xl text-ink">Photos and video</h2>

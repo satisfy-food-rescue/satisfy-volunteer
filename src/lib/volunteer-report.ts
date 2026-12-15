@@ -51,7 +51,7 @@ export async function volunteerReport(filter: ReportFilter, today = todayISO()):
   const inductions = await inductionsFor(volunteers, today);
 
   const header = [
-    "Name", "Email", "Phone", "Suburb", "Status", "Joined", "Roles",
+    "Name", "Email", "Phone", "Street address", "Suburb", "Postcode", "Status", "Joined", "Roles",
     ...VOLUNTEER_ROLE_CHOICES.map((r) => `${ROLE_LABEL[r]} since`),
     "Regular slot",
     "MOJ check dated", "MOJ check renews", "MOJ check status",
@@ -66,7 +66,7 @@ export async function volunteerReport(filter: ReportFilter, today = todayISO()):
     const induction = inductions.get(v.id)!;
     const statuses = moduleStatuses(v, modules, v.trainingRecords, today);
     return [
-      fullName(v), v.email, v.phone, v.suburb, v.status === "ACTIVE" ? "Active" : "Inactive", dateToISO(v.joinedAt), v.roles.map((r) => ROLE_LABEL[r]).join("; "),
+      fullName(v), v.email, v.phone, v.streetAddress, v.suburb, v.postcode, v.status === "ACTIVE" ? "Active" : "Inactive", dateToISO(v.joinedAt), v.roles.map((r) => ROLE_LABEL[r]).join("; "),
       ...VOLUNTEER_ROLE_CHOICES.map((r) => (v.roles.includes(r) ? (starts[r] ?? "") : "")),
       v.regularSlots.length > 0 ? "Yes" : "No",
       induction.moj.checkedISO, induction.moj.renewsISO, MOJ_STATUS_LABEL[induction.moj.status],

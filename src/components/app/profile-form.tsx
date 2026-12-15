@@ -16,7 +16,7 @@ import { Switch } from "@/components/ui/switch";
  *  clear the float. Matches the "My roles" heading above the form. */
 const LEGEND = "float-left w-full font-display text-xl leading-tight font-bold tracking-[-0.02em] text-ink";
 
-type Values = { phone: string; suburb: string; emergencyName: string; emergencyPhone: string; availabilityNote: string; lastMinuteOk: boolean };
+type Values = { phone: string; streetAddress: string; suburb: string; postcode: string; emergencyName: string; emergencyPhone: string; availabilityNote: string; lastMinuteOk: boolean };
 
 /** An employee (`staff`) sees only contact and emergency details:
  *  availability and cover requests are about volunteering. */
@@ -48,8 +48,18 @@ export function ProfileForm({ initial, email, staff = false }: { initial: Values
           <Input id="phone" type="tel" autoComplete="tel" value={v.phone} onChange={set("phone")} className="h-12 text-base" />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="suburb" className="text-base">Suburb or town</Label>
-          <Input id="suburb" autoComplete="address-level2" value={v.suburb} onChange={set("suburb")} className="h-12 text-base" />
+          <Label htmlFor="street" className="text-base">Street address</Label>
+          <Input id="street" autoComplete="street-address" maxLength={120} value={v.streetAddress} onChange={set("streetAddress")} className="h-12 text-base" />
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-4">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="suburb" className="text-base">Suburb or town</Label>
+            <Input id="suburb" autoComplete="address-level2" value={v.suburb} onChange={set("suburb")} className="h-12 text-base" />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor="postcode" className="text-base">Postcode</Label>
+            <Input id="postcode" inputMode="numeric" autoComplete="postal-code" maxLength={4} value={v.postcode} onChange={set("postcode")} className="h-12 text-base" />
+          </div>
         </div>
       </fieldset>
 

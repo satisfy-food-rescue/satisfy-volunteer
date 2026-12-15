@@ -1163,19 +1163,64 @@ const APPLICATION_RECEIVED = spec({
   channel: "EMAIL",
   name: "Application received",
   audience: "applicant",
-  when: "When someone signs up to volunteer.",
-  placeholders: { firstName: "Their first name" },
-  sample: { firstName: "Aroha" },
-  subject: "Thanks for signing up to volunteer",
-  preview: "We have your application. Here is what happens next.",
-  body: `Kia ora {firstName},\n\nThanks for signing up to volunteer with Satisfy Food Rescue. We have your application, and our volunteer coordinator will be in touch soon.\n\nOnce you are approved, we will email you a link to set up your account in the Satisfy volunteer app. Your first step there is the online induction. Once it is done, you book your initial visit to the warehouse in the app, where you meet the team and get shown around.\n\nIf anything changes in the meantime, just reply to this email.\n\n${SIGN_OFF}`,
+  when: "When someone signs up on the volunteer form. Harvest only sign-ups get the Harvest only welcome instead.",
+  placeholders: { firstName: "Their first name", interests: "The ways they said they would like to help" },
+  sample: { firstName: "Aroha", interests: "Sorting, Harvest" },
+  subject: "We have your volunteer application",
+  preview: "Our volunteer coordinator will read it. Here is what happens next.",
+  body: `Kia ora {firstName},\n\nThanks for applying to volunteer with Satisfy Food Rescue. Our volunteer coordinator reads every application and will be in touch soon.\n\nYou would like to help with: {interests}.\n\nThis is not a confirmed place yet. Once you are approved, we will email you a link to set up your account in the Satisfy volunteer app. Your first step there is the online induction. Once it is done, you book your initial visit to the warehouse in the app, where you meet the team and get shown around.\n\nIf anything changes in the meantime, just reply to this email.\n\n${SIGN_OFF}`,
 });
 
 /** Sent to someone who has just signed up to volunteer. They have no account
  *  until the coordinator approves them. */
-export function applicationReceived(p: { firstName: string }): EmailDraft {
-  return build(APPLICATION_RECEIVED, { firstName: p.firstName });
+export function applicationReceived(p: { firstName: string; interests: string[] }): EmailDraft {
+  return build(APPLICATION_RECEIVED, { firstName: p.firstName, interests: p.interests.join(", ") });
 }
+
+const HARVEST_RECEIVED = spec({
+  key: "harvest-received",
+  kind: "APPLICATION_RECEIVED",
+  channel: "EMAIL",
+  name: "Harvest only sign-up waiting",
+  audience: "applicant",
+  when: "When someone who volunteered before signs up for harvests and nothing else. Their old account waits for you to bring it back.",
+  placeholders: { firstName: "Their first name" },
+  sample: { firstName: "Tom" },
+  subject: "Harvest only: we have your sign-up",
+  preview: "Our coordinator will check it, then you can sign up for harvests.",
+  body: `Kia ora {firstName},\n\nThanks for your Harvest only sign-up with Satisfy Food Rescue. Our coordinator will take a quick look, and then we will email you a link to sign in.\n\nHarvest only means you help pick spare fruit and vegetables at local orchards, farms and gardens. It does not include a place at our warehouse or on our pickup routes.\n\nIf anything changes in the meantime, just reply to this email.\n\n${SIGN_OFF}`,
+});
+
+/** A Harvest only sign-up that could not be approved on the spot, because an
+ *  account that is not active already uses the address. */
+export function harvestReceived(p: { firstName: string }): EmailDraft {
+  return build(HARVEST_RECEIVED, { firstName: p.firstName });
+}
+
+const APPLICATION_HARVEST_ADDED = spec({
+  key: "application-harvest-added",
+  kind: "APPLICATION_RECEIVED",
+  channel: "EMAIL",
+  name: "Harvests added to an application",
+  audience: "applicant",
+  when: "When someone whose volunteer application is waiting also fills in the Harvest only form.",
+  placeholders: { firstName: "Their first name", interests: "The ways they said they would like to help, harvests included" },
+  sample: { firstName: "Aroha", interests: "Sorting, Harvest" },
+  subject: "We have added harvests to your volunteer application",
+  preview: "You still have one application, and it is still with our coordinator.",
+  body: `Kia ora {firstName},\n\nThanks for filling in our Harvest only form as well. You already had a volunteer application with us, so we have added harvests to it.\n\nYou would like to help with: {interests}.\n\nIt is still one application, and our volunteer coordinator is still looking at it, so none of these places are confirmed yet. We will be in touch soon.\n\nIf you only want to help at harvests now, just reply to this email.\n\n${SIGN_OFF}`,
+});
+
+/** To someone whose standard application is waiting when they fill in the
+ *  Harvest only form too. */
+export function applicationHarvestAdded(p: { firstName: string; interests: string[] }): EmailDraft {
+  return build(APPLICATION_HARVEST_ADDED, { firstName: p.firstName, interests: p.interests.join(", ") });
+}
+
+const NEXT_STEP = {
+  HARVEST: "Would you like to help at harvests too? Sign in, open Harvest and choose Count me in for harvests. There is no need to sign up again.",
+  REGULAR: "You are with us for harvests only at the moment. If you would like to help at the warehouse or on the road as well, sign in, open your profile and choose Ask to help regularly. Our volunteer coordinator will take it from there.",
+} as const;
 
 const ALREADY_REGISTERED = spec({
   key: "already-registered",
@@ -1184,18 +1229,19 @@ const ALREADY_REGISTERED = spec({
   name: "Already has an account",
   audience: "volunteer",
   when: "When someone signs up with an email that already has an account.",
-  placeholders: { firstName: FIRST_NAME },
-  sample: { firstName: "Margaret" },
+  placeholders: { firstName: FIRST_NAME, nextStep: "How to add what they asked for, when it is something they do not do yet: joining the harvest pool, or helping regularly" },
+  sample: { firstName: "Margaret", nextStep: NEXT_STEP.HARVEST },
   subject: "You already have a Satisfy account",
   preview: "Sign in with this email address. There is nothing more to fill in.",
-  body: `Kia ora {firstName},\n\nSomeone, hopefully you, just used the volunteer sign-up form with this email address. You already have a Satisfy account, so there is nothing more to fill in.\n\nSign in with this email address to see your shifts and training. If you have never set a password, or have forgotten it, choose "Forgot your password?" on the sign-in page and we will email you a link.\n\nNot you? You can ignore this email.\n\n${SIGN_OFF}`,
+  body: `Kia ora {firstName},\n\nSomeone, hopefully you, just used the volunteer sign-up form with this email address. You already have a Satisfy account, so there is nothing more to fill in.\n\n{nextStep}\n\nSign in with this email address to see your shifts and training. If you have never set a password, or have forgotten it, choose "Forgot your password?" on the sign-in page and we will email you a link.\n\nNot you? You can ignore this email.\n\n${SIGN_OFF}`,
   ctaLabel: "Sign in",
 });
 
 /** Sent instead of a confirmation when someone signs up with an email address
- *  that already has an account, so the form never says which addresses do. */
-export function alreadyRegistered(p: { firstName: string }): EmailDraft {
-  return build(ALREADY_REGISTERED, { firstName: p.firstName }, { ctaHref: "/sign-in" });
+ *  that already has an account, so the form never says which addresses do.
+ *  `wants`: what they asked for that their account does not do yet. */
+export function alreadyRegistered(p: { firstName: string; wants?: keyof typeof NEXT_STEP | null }): EmailDraft {
+  return build(ALREADY_REGISTERED, { firstName: p.firstName, nextStep: p.wants ? NEXT_STEP[p.wants] : "" }, { ctaHref: "/sign-in" });
 }
 
 const APPLICATION_NEW = spec({
@@ -1223,10 +1269,11 @@ export function applicationNew(p: { applicationId: string; name: string; source:
 }
 
 // No phone call: new volunteers do the online induction first, then book
-// their own initial visit in the app. Harvest volunteers have no visit.
+// their own initial visit in the app. Harvest only volunteers have no visit,
+// and emails of their own that say "Harvest only" in the title and the text,
+// so nobody takes one for a place at the warehouse.
 const FIRST_STEP_INDUCTION = "Your first step is your online induction in the volunteer app: sign the agreements and complete the other steps listed under Induction.";
 const FIRST_STEP_VISIT = `${FIRST_STEP_INDUCTION} Then book your initial visit to the warehouse from the Training tab, at a time that suits you. You meet the team and get shown around. Once your in-person training is complete you can book shifts, choose a regular slot, and join the harvest pool for seasonal picking.`;
-const FIRST_STEP_HARVEST = `You are in our harvest pool. ${FIRST_STEP_INDUCTION} Then do the harvest training, also online in the app. Once both are done you can sign up for harvests as they come up, and we will let you know about each one.`;
 
 const APPLICATION_APPROVED = spec({
   key: "application-approved",
@@ -1234,8 +1281,8 @@ const APPLICATION_APPROVED = spec({
   channel: "EMAIL",
   name: "Application approved",
   audience: "volunteer",
-  when: "When you approve their application, or straight away when harvests are all they signed up for.",
-  placeholders: { firstName: FIRST_NAME, firstStep: "Their first steps: the online induction, then the initial visit, or the harvest training for harvest volunteers" },
+  when: "When you approve their application. Harvest only sign-ups get the Harvest only welcome instead.",
+  placeholders: { firstName: FIRST_NAME, firstStep: "Their first steps: the online induction, then the initial visit" },
   sample: { firstName: "Jess", firstStep: FIRST_STEP_VISIT },
   subject: "Welcome to Satisfy Food Rescue",
   preview: "Your volunteer application has been approved.",
@@ -1243,10 +1290,29 @@ const APPLICATION_APPROVED = spec({
   ctaLabel: "Open the volunteer app",
 });
 
-/** `harvestOnly`: they signed up for harvests alone, so they are in the
- *  harvest pool with its online training to do, and no initial visit. */
-export function applicationApproved(p: { firstName: string; harvestOnly?: boolean }): EmailDraft {
-  return build(APPLICATION_APPROVED, { firstName: p.firstName, firstStep: p.harvestOnly ? FIRST_STEP_HARVEST : FIRST_STEP_VISIT }, { ctaHref: "/app" });
+export function applicationApproved(p: { firstName: string }): EmailDraft {
+  return build(APPLICATION_APPROVED, { firstName: p.firstName, firstStep: FIRST_STEP_VISIT }, { ctaHref: "/app" });
+}
+
+const HARVEST_WELCOME = spec({
+  key: "harvest-welcome",
+  kind: "APPLICATION_APPROVED",
+  channel: "EMAIL",
+  name: "Harvest only welcome",
+  audience: "volunteer",
+  when: "Straight away when someone signs up for harvests and nothing else.",
+  placeholders: { firstName: FIRST_NAME },
+  sample: { firstName: "Tom" },
+  subject: "Harvest only: welcome to the Satisfy harvest pool",
+  preview: "Your Harvest only sign-up is confirmed. Here is how to get ready to pick.",
+  body: `Kia ora {firstName},\n\nYour Harvest only sign-up is confirmed, and you are in our harvest pool. Nau mai, haere mai.\n\nHarvest only means you help pick spare fruit and vegetables at local orchards, farms and gardens. It does not include a place at our warehouse or on our pickup routes.\n\nTo get ready for your first harvest, do two things in the volunteer app, both online. First, your induction: sign the agreements and complete the other steps listed under Induction. Then the harvest training.\n\nAfter that, we let you know about each harvest as it comes up, and you sign up for the ones that suit you. There is no interview and no visit to book.\n\nWould you like to help at the warehouse or on the road as well? That is a separate step: reply to this email and our volunteer coordinator will be in touch.\n\n${SIGN_OFF}`,
+  ctaLabel: "Open the volunteer app",
+});
+
+/** They signed up for harvests alone, so they are in the harvest pool with
+ *  its online training to do, and no initial visit. */
+export function harvestWelcome(p: { firstName: string }): EmailDraft {
+  return build(HARVEST_WELCOME, { firstName: p.firstName }, { ctaHref: "/app" });
 }
 
 const HARVEST_SIGNUP = spec({
@@ -1346,6 +1412,21 @@ const ACCOUNT_INVITE = spec({
   ctaLabel: "Set up my account",
 });
 
+const HARVEST_INVITE = spec({
+  key: "harvest-invite",
+  kind: "ACCOUNT_INVITE",
+  channel: "EMAIL",
+  name: "Harvest only account invite",
+  audience: "volunteer",
+  when: "When an account is made for someone who volunteers for harvests and nothing else. The button signs them in.",
+  placeholders: INVITE_PLACEHOLDERS,
+  sample: { firstName: "Tom", days: "7" },
+  subject: "Harvest only: set up your Satisfy account",
+  preview: "Choose a password to sign in. The link works for {days} days.",
+  body: `Kia ora {firstName},\n\nYour Harvest only account with Satisfy is ready. Choose a password to sign in, do your induction and harvest training, and sign up for harvests.\n\nThe link works once and for {days} days. If this address is your Google account, you can also just sign in with Google.\n\nNot expecting this? You can ignore it.\n\n${SIGN_OFF}`,
+  ctaLabel: "Set up my account",
+});
+
 const COORDINATOR_INVITE = spec({
   key: "coordinator-invite",
   kind: "ACCOUNT_INVITE",
@@ -1379,9 +1460,9 @@ const STAFF_INVITE = spec({
 /** Sent when an admin creates an account. The button carries a single-use
  *  link that is never stored, so the logged copy has no link. Coordinator
  *  and employee accounts get their own wording, since they do not book
- *  shifts. */
-export function accountInvite(p: { firstName: string; expiresDays: number; coordinator?: boolean; staff?: boolean }): EmailDraft {
-  return build(p.coordinator ? COORDINATOR_INVITE : p.staff ? STAFF_INVITE : ACCOUNT_INVITE, { firstName: p.firstName, days: String(p.expiresDays) });
+ *  shifts, and so do volunteers who are here for harvests alone. */
+export function accountInvite(p: { firstName: string; expiresDays: number; coordinator?: boolean; staff?: boolean; harvestOnly?: boolean }): EmailDraft {
+  return build(p.coordinator ? COORDINATOR_INVITE : p.staff ? STAFF_INVITE : p.harvestOnly ? HARVEST_INVITE : ACCOUNT_INVITE, { firstName: p.firstName, days: String(p.expiresDays) });
 }
 
 const RESET_PLACEHOLDERS = { firstName: FIRST_NAME, hours: "How many hours the link works" };
@@ -1789,11 +1870,15 @@ export const TEMPLATES = [
   RESOURCE_ADDED,
   RESOURCE_ADDED_PUSH,
   APPLICATION_RECEIVED,
+  APPLICATION_HARVEST_ADDED,
+  HARVEST_RECEIVED,
   ALREADY_REGISTERED,
   APPLICATION_APPROVED,
+  HARVEST_WELCOME,
   APPLICATION_WAITLISTED,
   APPLICATION_DECLINED,
   ACCOUNT_INVITE,
+  HARVEST_INVITE,
   COORDINATOR_INVITE,
   STAFF_INVITE,
   PASSWORD_RESET,
