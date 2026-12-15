@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@satisfy/core"],
   // Self-contained server bundle for the Docker image.
   output: "standalone",
+  // The how-to guide PDFs that /admin/guides/<file> serves (src/lib/guides.ts).
+  outputFileTracingIncludes: { "/admin/guides/*": ["./docs/guides/pdf/*.pdf"] },
   poweredByHeader: false,
   async headers() {
     return [
