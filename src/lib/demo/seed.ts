@@ -23,6 +23,7 @@ import { runCoverChecks } from "../cover";
 import { runMojReminders } from "../reminders";
 import { withCapturedEmails } from "../emails";
 import { env, isDemo } from "../env";
+import { IMPACT_META_KEY } from "../impact";
 import { hashPassword } from "../passwords";
 import { DEMO_PASSWORD, PERSONAS, personaEmail } from "../personas";
 import { createReferenceData } from "../reference-data";
@@ -219,7 +220,8 @@ export async function seedDemo() {
   await db.recipient.deleteMany();
   await db.application.deleteMany();
   await db.volunteer.deleteMany();
-  await db.meta.deleteMany();
+  // The impact figures come from Satisfy's website, not the demo data.
+  await db.meta.deleteMany({ where: { key: { not: IMPACT_META_KEY } } });
 
   const ref = await createReferenceData(db);
   // Demo only, until Phillipa sends the module names: the four in-person

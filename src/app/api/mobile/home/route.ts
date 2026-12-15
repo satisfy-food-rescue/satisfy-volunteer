@@ -1,7 +1,7 @@
 import type { Home } from "@satisfy/core/api";
-import { IMPACT } from "@/lib/brand";
 import { todayISO } from "@/lib/dates";
 import { loadHome } from "@/lib/home";
+import { getImpact } from "@/lib/impact";
 import { json, mobileHandler } from "@/lib/mobile-auth";
 import { shiftSummary } from "@/lib/mobile-api/shifts";
 import { bookedSession } from "@/lib/sessions";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = mobileHandler(async (me) => {
   const today = todayISO();
-  const { next, training, coverable, harvest, alert, empty, sessions, leading } = await loadHome(me, today);
+  const [{ next, training, coverable, harvest, alert, empty, sessions, leading }, impact] = await Promise.all([loadHome(me, today), getImpact(today)]);
   const ctx = { me, statuses: training.statuses, induction: training.induction, today };
   return json<Home>({
     today,
@@ -22,6 +22,6 @@ export const GET = mobileHandler(async (me) => {
     harvest: harvest ? { id: harvest.shift.id, title: harvest.name, iso: harvest.iso, going: harvest.confirmed.some((a) => a.volunteerId === me.id) } : null,
     sessions: sessions.map(bookedSession),
     leading: leading ? { id: leading.shift.id, name: leading.name, iso: leading.iso, crewCount: leading.confirmedCount, toMark: unmarked(leading) } : null,
-    impact: { kgRescued: IMPACT.kgRescued, meals: IMPACT.meals, co2Tonnes: IMPACT.co2Tonnes, co2Period: IMPACT.co2Period, yearsRunning: IMPACT.yearsRunning },
+    impact,
   });
 });
