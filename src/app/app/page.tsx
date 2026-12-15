@@ -5,7 +5,8 @@ import { WEEKDAY_SHORT, formatDay, formatTimeRange, isoToDate, relativeDays, tod
 import { loadHome } from "@/lib/home";
 import { unmarked } from "@/lib/attendance";
 import { crewNamesHidden, harvestOnly } from "@/lib/domain";
-import { IMPACT, compactCount, formatCount } from "@/lib/brand";
+import { compactCount, formatCount } from "@/lib/brand";
+import { getImpact } from "@/lib/impact";
 import type { ShiftView } from "@/lib/roster";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
@@ -66,7 +67,7 @@ function AgendaRow({ view, meId }: { view: ShiftView; meId: string }) {
 export default async function HomePage() {
   const me = await requireVolunteer();
   const today = todayISO();
-  const { next, later, year, coverable, harvest, alert, empty, sessions, leading } = await loadHome(me, today);
+  const [{ next, later, year, coverable, harvest, alert, empty, sessions, leading }, impact] = await Promise.all([loadHome(me, today), getImpact(today)]);
   const others = next && !crewNamesHidden(next.kind) ? next.confirmed.filter((a) => a.volunteerId !== me.id) : [];
   const onlyHarvest = harvestOnly(me);
   // Before a first shift, the getting-started alert says what the empty
@@ -302,13 +303,13 @@ export default async function HomePage() {
             )}
           </div>
           <div className="border-t border-white/15 bg-teal-deep/40 p-5 @3xl/app:p-10 @5xl/app:col-span-5 @5xl/app:border-l @5xl/app:border-t-0">
-            <p className="font-display text-xs font-bold uppercase tracking-[0.14em] text-teal-on @3xl/app:text-sm">Together, over {IMPACT.yearsRunning} years</p>
+            <p className="font-display text-xs font-bold uppercase tracking-[0.14em] text-teal-on @3xl/app:text-sm">Together, over {impact.yearsRunning} years</p>
             <ul className="mt-3 grid grid-cols-3 gap-3 @3xl/app:mt-6 @3xl/app:gap-6 @5xl/app:grid-cols-1 @5xl/app:gap-5">
               {(
                 [
-                  ["broccoli", compactCount(IMPACT.kgRescued), "kg of kai rescued"],
-                  ["carrot", compactCount(IMPACT.meals), "meals shared"],
-                  ["apple", `${formatCount(IMPACT.co2Tonnes)} t`, `CO₂e avoided in ${IMPACT.co2Period}`],
+                  ["broccoli", compactCount(impact.kgRescued), "kg of kai rescued"],
+                  ["carrot", compactCount(impact.meals), "meals shared"],
+                  ["apple", `${formatCount(impact.co2Tonnes)} t`, `CO₂e avoided in ${impact.co2Period}`],
                 ] as const
               ).map(([icon, n, l]) => (
                 <li key={l} className="flex flex-col @5xl/app:flex-row @5xl/app:items-center @5xl/app:gap-4">

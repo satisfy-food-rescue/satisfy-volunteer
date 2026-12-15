@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { todayISO, formatDayLong } from "@/lib/dates";
 import { fullName } from "@/lib/domain";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
-import { IMPACT, compactCount, formatCount } from "@/lib/brand";
+import { compactCount, formatCount } from "@/lib/brand";
+import { getImpact } from "@/lib/impact";
 import { PERSONAS, type PersonaKey } from "@/lib/personas";
 import { signInAsPersona } from "@/app/sign-in/actions";
 import { cn } from "@/lib/utils";
@@ -24,12 +25,13 @@ const PERSONA_ICON: Record<PersonaKey, LucideIcon> = {
 /** DEMO_MODE sign-in: pick a persona, no password. */
 export async function DemoPersonas() {
   const today = todayISO();
-  const [people, modules] = await Promise.all([
+  const [people, modules, impact] = await Promise.all([
     db.volunteer.findMany({
       where: { email: { in: PERSONAS.map((p) => p.email) } },
       include: { trainingRecords: true, regularSlots: { include: { template: true } } },
     }),
     db.trainingModule.findMany(),
+    getImpact(today),
   ]);
   const byEmail = new Map(people.map((p) => [p.email, p]));
 
@@ -52,9 +54,9 @@ export async function DemoPersonas() {
               <dl className="grid gap-2 @lg:grid-cols-3 @lg:gap-3">
                 {(
                   [
-                    ["broccoli", compactCount(IMPACT.kgRescued), "kg of kai rescued"],
-                    ["carrot", compactCount(IMPACT.meals), "meals shared"],
-                    ["apple", `${formatCount(IMPACT.co2Tonnes)} t`, `CO₂e avoided in ${IMPACT.co2Period}`],
+                    ["broccoli", compactCount(impact.kgRescued), "kg of kai rescued"],
+                    ["carrot", compactCount(impact.meals), "meals shared"],
+                    ["apple", `${formatCount(impact.co2Tonnes)} t`, `CO₂e avoided in ${impact.co2Period}`],
                   ] as const
                 ).map(([icon, n, l]) => (
                   <div key={l} className="relative flex flex-wrap items-baseline gap-x-2 rounded-2xl bg-white/10 py-3 pl-16 pr-4 ring-1 ring-white/15 @lg:flex-col @lg:flex-nowrap @lg:items-start @lg:gap-0.5 @lg:px-3 @lg:py-3.5">

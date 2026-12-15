@@ -6,7 +6,8 @@ import { SHIFT_KIND_PHOTO } from "@satisfy/core/photos";
 import { ROLE_DESCRIPTION, ROLE_LABEL } from "@/lib/domain";
 import { currentUser } from "@/lib/session";
 import { homePath } from "@/lib/auth-shared";
-import { IMPACT, ORG, compactCount, formatCount } from "@/lib/brand";
+import { ORG, compactCount, formatCount } from "@/lib/brand";
+import { getImpact, type Impact as ImpactFigures } from "@/lib/impact";
 import { BrandFooter, FoodIcon, Logo, type FoodKind } from "@/components/brand/logo";
 import { LegalLinks } from "@/components/auth/auth-shell";
 import { Photo } from "@/components/shared/photo";
@@ -24,6 +25,7 @@ export const dynamic = "force-dynamic";
 export default async function LandingPage() {
   const user = await currentUser();
   if (user) redirect(homePath(user.role));
+  const impact = await getImpact();
 
   return (
     <>
@@ -44,7 +46,7 @@ export default async function LandingPage() {
 
       <main id="main" className="flex flex-1 flex-col">
         <Hero />
-        <Impact />
+        <Impact impact={impact} />
         <Roles />
         <Steps />
         <AlreadyVolunteering />
@@ -104,21 +106,20 @@ function Hero() {
   );
 }
 
-const STATS: { icon: FoodKind; value: string; label: string }[] = [
-  { icon: "broccoli", value: `${compactCount(IMPACT.kgRescued)} kg`, label: "of kai rescued" },
-  { icon: "carrot", value: compactCount(IMPACT.meals), label: "meals shared" },
-  { icon: "apple", value: `${formatCount(IMPACT.co2Tonnes)} t`, label: `CO₂e avoided in ${IMPACT.co2Period}` },
-];
-
-function Impact() {
+function Impact({ impact }: { impact: ImpactFigures }) {
+  const stats: { icon: FoodKind; value: string; label: string }[] = [
+    { icon: "broccoli", value: `${compactCount(impact.kgRescued)} kg`, label: "of kai rescued" },
+    { icon: "carrot", value: compactCount(impact.meals), label: "meals shared" },
+    { icon: "apple", value: `${formatCount(impact.co2Tonnes)} t`, label: `CO₂e avoided in ${impact.co2Period}` },
+  ];
   return (
     <section aria-labelledby="impact-h" className={cn(CONTAINER, "relative -mt-20")}>
       <div className="rounded-3xl border border-border bg-card p-6 shadow-raised sm:p-8">
         <h2 id="impact-h" className="eyebrow">
-          {IMPACT.yearsRunning} years of food rescue
+          {impact.yearsRunning} years of food rescue
         </h2>
         <dl className="mt-5 grid gap-5 sm:grid-cols-3 sm:gap-6">
-          {STATS.map((s) => (
+          {stats.map((s) => (
             <div key={s.label} className="flex items-center gap-4 sm:border-l sm:border-border sm:pl-6 sm:first:border-l-0 sm:first:pl-0">
               <FoodIcon kind={s.icon} className="size-12" />
               <div className="flex flex-col-reverse">

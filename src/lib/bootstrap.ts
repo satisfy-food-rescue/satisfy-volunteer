@@ -4,6 +4,7 @@ import { normaliseEmail } from "./domain";
 import { env, isDemo } from "./env";
 import { createReferenceData } from "./reference-data";
 import { ensureDemoData } from "./demo/seed";
+import { refreshImpact } from "./impact";
 
 // Runs once when the server starts (src/instrumentation.ts), after the
 // container has applied migrations. Idempotent.
@@ -39,13 +40,22 @@ async function ensureBootstrapAdmin() {
   console.log(`[bootstrap] ${existing ? "promoted" : "created"} admin ${email}`);
 }
 
+/** Reads the website's impact figures in the background, so a new deploy
+ *  shows them without waiting for the hourly tick, and a slow website never
+ *  holds up the start. */
+function refreshImpactInBackground() {
+  refreshImpact().catch((err) => console.error("[impact] could not read the website's figures", err));
+}
+
 export async function bootstrap() {
   if (isDemo()) {
     // A deploy may bring a new seed, so production demo servers always start
     // fresh; in development only a new day regenerates the data.
     await ensureDemoData({ force: env().NODE_ENV === "production" });
+    refreshImpactInBackground();
     return;
   }
   await ensureReferenceData();
   await ensureBootstrapAdmin();
+  refreshImpactInBackground();
 }

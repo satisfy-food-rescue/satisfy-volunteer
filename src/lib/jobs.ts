@@ -6,6 +6,7 @@ import { runMojReminders, runReminders, runShiftReminders } from "./reminders";
 import { runCoverChecks } from "./cover";
 import { sweepOutbox } from "./emails";
 import { ensureDemoData } from "./demo/seed";
+import { refreshImpact } from "./impact";
 
 // The scheduled work, run hourly by /api/cron/tick. Every job is idempotent
 // (messages carry de-duplication refs), so a missed or repeated tick is
@@ -30,6 +31,7 @@ const JOBS = {
   coverChecks: () => runCoverChecks(),
   outbox: () => sweepOutbox(),
   cleanUp: () => cleanUp(),
+  impact: () => refreshImpact(),
 } as const;
 
 export type TickResult = { ok: boolean; results: Record<string, unknown> };
@@ -43,8 +45,16 @@ export async function runTick(): Promise<TickResult> {
   running = true;
   try {
     if (isDemo()) {
-      // The demo sends nothing. It only regenerates its data each new day.
-      return { ok: true, results: { demoReseeded: await ensureDemoData() } };
+      // The demo sends nothing. It regenerates its data each new day and
+      // shows the same impact figures as production.
+      const results: Record<string, unknown> = { demoReseeded: await ensureDemoData() };
+      try {
+        results.impact = await refreshImpact();
+        return { ok: true, results };
+      } catch (err) {
+        console.error("[tick] impact failed", err);
+        return { ok: false, results: { ...results, impact: { error: err instanceof Error ? err.message : String(err) } } };
+      }
     }
     const results: Record<string, unknown> = {};
     let ok = true;
