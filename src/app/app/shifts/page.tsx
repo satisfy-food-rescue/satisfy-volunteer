@@ -46,8 +46,9 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const locks = [...eligibilityByKind.entries()].filter(([kind, e]) => upcomingKinds.has(kind) && !e.eligible).map(([kind, elig]) => ({ kind, elig }));
   // Nothing in the week is open to them (a trainee, or an induction to
   // finish): the banner says why and what to do, and the week folds away as
-  // a preview rather than a column of locked days.
-  const nothingOpen = upcomingKinds.size > 0 && [...upcomingKinds].every((k) => !eligibilityByKind.get(k)!.eligible) && !shifts.some((s) => s.confirmed.some((a) => a.volunteerId === me.id));
+  // a preview rather than a column of locked days. A training session they
+  // are going to keeps the week open: it is how a trainee unlocks shifts.
+  const nothingOpen = upcomingKinds.size > 0 && [...upcomingKinds].every((k) => !eligibilityByKind.get(k)!.eligible) && !shifts.some((s) => s.confirmed.some((a) => a.volunteerId === me.id)) && !sessions.some((s) => s.iso >= today);
   // In the current week only: browsing back to an old week shows every day.
   // On a phone the days gone by fold away so the week opens on today; with
   // room for the whole week they stay in place, dimmed.

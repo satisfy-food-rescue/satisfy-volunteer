@@ -36,7 +36,10 @@ export function ShiftsScreen() {
         // away as a preview rather than a column of locked days, as on the web.
         const bookable = ahead.filter((s) => s.action.kind !== "CANCELLED" && s.action.kind !== "PAST");
         const mine = week.days.some((d) => d.shifts.some((s) => s.action.kind === "MINE"));
-        const nothingOpen = bookable.length > 0 && bookable.every((s) => s.action.kind === "BLOCKED") && !mine;
+        // A training session they are going to keeps the week open: it is
+        // how a trainee unlocks shifts. An older server sends no sessions.
+        const session = week.days.some((d) => d.iso >= week.today && (d.sessions ?? []).length > 0);
+        const nothingOpen = bookable.length > 0 && bookable.every((s) => s.action.kind === "BLOCKED") && !mine && !session;
         // In the current week the days gone by fold away so the week opens on
         // today, as on the web on a phone. An old week shows every day.
         const earlier = week.monday === weekMonday(week.today) ? week.days.filter((d) => d.iso < week.today) : [];

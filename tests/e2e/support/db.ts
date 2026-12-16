@@ -53,3 +53,27 @@ export async function createVolunteer(firstName: string, email: string): Promise
     );
   });
 }
+
+/** Books `email` on to a training session at 6pm on the first weekday the
+ *  Shifts page shows: today, or the Monday after a weekend. Returns the
+ *  module's name, as the session card shows it. */
+export async function bookSessionThisWeek(email: string): Promise<string> {
+  return withClient(async (c) => {
+    const { rows: [who] } = await c.query<{ id: string }>(`SELECT id FROM "Volunteer" WHERE email = $1`, [email]);
+    const { rows: [mod] } = await c.query<{ id: string; name: string }>(`SELECT id, name FROM "TrainingModule" WHERE delivery <> 'ONLINE_CONFIRM' ORDER BY "order" LIMIT 1`);
+    if (!who || !mod) throw new Error(`No volunteer ${email} or in-person module`);
+    const id = `e2e_${randomBytes(6).toString("hex")}`;
+    await c.query(
+      `WITH d AS (
+         SELECT (now() AT TIME ZONE 'Pacific/Auckland')::date AS today
+       ), day AS (
+         SELECT today + CASE extract(isodow FROM today) WHEN 6 THEN 2 WHEN 7 THEN 1 ELSE 0 END AS iso FROM d
+       )
+       INSERT INTO "TrainingSession" (id, "moduleId", "startsAt", "endsAt", location, capacity)
+       SELECT $1, $2, (iso + time '18:00') AT TIME ZONE 'Pacific/Auckland', (iso + time '19:00') AT TIME ZONE 'Pacific/Auckland', 'Satisfy warehouse, Rangiora', 10 FROM day`,
+      [id, mod.id],
+    );
+    await c.query(`INSERT INTO "SessionRsvp" (id, "sessionId", "volunteerId") VALUES ($1, $2, $3)`, [`${id}_r`, id, who.id]);
+    return mod.name;
+  });
+}
