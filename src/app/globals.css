@@ -114,6 +114,69 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* ---- Motion ----
+   Quiet and quick: motion confirms an action or explains a change, never
+   decorates. Arrivals decelerate on one curve (ease-out-expo) and departures
+   leave faster than they came. Only transform, opacity, clip-path and SVG
+   strokes animate, apart from disclosures opening (see below). Every keyframe
+   runs from a hidden or offset frame to the element's own style, so nothing
+   stays hidden if an animation never runs. */
+@theme {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-quick: cubic-bezier(0.5, 0, 0.75, 0);
+
+  /* Content arriving: a new page, a confirmation, the front page hero. */
+  --animate-rise: rise 420ms var(--ease-out-expo) both;
+  /* A count badge appearing or changing. */
+  --animate-pop: pop 320ms var(--ease-out-expo) both;
+  /* The tab bar's current-page pill, opening out from its centre. */
+  --animate-indicator: indicator 360ms var(--ease-out-expo) both;
+  /* A photo opening out to its frame (front page hero only). Backwards
+     only, so the clip comes off afterwards and the photo's ring shows. */
+  --animate-unclip: unclip 900ms var(--ease-out-expo) backwards;
+}
+
+/* Kept outside @theme so they are always in the stylesheet, including the
+   ones only this file uses. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 var(--rise-distance, 0.5rem);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+}
+@keyframes indicator {
+  from {
+    opacity: 0;
+    scale: 0.4 1;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: var(--draw-length);
+  }
+}
+/* Both ends are given: clip-path cannot ease to or from "none". */
+@keyframes unclip {
+  from {
+    opacity: 0;
+    clip-path: inset(7% round var(--radius-3xl));
+  }
+  to {
+    clip-path: inset(0 round var(--radius-3xl));
+  }
+}
+
 :root {
   /* ---- Primary brand colours ---- */
   --brand-green: #00a651;
@@ -268,13 +331,103 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+
+  /* A booking, cover or sign-up that has just gone through: the booked
+     state settles in and its tick (data-tick) arrives and draws itself.
+     Only on the change itself, never when the page simply loads (see
+     useBecameTrue). .tick-arrive is the same tick on its own, for a step
+     that has just been done. */
+  .confirm-arrive {
+    --rise-distance: 0.25rem;
+    animation: rise 360ms var(--ease-out-expo) both;
+  }
+  .confirm-arrive [data-tick],
+  .tick-arrive {
+    animation: pop 420ms var(--ease-out-expo) both;
+  }
+  .confirm-arrive [data-tick] path,
+  .tick-arrive path {
+    --draw-length: 9;
+    stroke-dasharray: var(--draw-length);
+    animation: draw 320ms var(--ease-out-expo) 160ms both;
+  }
+  /* A checkbox's tick draws in as it is ticked. */
+  [data-slot="checkbox-indicator"] path {
+    --draw-length: 24;
+    stroke-dasharray: var(--draw-length);
+    animation: draw 220ms var(--ease-out-expo) both;
+  }
 }
 
+/* Disclosures ease open and shut where the browser can animate to a height
+   of auto; elsewhere they open at once, as they always have. The clip
+   margin leaves room for the focus ring of a control at the edge. */
+@supports (interpolate-size: allow-keywords) {
+  details {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow-y: clip;
+    overflow-clip-margin: 0.375rem;
+    /* Shutting, the height decelerates too: an accelerating collapse would
+       leave an empty box once the contents had faded. */
+    transition:
+      block-size 220ms var(--ease-out-expo),
+      opacity 120ms var(--ease-in-quick),
+      content-visibility 220ms allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+    transition:
+      block-size 320ms var(--ease-out-expo),
+      opacity 240ms var(--ease-out-expo),
+      content-visibility 320ms allow-discrete;
+  }
+}
+
+/* Reduced motion: nothing travels, scales or zooms. Fades, colour changes,
+   spinners and the drawn ticks stay, since they say something happened. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  *,
+  *::before,
+  *::after {
     scroll-behavior: auto !important;
+    /* Transitions keep colour and opacity only, so hover nudges, switch
+       thumbs and sheets go straight to their place. */
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, opacity,
+      box-shadow !important;
+    /* Dialogs, menus and popovers (tw-animate) fade without zooming or sliding. */
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-exit-rotate: 0 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --rise-distance: 0 !important;
+  }
+  .animate-pop,
+  .animate-indicator,
+  .animate-unclip,
+  .confirm-arrive [data-tick],
+  .tick-arrive {
+    animation-name: fade !important;
+  }
+  /* The height snaps. Opening, the contents still fade in, which needs
+     content-visibility held over the fade just as above; shutting is
+     instant, since the box is already gone. */
+  details::details-content {
+    transition:
+      opacity 150ms var(--ease-in-quick),
+      content-visibility 150ms allow-discrete !important;
+  }
+  details[open]::details-content {
+    transition:
+      opacity 240ms var(--ease-out-expo),
+      content-visibility 240ms allow-discrete !important;
   }
 }

@@ -121,7 +121,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                   <span className="flex-1">
                     Locked<span className="@6xl/app:hidden"> for you</span> <span className="tabular">({locked.length})</span>
                   </span>
-                  <ChevronDown className="size-4.5 shrink-0 transition-transform group-open/locked:rotate-180" aria-hidden />
+                  <ChevronDown className="size-4.5 shrink-0 transition-transform duration-300 ease-out-expo group-open/locked:rotate-180" aria-hidden />
                 </summary>
                 <div className="grid gap-2 px-2 pb-2 @4xl/app:grid-cols-2 @6xl/app:grid-cols-1">
                   {locked.map((view) => (
@@ -165,7 +165,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         <details className="group rounded-2xl border border-border bg-card/60">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 font-semibold text-ink-soft [&::-webkit-details-marker]:hidden">
             Preview this week&apos;s shifts
-            <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
+            <ChevronDown className="size-5 transition-transform duration-300 ease-out-expo group-open:rotate-180" aria-hidden />
           </summary>
           <div className="flex flex-col gap-5 px-3 pb-4 pt-1 @6xl/app:grid @6xl/app:grid-cols-5 @6xl/app:items-start @6xl/app:gap-3">
             {days.map((iso) => renderDay(iso, "preview"))}
@@ -177,7 +177,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             <details className="group rounded-2xl border border-border bg-card/60 @3xl/app:hidden">
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 font-semibold text-ink-soft [&::-webkit-details-marker]:hidden">
                 Earlier this week ({earlier.length} {earlier.length === 1 ? "day" : "days"})
-                <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
+                <ChevronDown className="size-5 transition-transform duration-300 ease-out-expo group-open:rotate-180" aria-hidden />
               </summary>
               <div className="flex flex-col gap-5 px-3 pb-4 pt-1">{earlier.map((iso) => renderDay(iso, "earlier"))}</div>
             </details>

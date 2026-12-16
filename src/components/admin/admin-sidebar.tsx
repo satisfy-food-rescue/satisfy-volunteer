@@ -155,7 +155,7 @@ export function AdminSidebar({
                         {count > 0 && <span className="sr-only">, {count} {BADGE_NOUN[link.badge!]}</span>}
                       </SidebarMenuButton>
                       {count > 0 && (
-                        <SidebarMenuBadge className="right-2 rounded-full bg-orange font-display font-bold text-ink tabular peer-data-[size=default]/menu-button:top-[0.4375rem] peer-hover/menu-button:text-ink peer-data-active/menu-button:text-ink">{count}</SidebarMenuBadge>
+                        <SidebarMenuBadge key={count} className="right-2 animate-pop rounded-full bg-orange font-display font-bold text-ink tabular peer-data-[size=default]/menu-button:top-[0.4375rem] peer-hover/menu-button:text-ink peer-data-active/menu-button:text-ink">{count}</SidebarMenuBadge>
                       )}
                     </SidebarMenuItem>
                   );

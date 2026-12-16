@@ -65,18 +65,20 @@ function Hero() {
   return (
     // Overlaps the header by a pixel so no hairline shows between the two teal
     // blocks when the page is scaled.
-    <section aria-labelledby="hero-h" className="-mt-px bg-teal pb-32 text-white sm:pb-36">
+    // The one entrance on the site: the words settle in a beat apart and the
+    // photo opens out to its frame. Once, on arrival; never on scroll.
+    <section aria-labelledby="hero-h" className="-mt-px bg-teal pb-32 text-white [--rise-distance:0.75rem] sm:pb-36">
       <div className={cn(CONTAINER, "grid items-center gap-10 pt-6 md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] md:gap-12 md:pt-10 lg:gap-16")}>
         <div>
-          <p className="eyebrow text-teal-on">Volunteer with {ORG.name}</p>
-          <h1 id="hero-h" className="mt-3 text-balance text-4xl text-white sm:text-5xl lg:text-6xl">
+          <p className="eyebrow animate-rise text-teal-on">Volunteer with {ORG.name}</p>
+          <h1 id="hero-h" className="mt-3 animate-rise text-balance [animation-delay:50ms] text-4xl text-white sm:text-5xl lg:text-6xl">
             Rescue good kai with us.
           </h1>
-          <p className="mt-5 max-w-xl text-pretty text-lg leading-relaxed text-white/85">
+          <p className="mt-5 max-w-xl animate-rise text-pretty [animation-delay:110ms] text-lg leading-relaxed text-white/85">
             Our volunteers collect good food that would otherwise go to waste, sort it at our warehouse in Rangiora and get it to
             people across {ORG.coverage}.
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <div className="mt-8 flex animate-rise flex-col gap-3 [animation-delay:170ms] sm:flex-row">
             <Button className={cn(ON_TEAL_SOLID, "h-12 px-6 text-base")} render={<Link href="/sign-up" />}>
               Sign up to volunteer
               <ArrowRight data-icon="inline-end" className="size-5" />
@@ -93,12 +95,12 @@ function Hero() {
             photo="team"
             sizes="(min-width: 72rem) 30rem, (min-width: 48rem) 42vw, calc(100vw - 2rem)"
             preload
-            className="aspect-[4/3] rounded-3xl ring-1 ring-white/15"
+            className="aspect-[4/3] animate-unclip rounded-3xl ring-1 ring-white/15"
           />
           <Photo
             photo="harvest"
             sizes="12rem"
-            className="absolute bottom-0 left-0 hidden aspect-square w-40 rounded-2xl shadow-raised ring-4 ring-teal md:block lg:w-48"
+            className="absolute bottom-0 left-0 hidden aspect-square w-40 animate-rise rounded-2xl shadow-raised ring-4 ring-teal [--rise-distance:1.25rem] [animation-delay:320ms] md:block lg:w-48"
           />
         </div>
       </div>

@@ -9,6 +9,8 @@ import { ActionButton } from "./action-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { LockFix } from "@/lib/training";
+import { useBecameTrue } from "@/hooks/use-became-true";
+import { cn } from "@/lib/utils";
 
 const FIX: Record<LockFix, { label: string; href: (moduleCode: string | null) => string }> = {
   induction: { label: "Finish my induction", href: () => "/app/induction" },
@@ -29,6 +31,8 @@ const ON_THE_DAY: Record<Exclude<MyPlace, "BOOKED">, { icon: typeof CheckCircle2
 /** What the volunteer can do with a shift, from the server's ShiftAction:
  *  the same decision the native app reads. */
 export function ShiftActions({ shiftId, action, harvest = false, compact = false }: { shiftId: string; action: ShiftAction; harvest?: boolean; compact?: boolean }) {
+  // The booking has just gone through, rather than the page loading booked.
+  const justBooked = useBecameTrue(action.kind === "MINE");
   switch (action.kind) {
     case "PAST":
       return null;
@@ -49,9 +53,9 @@ export function ShiftActions({ shiftId, action, harvest = false, compact = false
         );
       }
       return (
-        <div className="flex flex-col gap-3">
+        <div className={cn("flex flex-col gap-3", justBooked && "confirm-arrive")}>
           <p className="inline-flex items-center gap-2 font-semibold text-green-text">
-            <CheckCircle2 className="size-5" aria-hidden />
+            <CheckCircle2 data-tick className="size-5" aria-hidden />
             {action.leading ? "You're leading this harvest" : action.source === "REGULAR" ? "This is your regular slot" : action.source === "COVER" ? "You're covering this shift" : "You're booked on"}
           </p>
           {!compact &&

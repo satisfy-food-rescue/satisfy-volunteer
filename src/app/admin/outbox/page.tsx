@@ -167,7 +167,7 @@ export default async function OutboxPage({ searchParams }: { searchParams: Promi
                       <span className="group-open/send:hidden">Show</span>
                       <span className="hidden group-open/send:inline">Hide</span>
                       <span className="sr-only"> recipients</span>
-                      <ChevronDown className="size-4 transition-transform group-open/send:rotate-180" aria-hidden />
+                      <ChevronDown className="size-4 transition-transform duration-300 ease-out-expo group-open/send:rotate-180" aria-hidden />
                     </span>
                   </summary>
                   <ul className="mx-4 mb-3 grid gap-x-6 border-l-2 border-teal-tint pl-2 @2xl/admin:ml-16 @5xl/admin:grid-cols-2">

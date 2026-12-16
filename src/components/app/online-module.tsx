@@ -101,7 +101,7 @@ export function OnlineModule({ moduleId, moduleName, paragraphs, links }: { modu
                         {linkKindLabel(l.url)} · {done ? "opened" : "opens in a new tab"}
                       </span>
                     </span>
-                    {done ? <CheckCircle2 className="size-6 shrink-0 text-green-text" aria-hidden /> : <ExternalLink className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
+                    {done ? <CheckCircle2 className="tick-arrive size-6 shrink-0 text-green-text" aria-hidden /> : <ExternalLink className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
                   </a>
                 </li>
               );
@@ -126,7 +126,7 @@ function ConfirmModuleForm({ moduleId, moduleName, gate }: { moduleId: string; m
         <ul className="flex flex-col gap-1.5" aria-label="Before you confirm" aria-live="polite">
           {gate.steps.map((s) => (
             <li key={s.key} className={cn("flex items-center gap-2 text-sm font-semibold", s.done ? "text-green-text" : "text-ink-soft")}>
-              {s.done ? <CheckCircle2 className="size-5 shrink-0" aria-hidden /> : <Circle className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
+              {s.done ? <CheckCircle2 className="tick-arrive size-5 shrink-0" aria-hidden /> : <Circle className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
               <span>{s.label}</span>
               <span className="sr-only">{s.done ? "done" : "not done yet"}</span>
             </li>

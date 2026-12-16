@@ -9,6 +9,7 @@ import { inductionsFor } from "@/lib/induction-data";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { BrandFooter, LogoIcon } from "@/components/brand/logo";
+import { RouteTransition } from "@/components/shared/route-transition";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <span className="font-display text-xs font-bold uppercase tracking-[0.18em] text-white">Coordinator</span>
         </header>
         {/* A container, so page layouts respond to the space beside the sidebar rather than the window. */}
-        <div className="@container/admin min-w-0 flex-1 px-5 py-8 md:px-10 md:py-10">{children}</div>
+        <RouteTransition className="@container/admin min-w-0 flex-1 px-5 py-8 md:px-10 md:py-10">{children}</RouteTransition>
         <BrandFooter className="pb-5" />
       </SidebarInset>
     </SidebarProvider>
