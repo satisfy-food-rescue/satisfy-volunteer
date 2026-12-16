@@ -4,6 +4,7 @@ import type { ShiftView } from "@/lib/roster";
 import type { Eligibility, ModuleStatus } from "@/lib/training";
 import { shiftAction } from "@/lib/mobile-api/shifts";
 import { coverableGaps } from "@/lib/volunteer-data";
+import { stillToCome } from "@/lib/home";
 import { NO_INDUCTION } from "@/lib/induction";
 
 const TODAY = "2026-10-09";
@@ -13,7 +14,7 @@ const AT = { today: TODAY, clock: "06:00", myDays: new Map() };
 
 type Induction = { siteInduction?: string; siteInductionUpdatedAt?: Date; siteInductionAcceptances?: { volunteerId: string; acceptedAt: Date }[] };
 
-type Crew = { id: string; volunteerId: string; source: string; status?: string; signedOutAt?: Date | null };
+type Crew = { id: string; volunteerId: string; source: string; status?: string; signedInAt?: Date | null; signedOutAt?: Date | null };
 
 function view(over: { iso?: string; end?: string; status?: string; kind?: string; leadId?: string; confirmed?: Crew[]; isFull?: boolean; isGap?: boolean } & Induction = {}): ShiftView {
   const shift = { id: "s1", status: over.status ?? "SCHEDULED", endTime: over.end ?? "12:00", leadId: over.leadId ?? null, siteInduction: over.siteInduction ?? null, siteInductionUrl: null, siteInductionUpdatedAt: over.siteInductionUpdatedAt ?? null, siteInductionAcceptances: over.siteInductionAcceptances ?? [] };
@@ -30,7 +31,7 @@ const blocked: Eligibility = {
   reason: "Complete the Manual Handling refresher to book driver help shifts",
 };
 const noRole: Eligibility = { eligible: false, hasRole: false, trainee: false, induction: [], blockers: [], reason: "Driver help shifts need the driver help role." };
-const mine: Crew = { id: "a1", volunteerId: ME, source: "REGULAR", status: "CONFIRMED", signedOutAt: null };
+const mine: Crew = { id: "a1", volunteerId: ME, source: "REGULAR", status: "CONFIRMED", signedInAt: null, signedOutAt: null };
 
 describe("shiftAction follows the web's ShiftActions order", () => {
   it("past wins over everything", () => {
@@ -51,8 +52,10 @@ describe("shiftAction follows the web's ShiftActions order", () => {
   it("says where the volunteer is with their place on the day", () => {
     const booked = { ...mine, source: "BOOKED" };
     expect(shiftAction(view({ confirmed: [booked] }), ME, eligible, AT)).toMatchObject({ kind: "MINE", place: "BOOKED", leading: false });
-    expect(shiftAction(view({ confirmed: [{ ...booked, status: "ATTENDED" }] }), ME, eligible, AT)).toMatchObject({ place: "SIGNED_IN" });
-    expect(shiftAction(view({ confirmed: [{ ...booked, status: "ATTENDED", signedOutAt: new Date() }] }), ME, eligible, AT)).toMatchObject({ place: "SIGNED_OUT" });
+    expect(shiftAction(view({ confirmed: [{ ...booked, status: "ATTENDED", signedInAt: new Date() }] }), ME, eligible, AT)).toMatchObject({ place: "SIGNED_IN" });
+    expect(shiftAction(view({ confirmed: [{ ...booked, status: "ATTENDED", signedInAt: new Date(), signedOutAt: new Date() }] }), ME, eligible, AT)).toMatchObject({ place: "SIGNED_OUT" });
+    // A coordinator's tick sets no sign-in time: they came, but are not "signed in".
+    expect(shiftAction(view({ confirmed: [{ ...booked, status: "ATTENDED" }] }), ME, eligible, AT)).toMatchObject({ place: "ATTENDED" });
     expect(shiftAction(view({ confirmed: [{ ...booked, status: "NO_SHOW" }] }), ME, eligible, AT)).toMatchObject({ place: "NO_SHOW" });
     expect(shiftAction(view({ kind: "HARVEST", leadId: ME, confirmed: [booked] }), ME, eligible, AT)).toMatchObject({ place: "BOOKED", leading: true });
   });
@@ -126,5 +129,22 @@ describe("coverableGaps counts only gaps the volunteer could take", () => {
   it("counts nothing while the training the role needs is overdue", () => {
     const overdue = { module: { code: "MANUAL_HANDLING", name: "Manual Handling", requiredRoles: ["DRIVERS_ASSISTANT"], mandatoryBeforeFirstShift: false }, status: "OVERDUE" } as unknown as ModuleStatus;
     expect(coverableGaps(gaps, { me, statuses: [overdue], induction: NO_INDUCTION, ...AT })).toEqual([]);
+  });
+});
+
+describe("stillToCome keeps Home's next shift honest", () => {
+  const at = { today: TODAY, clock: "13:00" };
+  const ended = (crew: Partial<Crew>) => view({ end: "12:00", confirmed: [{ ...mine, ...crew }] });
+
+  it("drops a shift that ended today, and keeps one still to come", () => {
+    expect(stillToCome([ended({})], ME, at)).toEqual([]);
+    expect(stillToCome([view({ end: "14:00", confirmed: [mine] })], ME, at)).toHaveLength(1);
+  });
+
+  it("keeps an ended shift only while they are signed in to it", () => {
+    expect(stillToCome([ended({ status: "ATTENDED", signedInAt: new Date() })], ME, at)).toHaveLength(1);
+    expect(stillToCome([ended({ status: "ATTENDED", signedInAt: new Date(), signedOutAt: new Date() })], ME, at)).toEqual([]);
+    // Marked attended by a coordinator: no sign-in time, so it is done.
+    expect(stillToCome([ended({ status: "ATTENDED", signedInAt: null })], ME, at)).toEqual([]);
   });
 });

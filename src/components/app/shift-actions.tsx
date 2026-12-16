@@ -22,6 +22,7 @@ const FIX: Record<LockFix, { label: string; href: (moduleCode: string | null) =>
 const ON_THE_DAY: Record<Exclude<MyPlace, "BOOKED">, { icon: typeof CheckCircle2; text: string; tone: string }> = {
   SIGNED_IN: { icon: CheckCircle2, text: "You're signed in", tone: "text-green-text" },
   SIGNED_OUT: { icon: LogOut, text: "You've signed out. Thanks for coming.", tone: "text-green-text" },
+  ATTENDED: { icon: CheckCircle2, text: "You've been marked as attended. Thanks for coming.", tone: "text-green-text" },
   NO_SHOW: { icon: UserX, text: "You've been marked as not there. If that's wrong, let your lead know.", tone: "text-status-neutral" },
 };
 

@@ -16,6 +16,7 @@ import { radius, TAP, useTheme } from "@/theme";
 const ON_THE_DAY: Record<Exclude<MyPlace, "BOOKED">, { icon: IconName; text: string; tone: "greenText" | "neutral" }> = {
   SIGNED_IN: { icon: "checkCircle", text: "You're signed in", tone: "greenText" },
   SIGNED_OUT: { icon: "signOut", text: "You've signed out. Thanks for coming.", tone: "greenText" },
+  ATTENDED: { icon: "checkCircle", text: "You've been marked as attended. Thanks for coming.", tone: "greenText" },
   NO_SHOW: { icon: "xCircle", text: "You've been marked as not there. If that's wrong, let your lead know.", tone: "neutral" },
 };
 

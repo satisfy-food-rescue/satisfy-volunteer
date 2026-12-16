@@ -222,8 +222,9 @@ export type CrewMember = {
 };
 
 /** Where the volunteer is with their own place on the day: booked, signed
- *  in or out by the harvest lead or a coordinator, or marked as not there. */
-export type MyPlace = "BOOKED" | "SIGNED_IN" | "SIGNED_OUT" | "NO_SHOW";
+ *  in or out by the harvest lead or a coordinator, marked as attended
+ *  without a sign-in time (a coordinator's tick), or marked as not there. */
+export type MyPlace = "BOOKED" | "SIGNED_IN" | "SIGNED_OUT" | "ATTENDED" | "NO_SHOW";
 
 /** The volunteer's other shift on the same day. */
 export type SameDayShift = { id: string; name: string };

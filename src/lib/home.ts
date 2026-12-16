@@ -10,7 +10,8 @@ import { INITIAL_VISIT_CODE, SHIFT_KIND_LABEL, harvestOnly, inHarvestPool, type 
 import { andList } from "@satisfy/core/locks";
 import { coverGaps, coverableGaps, myUpcomingShifts, myYear, shiftMoment, trainingContext, upcomingHarvests } from "./volunteer-data";
 import { myUpcomingSessions } from "./sessions";
-import { harvestToMark } from "./attendance";
+import { harvestToMark, onSite } from "./attendance";
+import type { ShiftView } from "./roster";
 
 /** A module the alert names: what it is, how it is done and which of the
  *  volunteer's shift kinds it gates. */
@@ -98,6 +99,12 @@ export function homeEmpty(s: Summary, needsVisit: boolean, visit: Visit, inducti
   };
 }
 
+/** Shifts still to come: one that ended today drops off, unless they are
+ *  still signed in to it (a harvest running late). */
+export function stillToCome(booked: ShiftView[], meId: string, at: { today: string; clock: string }): ShiftView[] {
+  return booked.filter((v) => !shiftEnded(v.iso, v.shift.endTime, at.today, at.clock) || v.confirmed.some((a) => a.volunteerId === meId && onSite(a)));
+}
+
 export async function loadHome(me: Volunteer, today: string) {
   const [booked, sessions, training, gaps, harvests, visitRsvp, year, leading, moment] = await Promise.all([
     myUpcomingShifts(me.id, today),
@@ -110,9 +117,7 @@ export async function loadHome(me: Volunteer, today: string) {
     harvestToMark(me, today),
     shiftMoment(me.id, today),
   ]);
-  // A shift that has ended today drops off, unless they are still signed in
-  // (a harvest running late).
-  const upcoming = booked.filter((v) => !shiftEnded(v.iso, v.shift.endTime, moment.today, moment.clock) || v.confirmed.some((a) => a.volunteerId === me.id && a.status === "ATTENDED" && !a.signedOutAt));
+  const upcoming = stillToCome(booked, me.id, moment);
   const visit = visitRsvp?.session ?? null;
   // A harvest they lead has its own card.
   const notLed = harvests.filter((h) => h.shift.id !== leading?.shift.id);

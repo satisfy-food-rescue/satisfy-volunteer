@@ -17,10 +17,18 @@ export function leadsShift(me: Pick<Volunteer, "id">, view: ShiftView): boolean 
   return view.shift.leadId === me.id;
 }
 
+type OnTheDay = { status: string; signedInAt: Date | null; signedOutAt: Date | null };
+
+/** Signed in on the day and not yet out. A coordinator marking someone
+ *  attended sets no sign-in time, so that place is done, not on site. */
+export function onSite(a: OnTheDay): boolean {
+  return a.status === "ATTENDED" && a.signedInAt !== null && a.signedOutAt === null;
+}
+
 /** Where someone is with their place on a shift: only a BOOKED place can
  *  still be cancelled. */
-export function placeOf(a: { status: string; signedOutAt: Date | null }): MyPlace {
-  if (a.status === "ATTENDED") return a.signedOutAt ? "SIGNED_OUT" : "SIGNED_IN";
+export function placeOf(a: OnTheDay): MyPlace {
+  if (a.status === "ATTENDED") return a.signedOutAt ? "SIGNED_OUT" : a.signedInAt ? "SIGNED_IN" : "ATTENDED";
   return a.status === "NO_SHOW" ? "NO_SHOW" : "BOOKED";
 }
 

@@ -39,8 +39,9 @@ export function coverableGaps(gaps: ShiftView[], ctx: ShiftContext): ShiftView[]
 }
 
 /** A place someone still holds on a shift: booked, or signed in on the day
- *  and not yet signed out. */
-const holding = (volunteerId: string) => ({ volunteerId, OR: [{ status: "CONFIRMED" as const }, { status: "ATTENDED" as const, signedOutAt: null }] });
+ *  and not yet signed out (`onSite` in attendance.ts). A coordinator's
+ *  "attended" tick sets no sign-in time, so that place is done. */
+const holding = (volunteerId: string) => ({ volunteerId, OR: [{ status: "CONFIRMED" as const }, { status: "ATTENDED" as const, signedInAt: { not: null }, signedOutAt: null }] });
 
 /** Booked shifts from today, including one they have been signed in to and
  *  not yet out of, so a harvest stays on Home while they are on site. */
