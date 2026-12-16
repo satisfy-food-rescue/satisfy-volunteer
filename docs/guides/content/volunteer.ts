@@ -265,7 +265,7 @@ export const volunteerGuide: Guide = {
           title: "When training runs out",
           intro: "Some training needs a refresher every year. We remind you by email a month before.",
           shot: "v-training-overdue",
-          steps: ["If a refresher runs out, Home tells you. Tap it to go to the training. Most refreshers take about ten minutes online."],
+          steps: ["If a refresher runs out, Home tells you which one and what it pauses. Tap it to go straight to that refresher. Most take about ten minutes online."],
           tip: "Shifts already in your diary stay booked. It is only new bookings that wait.",
           notOnSlides: true,
         },
@@ -321,7 +321,7 @@ export const volunteerGuide: Guide = {
             "Your own shifts are marked. **Your regular slot** means it is your usual day.",
             "Use the arrows to look at next week or the week before.",
           ],
-          tip: "A grey box saying some shifts are locked tells you why: a role or training you do not have yet. Tap **Ask to change my roles** if you would like to try something new.",
+          tip: "A grey box saying some shifts are locked tells you why, and has a link to sort it out: **Go to my training** for a refresher, or **Ask to change my roles** if you would like to try something new.",
         },
         {
           title: "Book a shift",
@@ -449,6 +449,7 @@ export const volunteerGuide: Guide = {
           intro: "If you are a harvest's lead, you keep track of who is there, so everyone is accounted for in an emergency.",
           shot: "v-harvest-lead",
           steps: ["On the day, Home says **You're leading** the harvest. Tap it to see your crew. You can also find it under **Me**, then **Harvest attendance**."],
+          tip: "Can't make it? Let a coordinator know, so they can find another lead. A lead can't cancel their own place.",
         },
         {
           title: "Sign pickers in",
@@ -465,10 +466,10 @@ export const volunteerGuide: Guide = {
           intro: "Sign each person out as they leave, so you know who is still on site.",
           shot: "v-harvest-signed-in",
           steps: [
-            "**Signed in** shows who has arrived. The top of the page counts who is on site.",
+            "**On site** shows who has arrived. The top of the page counts them.",
             "When they leave, tap **Sign out**.",
           ],
-          tip: "Missed someone? You can still mark them for up to 7 days after the harvest.",
+          tip: "Tapped the wrong button? **Undo** takes back the last mark, once you confirm. Missed someone? You can still mark them for up to 7 days after the harvest.",
         },
       ],
     },
