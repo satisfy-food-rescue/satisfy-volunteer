@@ -48,7 +48,7 @@ export default async function TrainingPage() {
           <ClipboardCheck className="mt-0.5 size-6 shrink-0 text-status-info" aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="block font-bold text-ink">Start with your induction</span>
-            <span className="block text-sm text-ink-soft">Before training, we need {inductionToDo(induction)}.</span>
+            <span className="block text-sm text-ink-soft">Before training, we need {inductionToDo(induction)}. Your modules open once it is done.</span>
           </span>
           <ChevronRight className="mt-0.5 size-5 shrink-0 text-status-info transition-transform group-hover:translate-x-0.5" aria-hidden />
         </Link>
@@ -120,6 +120,16 @@ export default async function TrainingPage() {
               const online = s.module.delivery === "ONLINE_CONFIRM";
               const lock = locks.get(s.module.id) ?? null;
               const actionable = s.status !== "COMPLETE" && !lock;
+              // The induction banner above already says the modules open once
+              // it is done, so a row locked by it does not repeat that.
+              const lockLine =
+                !lock || s.status === "COMPLETE" ? null
+                : lock.kind === "after" && s.lockedBy ? `Opens once ${s.lockedBy.name} is done.`
+                : lock.kind === "induction" ? (induction.complete ? "Opens once your induction is done." : null)
+                : lock.text;
+              // The chip already says Not started.
+              const notStarted = s.module.mandatoryBeforeFirstShift ? "Required before your first shift." : null;
+              const hasStatus = s.notApplicable || (s.status === "NOT_STARTED" ? notStarted !== null : true);
               const Inner = (
                 <>
                   {/* The chip shares a row with the title only, so the lines
@@ -131,8 +141,8 @@ export default async function TrainingPage() {
                   <p className="mt-0.5 text-sm text-muted-foreground">
                     {s.module.validityMonths ? `Valid ${s.module.validityMonths} months` : "Once only"} · {DELIVERY_LABEL[s.module.delivery]}
                   </p>
-                  <p className="mt-2 text-sm text-ink-soft tabular">
-                    {s.status === "NOT_STARTED" && (s.module.mandatoryBeforeFirstShift ? "Required before your first shift." : "Not yet completed.")}
+                  {hasStatus && <p className="mt-2 text-sm text-ink-soft tabular">
+                    {s.status === "NOT_STARTED" && notStarted}
                     {/* Each half keeps its date whole when the line wraps. */}
                     {s.notApplicable && "The coordinator has marked this as not needed for you."}
                     {s.status === "COMPLETE" && !s.notApplicable && (
@@ -143,12 +153,12 @@ export default async function TrainingPage() {
                     )}
                     {s.status === "DUE_SOON" && `Expires ${formatDate(s.expiresISO!)} (${relativeDays(s.expiresISO!, today)})`}
                     {s.status === "OVERDUE" && `Expired ${formatDate(s.expiresISO!)} (${relativeDays(s.expiresISO!, today)})`}
-                  </p>
+                  </p>}
                   {s.graceUntilISO && <p className="mt-1 text-sm font-semibold text-status-warn">New training: complete it by {formatDate(s.graceUntilISO)} to keep booking.</p>}
-                  {lock && s.status !== "COMPLETE" && (
+                  {lockLine && (
                     <p className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground">
                       <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
-                      {lock.kind === "after" && s.lockedBy ? `Opens once ${s.lockedBy.name} is done.` : "Opens once your induction is done."}
+                      {lockLine}
                     </p>
                   )}
                   {actionable && (
