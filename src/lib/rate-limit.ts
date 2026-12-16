@@ -38,6 +38,13 @@ export function reset(key: string) {
   hits.delete(key);
 }
 
+/** Takes back the latest attempt recorded against `key`, for one that
+ *  succeeded, so the limit counts only failures. Unlike `reset`, earlier
+ *  failures stay counted. */
+export function giveBack(key: string) {
+  hits.get(key)?.pop();
+}
+
 /** The client address as reported by the reverse proxy (Coolify's Traefik). */
 export async function clientIp(): Promise<string> {
   const h = await headers();
