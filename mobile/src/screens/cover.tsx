@@ -3,6 +3,7 @@ import { Pressable, View } from "react-native";
 
 import type { ShiftSummary } from "@satisfy/core/api";
 import { formatDay, formatTimeRange, relativeDay } from "@satisfy/core/dates";
+import type { LockItem } from "@satisfy/core/locks";
 import { QueryScreen } from "@/components/screen";
 import { KindTile } from "@/components/shift/kind-tile";
 import { LockBanner } from "@/components/shift/lock-banner";
@@ -14,7 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { EmptyState } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { TAB } from "@/lib/links";
-import { lockLabel, locksOf, unlockNote, type Lock } from "@/lib/locks";
+import { lockLabel, locksOf, unlockNote } from "@/lib/locks";
 import { useCover } from "@/lib/queries";
 import { radius, useTheme } from "@/theme";
 
@@ -47,7 +48,7 @@ export function CoverScreen() {
               />
             ) : (
               <>
-                {locks.length > 0 && <LockBanner locks={locks} />}
+                {locks.length > 0 && <LockBanner locks={locks} title={open.length > 0 ? "Some of these shifts are locked for you" : "None of these are open to you yet"} />}
                 {[...new Set(open.map((s) => s.iso))].map((iso) => (
                   <View key={iso} style={{ gap: 10 }}>
                     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 8 }}>
@@ -117,7 +118,7 @@ function GapCard({ shift }: { shift: ShiftSummary }) {
   );
 }
 
-function Locked({ shifts, locks, today }: { shifts: ShiftSummary[]; locks: Lock[]; today: string }) {
+function Locked({ shifts, locks, today }: { shifts: ShiftSummary[]; locks: LockItem[]; today: string }) {
   return (
     <View style={{ gap: 10 }}>
       <View style={{ gap: 2 }}>
@@ -125,7 +126,7 @@ function Locked({ shifts, locks, today }: { shifts: ShiftSummary[]; locks: Lock[
           Locked for you
         </Text>
         <Text variant="small" tone="mutedText">
-          {unlockNote(locks)}
+          {unlockNote(locks.map((l) => l.fix))}
         </Text>
       </View>
       {shifts.map((s) => (

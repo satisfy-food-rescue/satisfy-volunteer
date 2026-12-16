@@ -71,7 +71,7 @@ describe("harvests short of pickers", () => {
     const harvest = await harvestIn(10, 2);
     for (const v of [emma, josh]) await db.assignment.create({ data: { shiftId: harvest.id, volunteerId: v.id, source: "BOOKED" } });
     const view = (await shiftById(harvest.id))!;
-    const summary = shiftSummary(view, { me: emma, statuses: [], induction: NO_INDUCTION, today: todayISO() });
+    const summary = shiftSummary(view, { me: emma, statuses: [], induction: NO_INDUCTION, today: todayISO(), clock: "00:00", myDays: new Map() });
     expect(summary).toMatchObject({ crewPrivate: true, confirmedCount: 2, crew: [{ volunteerId: emma.id, isMe: true }] });
     expect(JSON.stringify(summary)).not.toContain("Josh");
   });

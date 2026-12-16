@@ -42,7 +42,11 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   // Harvests are left out: their lock is the harvest pool, joined from the
   // Harvest page.
   const upcomingKinds = new Set(shifts.filter((s) => s.iso >= today && s.kind !== "HARVEST").map((s) => s.kind));
-  const locks = [...eligibilityByKind.entries()].filter(([kind, e]) => upcomingKinds.has(kind) && !e.eligible).map(([, e]) => e);
+  const locks = [...eligibilityByKind.entries()].filter(([kind, e]) => upcomingKinds.has(kind) && !e.eligible).map(([kind, elig]) => ({ kind, elig }));
+  // Nothing in the week is open to them (a trainee, or an induction to
+  // finish): the banner says why and what to do, and the week folds away as
+  // a preview rather than a column of locked days.
+  const nothingOpen = upcomingKinds.size > 0 && [...upcomingKinds].every((k) => !eligibilityByKind.get(k)!.eligible) && !shifts.some((s) => s.confirmed.some((a) => a.volunteerId === me.id));
   // In the current week only: browsing back to an old week shows every day.
   // On a phone the days gone by fold away so the week opens on today; with
   // room for the whole week they stay in place, dimmed.
@@ -151,21 +155,35 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     <AppPage className="gap-5">
       <AppPageHeader eyebrow="Monday to Friday" title="Shifts" aside={weekNav} />
 
-      {locks.length > 0 && <LockBanner title="Some shifts are locked for you" locks={locks} />}
+      {locks.length > 0 && <LockBanner title={nothingOpen ? "None of these shifts are open to you yet" : "Some shifts are locked for you"} locks={locks} />}
 
-      {earlier.length > 0 && (
-        <details className="group rounded-2xl border border-border bg-card/60 @3xl/app:hidden">
+      {nothingOpen ? (
+        <details className="group rounded-2xl border border-border bg-card/60">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 font-semibold text-ink-soft [&::-webkit-details-marker]:hidden">
-            Earlier this week ({earlier.length} {earlier.length === 1 ? "day" : "days"})
+            Preview this week&apos;s shifts
             <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
           </summary>
-          <div className="flex flex-col gap-5 px-3 pb-4 pt-1">{earlier.map((iso) => renderDay(iso, "earlier"))}</div>
+          <div className="flex flex-col gap-5 px-3 pb-4 pt-1 @6xl/app:grid @6xl/app:grid-cols-5 @6xl/app:items-start @6xl/app:gap-3">
+            {days.map((iso) => renderDay(iso, "preview"))}
+          </div>
         </details>
-      )}
+      ) : (
+        <>
+          {earlier.length > 0 && (
+            <details className="group rounded-2xl border border-border bg-card/60 @3xl/app:hidden">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 font-semibold text-ink-soft [&::-webkit-details-marker]:hidden">
+                Earlier this week ({earlier.length} {earlier.length === 1 ? "day" : "days"})
+                <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <div className="flex flex-col gap-5 px-3 pb-4 pt-1">{earlier.map((iso) => renderDay(iso, "earlier"))}</div>
+            </details>
+          )}
 
-      <div className="flex flex-col gap-5 @6xl/app:grid @6xl/app:grid-cols-5 @6xl/app:items-start @6xl/app:gap-3">
-        {days.map((iso) => renderDay(iso, "day", earlier.includes(iso) ? "hidden @3xl/app:grid @6xl/app:flex" : undefined))}
-      </div>
+          <div className="flex flex-col gap-5 @6xl/app:grid @6xl/app:grid-cols-5 @6xl/app:items-start @6xl/app:gap-3">
+            {days.map((iso) => renderDay(iso, "day", earlier.includes(iso) ? "hidden @3xl/app:grid @6xl/app:flex" : undefined))}
+          </div>
+        </>
+      )}
     </AppPage>
   );
 }

@@ -15,8 +15,25 @@ describe("homeAlert", () => {
     expect(homeAlert({ ...none, overdue: 1 }, false, null, NO_INDUCTION)?.title).toBe("1 training refresher is overdue");
   });
   it("does not say only route shifts are blocked: any shift needing the module is", () => {
-    expect(homeAlert({ ...none, overdue: 1 }, false, null, NO_INDUCTION)?.text).toBe("New bookings for shifts that need it are blocked until it is done. Most refreshers take ten minutes online.");
-    expect(homeAlert({ ...none, overdue: 2 }, false, null, NO_INDUCTION)?.text).toMatch(/^New bookings for shifts that need them are blocked until they are done\./);
+    expect(homeAlert({ ...none, overdue: 1 }, false, null, NO_INDUCTION)?.text).toBe("New bookings for shifts that need it are paused until it is done. Shifts you already have carry on.");
+    expect(homeAlert({ ...none, overdue: 2 }, false, null, NO_INDUCTION)?.text).toBe("New bookings for shifts that need them are paused until they are done. Shifts you already have carry on.");
+  });
+  it("names an overdue module, the shifts it pauses and how to redo it, and opens it", () => {
+    const manual = { code: "MANUAL_HANDLING", name: "Manual Handling", online: true, blocks: ["WAREHOUSE", "DRIVERS_ASSISTANT"] as const };
+    expect(homeAlert({ ...none, overdue: 1, overdueModules: [{ ...manual, blocks: [...manual.blocks] }] }, false, null, NO_INDUCTION)).toEqual({
+      tone: "bad",
+      title: "Your Manual Handling refresher is overdue",
+      text: "New bookings for sorting and driver help shifts are paused until you redo it. Shifts you already have carry on. Most refreshers take ten minutes online.",
+      module: "MANUAL_HANDLING",
+    });
+    const firstAid = { code: "FIRST_AID", name: "First Aid", online: false, blocks: [] };
+    expect(homeAlert({ ...none, overdue: 1, overdueModules: [firstAid] }, false, null, NO_INDUCTION)?.text).toMatch(/Book a session from your training\.$/);
+    const two = homeAlert({ ...none, overdue: 2, overdueModules: [{ ...manual, blocks: ["WAREHOUSE"] }, { ...firstAid, blocks: ["WAREHOUSE"] }] }, false, null, NO_INDUCTION);
+    expect(two).toEqual({ tone: "bad", title: "2 training refreshers are overdue", text: "Manual Handling and First Aid. New bookings for sorting shifts are paused until they are done. Shifts you already have carry on." });
+  });
+  it("names a refresher due soon and opens it", () => {
+    const manual = { code: "MANUAL_HANDLING", name: "Manual Handling", online: true, blocks: [] };
+    expect(homeAlert({ ...none, dueSoon: 1, dueSoonModules: [manual] }, false, null, NO_INDUCTION)).toEqual({ tone: "warn", title: "Your Manual Handling refresher is due soon", text: "Do it now and nothing gets blocked.", module: "MANUAL_HANDLING" });
   });
   it("shows a booked initial visit in NZ time", () => {
     expect(homeAlert({ ...none, notStarted: 3 }, true, visit, NO_INDUCTION)).toEqual({ tone: "info", title: "Your initial visit: Wed 14 Oct, 10:30am", text: "At Satisfy warehouse. Shifts open up once your in-person training is done." });
@@ -43,6 +60,11 @@ describe("homeEmpty", () => {
     expect(homeEmpty(none, false, null, NO_INDUCTION, true)).toMatchObject({ cta: "See harvests", target: "harvest" });
     expect(homeEmpty({ ...none, notStarted: 2 }, false, null, NO_INDUCTION, true)).toMatchObject({ cta: "Go to my training", target: "training" });
     expect(homeAlert({ ...none, notStarted: 2 }, false, null, NO_INDUCTION, true)?.title).toBe("Finish your training to sign up for harvests");
+  });
+  it("sends anyone with an induction to finish there first, even with no training to do", () => {
+    const unfinished = { ...NO_INDUCTION, complete: false, outstanding: 1 };
+    expect(homeEmpty(none, false, null, unfinished)).toEqual({ text: "Your induction comes first: once it is done, shifts open.", cta: "Start my induction", target: "induction" });
+    expect(homeEmpty({ ...none, notStarted: 2 }, false, null, unfinished, true)).toMatchObject({ text: "Your induction comes first: once it is done, your training opens, then harvests.", target: "induction" });
   });
 });
 

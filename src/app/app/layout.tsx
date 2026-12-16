@@ -6,7 +6,7 @@ import type { NavAudience } from "@/components/app/nav";
 import { dateToISO, formatMonth, todayISO } from "@/lib/dates";
 import { ORG } from "@/lib/brand";
 import { consentAnswered, harvestOnly, volunteerRolesOf } from "@/lib/domain";
-import { coverGaps, coverableGaps, trainingContext } from "@/lib/volunteer-data";
+import { coverGaps, coverableGaps, shiftMoment, trainingContext } from "@/lib/volunteer-data";
 import { offersAttendance } from "@/lib/attendance";
 import { BottomNav } from "@/components/app/bottom-nav";
 import { AppHeader } from "@/components/app/app-header";
@@ -28,8 +28,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (!staffMayVisit(path, me.alsoVolunteers)) redirect(homePath("STAFF"));
   }
   const today = todayISO();
-  const [gaps, training, attendance] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), offersAttendance(me, today)]);
-  const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today });
+  const [gaps, training, attendance, moment] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), offersAttendance(me, today), shiftMoment(me.id, today)]);
+  const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, ...moment });
   const attention = training.summary.overdue + training.summary.notStarted;
   // The photo and video question counts too, though it blocks nothing.
   const inductionSteps = training.induction.outstanding + (consentAnswered(me) ? 0 : 1);

@@ -1,10 +1,11 @@
 import type { Volunteer } from "@/generated/prisma/client";
+import type { SameDayShift } from "@satisfy/core/api";
 import { db } from "./db";
-import { addDays, durationHours, isoToDate, todayISO } from "./dates";
+import { addDays, dateToISO, durationHours, isoToDate, nzClock, todayISO } from "./dates";
 import { eligibilityFor, moduleStatuses, trainingSummary, type ModuleStatus } from "./training";
 import { inductionFor } from "./induction-data";
-import { decorateShift, gapsBetween, shiftInclude, type ShiftView } from "./roster";
-import { shiftAction, type ShiftContext } from "./mobile-api/shifts";
+import { decorateShift, gapsBetween, shiftInclude, shiftName, type ShiftView } from "./roster";
+import { shiftAction, type ShiftContext, type ShiftMoment } from "./mobile-api/shifts";
 
 /** The volunteer's training and induction: what the booking gate and the
  *  training pages read. */
@@ -28,21 +29,27 @@ export async function coverGaps(volunteerId: string, today = todayISO()): Promis
 
 /** The gaps the volunteer could take right now, where their button would say
  *  "I can cover this". The Cover badge and the home cover card count these,
- *  so neither nags about shifts that are locked to them. */
+ *  so neither nags about shifts that are locked to them or on a day they
+ *  are already on. */
 export function coverableGaps(gaps: ShiftView[], ctx: ShiftContext): ShiftView[] {
   return gaps.filter((g) => {
-    const action = shiftAction(g, ctx.me.id, eligibilityFor(ctx.me, g.kind, ctx.statuses, ctx.induction), ctx.today);
-    return action.kind === "BOOK";
+    const action = shiftAction(g, ctx.me.id, eligibilityFor(ctx.me, g.kind, ctx.statuses, ctx.induction), ctx);
+    return action.kind === "BOOK" && !action.sameDay;
   });
 }
 
-/** Upcoming shifts the volunteer is confirmed on, soonest first. */
+/** A place someone still holds on a shift: booked, or signed in on the day
+ *  and not yet signed out. */
+const holding = (volunteerId: string) => ({ volunteerId, OR: [{ status: "CONFIRMED" as const }, { status: "ATTENDED" as const, signedOutAt: null }] });
+
+/** Booked shifts from today, including one they have been signed in to and
+ *  not yet out of, so a harvest stays on Home while they are on site. */
 export async function myUpcomingShifts(volunteerId: string, today = todayISO(), days = 60): Promise<ShiftView[]> {
   const shifts = await db.shift.findMany({
     where: {
       date: { gte: isoToDate(today), lte: isoToDate(addDays(today, days)) },
       status: "SCHEDULED",
-      assignments: { some: { volunteerId, status: "CONFIRMED" } },
+      assignments: { some: holding(volunteerId) },
     },
     include: shiftInclude,
     orderBy: [{ date: "asc" }, { startTime: "asc" }],
@@ -87,4 +94,28 @@ export async function myYear(volunteerId: string, today = todayISO()) {
     shifts: attended.length,
     hours: Math.round(attended.reduce((n, a) => n + durationHours(a.shift.startTime, a.shift.endTime), 0)),
   };
+}
+
+/** The volunteer's own shifts from today, one per day (the booking rules
+ *  allow one a day), to say which one a shift would clash with. */
+export type MyDays = ReadonlyMap<string, SameDayShift>;
+
+export async function myShiftDays(volunteerId: string, today: string): Promise<MyDays> {
+  const rows = await db.assignment.findMany({
+    where: { volunteerId, status: { in: ["CONFIRMED", "ATTENDED"] }, shift: { date: { gte: isoToDate(today) }, status: "SCHEDULED" } },
+    select: { shift: { select: { id: true, date: true, title: true, template: { select: { name: true } } } } },
+    orderBy: { shift: { startTime: "asc" } },
+  });
+  const days = new Map<string, SameDayShift>();
+  for (const { shift } of rows) {
+    const iso = dateToISO(shift.date);
+    if (!days.has(iso)) days.set(iso, { id: shift.id, name: shiftName(shift) });
+  }
+  return days;
+}
+
+/** Now, for working out shift actions: the NZ wall clock on `today` and the
+ *  volunteer's own shifts by day. */
+export async function shiftMoment(volunteerId: string, today: string): Promise<ShiftMoment> {
+  return { today, clock: nzClock(new Date()), myDays: await myShiftDays(volunteerId, today) };
 }

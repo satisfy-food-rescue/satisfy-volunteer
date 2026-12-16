@@ -28,13 +28,11 @@ test("a coordinator changes a site induction and picks a lead; the lead re-accep
   await expect(page.getByText(/The ram has moved to the bottom paddock\./)).toBeVisible();
   await expect(page.getByRole("link", { name: /You're leading this harvest/ })).toBeVisible();
 
-  // Signing up again needs the tick, since it changed.
-  await page.getByRole("button", { name: "Cancel my booking" }).click();
-  await page.getByRole("button", { name: "Cancel booking" }).click();
-  const signUp = page.getByRole("button", { name: "Sign me up" });
-  await expect(signUp).toBeDisabled();
-  await page.getByRole("checkbox", { name: /I have read the site induction and accept it/ }).check();
-  await signUp.click();
+  // The lead cannot drop out of their own harvest here: a coordinator finds
+  // another lead. They accept the changed induction where they are.
+  await expect(page.getByRole("button", { name: "Cancel my booking" })).toHaveCount(0);
+  await expect(page.getByText(/Let a coordinator know, so they can find another lead/)).toBeVisible();
+  await page.getByRole("button", { name: "I have read it and accept it" }).click();
   await expect(page.getByText(/You accepted this on/)).toBeVisible();
 
   // Today's harvest is hers to lead.
@@ -43,11 +41,23 @@ test("a coordinator changes a site induction and picks a lead; the lead re-accep
   await expect(page.getByRole("heading", { level: 1, name: "Orange picking" })).toBeVisible();
   await expect(page.getByText("Induction not accepted")).toBeVisible();
   const fiona = page.getByRole("group", { name: "Attendance for Fiona Grant" });
+  const fionaRow = page.getByRole("listitem").filter({ has: fiona });
   await fiona.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Fiona signed in.")).toBeVisible();
-  await expect(fiona.getByRole("button", { name: "Signed in" })).toHaveAttribute("aria-pressed", "true");
+  // Where she is shows as a status; the row offers only what comes next.
+  await expect(fionaRow.getByText("On site")).toBeVisible();
+  await expect(fiona.getByRole("button", { name: "Sign in" })).toHaveCount(0);
   await fiona.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("Fiona signed out.")).toBeVisible();
+  await expect(fionaRow.getByText("Signed out", { exact: true })).toBeVisible();
   await expect(page.getByText(/^In .+, out .+/)).toBeVisible();
+
+  // Undoing clears a time, so it asks first.
+  await fiona.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Undo Fiona's sign-out?" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo sign-out" }).click();
+  await expect(page.getByText("Fiona is back on site.")).toBeVisible();
+  await expect(fiona.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(fionaRow.getByText("On site")).toBeVisible();
   await page.screenshot({ path: "test-results/attendance.png", fullPage: true });
 });

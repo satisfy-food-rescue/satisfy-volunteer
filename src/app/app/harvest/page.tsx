@@ -40,9 +40,13 @@ export default async function HarvestPage() {
               </p>
             </div>
           </div>
-          <div className="mt-4 @3xl/app:mt-6">
-            <HarvestPoolToggle inPool={inPool} />
-          </div>
+          {/* Joining is the page's call to action. Leaving is rare, so it
+              waits at the foot of the page. */}
+          {!inPool && (
+            <div className="mt-4 @3xl/app:mt-6">
+              <HarvestPoolToggle inPool={false} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -93,6 +97,14 @@ export default async function HarvestPage() {
           )}
         </section>
       </div>
+
+      {/* Someone whose only role is harvests cannot leave the pool themselves
+          (the server refuses it), so it is not offered. */}
+      {inPool && !harvestOnly(me) && (
+        <div className="border-t border-border pt-5">
+          <HarvestPoolToggle inPool />
+        </div>
+      )}
     </AppPage>
   );
 }

@@ -1,4 +1,4 @@
-import { Linking, View } from "react-native";
+import { Alert, Linking, Pressable, View } from "react-native";
 
 import type { AttendanceDetail, AttendancePerson } from "@satisfy/core/api";
 import { formatDayLong, formatTimeRange } from "@satisfy/core/dates";
@@ -9,11 +9,12 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { Icon } from "@/components/ui/icon";
 import { Section } from "@/components/ui/section";
 import { EmptyLine } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
 import { actions, useAction, useAttendanceShift } from "@/lib/queries";
-import { radius, useTheme } from "@/theme";
+import { radius, TAP, useTheme } from "@/theme";
 
 /** One harvest's crew: call them, and mark who turned up. */
 export function AttendanceShiftScreen({ id }: { id: string }) {
@@ -74,7 +75,19 @@ function Person({ p, shiftId, open, onTheDay, first }: { p: AttendancePerson; sh
   const t = useTheme();
   const mark = useAction(actions.markAttendance);
   const name = fullName(p);
-  const set = (status: AttendancePerson["status"]) => mark.mutate({ shiftId, assignmentId: p.assignmentId, status: p.status === status ? "CONFIRMED" : status });
+  const to = (status: AttendancePerson["status"] | "SIGNED_OUT") => () => mark.mutate({ shiftId, assignmentId: p.assignmentId, status });
+  const here = p.status === "ATTENDED";
+  // Undoing a sign-in or sign-out clears its time, so it asks first.
+  const undo = () => {
+    if (p.status === "NO_SHOW") return to("CONFIRMED")();
+    const out = onTheDay && Boolean(p.signedOutTime);
+    const title = out ? `Undo ${p.firstName}'s sign-out?` : onTheDay ? `Undo ${p.firstName}'s sign-in?` : `Undo ${p.firstName}'s attendance?`;
+    const text = out ? "Their sign-out time is cleared and they show as on site again." : onTheDay ? "Their sign-in time is cleared and they show as not marked." : "They show as not marked again.";
+    Alert.alert(title, text, [
+      { text: "Keep it", style: "cancel" },
+      { text: out ? "Undo sign-out" : "Undo", style: "destructive", onPress: to(out ? "ATTENDED" : "CONFIRMED") },
+    ]);
+  };
   return (
     <View style={{ gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: t.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -90,29 +103,41 @@ function Person({ p, shiftId, open, onTheDay, first }: { p: AttendancePerson; sh
             </Text>
           )}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {/* While it can be marked, the pressed button says it. */}
-            {!open && p.status === "ATTENDED" && <Chip tone="good" small label="Attended" />}
-            {!open && p.status === "NO_SHOW" && <Chip tone="bad" small label="No-show" />}
+            {/* Where they are now; the buttons below are only what can be done next. */}
+            {here && (onTheDay ? (p.signedOutTime ? <Chip tone="neutral" small label="Signed out" /> : <Chip tone="good" small label="On site" />) : <Chip tone="good" small label="Attended" />)}
+            {p.status === "NO_SHOW" && <Chip tone="bad" small label="No-show" />}
             {p.siteInductionAccepted !== null && <Chip tone={p.siteInductionAccepted ? "good" : "warn"} small label={p.siteInductionAccepted ? "Induction accepted" : "Induction not accepted"} />}
           </View>
         </View>
-        {p.phone && <Button label="Call" icon="phone" variant="outline" size="md" accessibilityHint={`Calls ${name}`} onPress={() => Linking.openURL(`tel:${p.phone!.replace(/[^\d+]/g, "")}`)} />}
+        {p.phone && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Call ${name}`}
+            onPress={() => Linking.openURL(`tel:${p.phone!.replace(/[^\d+]/g, "")}`)}
+            style={({ pressed }) => ({ width: TAP, height: TAP, borderRadius: TAP / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: t.border, backgroundColor: pressed ? t.tealTint : t.card })}
+          >
+            <Icon name="phone" size={18} color={t.tealText} />
+          </Pressable>
+        )}
       </View>
-      {open && (
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <View style={{ flex: 1 }}><Button label={onTheDay ? (p.status === "ATTENDED" ? "Signed in" : "Sign in") : "Attended"} variant={p.status === "ATTENDED" ? "primary" : "outline"} block loading={mark.isPending && mark.variables?.status !== "NO_SHOW"} onPress={() => set("ATTENDED")} /></View>
-          <View style={{ flex: 1 }}><Button label="No-show" variant={p.status === "NO_SHOW" ? "primary" : "outline"} block loading={mark.isPending && mark.variables?.status === "NO_SHOW"} onPress={() => set("NO_SHOW")} /></View>
-        </View>
-      )}
-      {open && onTheDay && p.status === "ATTENDED" && (
-        <Button
-          label={p.signedOutTime ? "Signed out" : "Sign out"}
-          variant={p.signedOutTime ? "primary" : "outline"}
-          block
-          loading={mark.isPending && mark.variables?.status === "SIGNED_OUT"}
-          onPress={() => mark.mutate({ shiftId, assignmentId: p.assignmentId, status: p.signedOutTime ? "ATTENDED" : "SIGNED_OUT" })}
-        />
-      )}
+      {open &&
+        (p.status === "CONFIRMED" ? (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Button label={onTheDay ? "Sign in" : "Attended"} icon={onTheDay ? "checkCircle" : "check"} block loading={mark.isPending && mark.variables?.status === "ATTENDED"} onPress={to("ATTENDED")} />
+            </View>
+            <Button label="No-show" variant="outline" loading={mark.isPending && mark.variables?.status === "NO_SHOW"} onPress={to("NO_SHOW")} />
+          </View>
+        ) : (
+          <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+            {onTheDay && here && !p.signedOutTime && (
+              <View style={{ flex: 1 }}>
+                <Button label="Sign out" icon="signOut" variant="outline" block loading={mark.isPending && mark.variables?.status === "SIGNED_OUT"} onPress={to("SIGNED_OUT")} />
+              </View>
+            )}
+            <Button label="Undo" variant="ghost" loading={mark.isPending && mark.variables?.status !== "SIGNED_OUT" && mark.variables?.status !== "NO_SHOW"} onPress={undo} />
+          </View>
+        ))}
     </View>
   );
 }

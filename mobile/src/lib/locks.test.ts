@@ -1,8 +1,10 @@
+import type { ShiftAction, ShiftSummary } from "@satisfy/core/api";
 import { describe, expect, it } from "vitest";
 
-import { lockFix, lockLabel, unlockNote, type Lock, type LockFix } from "./locks";
+import { lockLabel, locksOf } from "./locks";
 
-const lock = (fix: LockFix): Lock => ({ kind: "BLOCKED", reason: `Needs ${fix}`, fix, moduleCode: null });
+const shift = (kind: ShiftSummary["kind"], action: ShiftAction) => ({ kind, action }) as ShiftSummary;
+const blocked = (reason: string, fix: "training" | "role", moduleCode: string | null = null): ShiftAction => ({ kind: "BLOCKED", reason, fix, moduleCode });
 
 describe("locks", () => {
   it("labels each kind of lock", () => {
@@ -12,19 +14,12 @@ describe("locks", () => {
     expect(lockLabel("harvestPool")).toBe("Join the pool");
   });
 
-  it("says when locked shifts open up", () => {
-    expect(unlockNote([lock("training")])).toBe("Locked shifts open up as soon as the training they need is current.");
-    expect(unlockNote([lock("role")])).toBe("Locked shifts open up once you have the role they need.");
-    expect(unlockNote([lock("harvestPool"), lock("training")])).toBe("Locked shifts open up once you have the role and the training they need.");
-    expect(unlockNote([lock("induction")])).toBe("Locked shifts open up once your induction is done.");
-    expect(unlockNote([lock("induction"), lock("training")])).toBe("Locked shifts open up once your induction is done and the training they need is current.");
-    expect(unlockNote([lock("role"), lock("induction")])).toBe("Locked shifts open up once your induction is done and you have the role they need.");
-  });
-
-  it("offers the role first, then the induction, then training", () => {
-    expect(lockFix([lock("training"), lock("role"), lock("induction")])).toBe("role");
-    expect(lockFix([lock("training"), lock("induction")])).toBe("induction");
-    expect(lockFix([lock("harvestPool"), lock("training")])).toBe("training");
-    expect(lockFix([lock("harvestPool")])).toBe("harvestPool");
+  it("keeps one lock per shift kind and reason, with the kind for the banner", () => {
+    const mh = blocked("Complete the Manual Handling refresher to book sorting shifts", "training", "MANUAL_HANDLING");
+    const locks = locksOf([shift("WAREHOUSE", mh), shift("WAREHOUSE", mh), shift("VOLUNTEER_DRIVER", blocked("Volunteer driver shifts need the volunteer driver role.", "role")), shift("WAREHOUSE", { kind: "BOOK", cover: false, siteInduction: false })]);
+    expect(locks).toEqual([
+      { kind: "WAREHOUSE", fix: "training", reason: "Complete the Manual Handling refresher to book sorting shifts", moduleCode: "MANUAL_HANDLING" },
+      { kind: "VOLUNTEER_DRIVER", fix: "role", reason: "Volunteer driver shifts need the volunteer driver role.", moduleCode: null },
+    ]);
   });
 });

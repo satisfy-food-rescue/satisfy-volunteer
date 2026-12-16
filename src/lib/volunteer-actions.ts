@@ -6,13 +6,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Document, Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
-import { addMonths, daysBetween, isoToDate, todayISO, dateToISO } from "./dates";
+import { addMonths, daysBetween, isoToDate, nzClock, shiftEnded, todayISO, dateToISO } from "./dates";
 import { ABSENCE_REASON_LABEL, HARVEST_ROLE, TRAINING_ROLE, fullName, volunteerRolesOf, type VolunteerRole } from "./domain";
 import { eligibilityFor, sessionUnwantedReason } from "./training";
 import { changeRoles } from "./roles";
 import { trainingLock } from "./induction";
 import { joinPoolIfCoordinator } from "./admin-access";
-import { shiftById } from "./roster";
+import { shiftById, shiftName } from "./roster";
 import { afterShiftReleased } from "./cover";
 import { releaseStaff } from "./staff";
 import { trainingContext } from "./volunteer-data";
@@ -40,8 +40,9 @@ export const bookSchema = z.object({
 export async function bookShift(me: Volunteer, shiftId: string, input: z.infer<typeof bookSchema> = {}): Promise<ActionResult> {
   const view = await shiftById(shiftId);
   if (!view) return { ok: false, error: "That shift no longer exists.", notFound: true };
-  const today = todayISO();
-  if (view.iso < today) return { ok: false, error: "That shift has already happened." };
+  const now = new Date();
+  const today = todayISO(now);
+  if (shiftEnded(view.iso, view.shift.endTime, today, nzClock(now))) return { ok: false, error: "That shift has already happened." };
   if (view.shift.status !== "SCHEDULED") return { ok: false, error: "That shift has been cancelled." };
   if (view.confirmed.some((a) => a.volunteerId === me.id)) return { ok: false, error: "You are already on this shift." };
   const { statuses, induction } = await trainingContext(me, today);
@@ -49,9 +50,10 @@ export async function bookShift(me: Volunteer, shiftId: string, input: z.infer<t
   if (!elig.eligible) return { ok: false, error: elig.reason ?? "You are not eligible for this shift yet." };
   if (view.isFull) return { ok: false, error: "This shift is full." };
   const sameDay = await db.assignment.findFirst({
-    where: { volunteerId: me.id, status: "CONFIRMED", shift: { date: view.shift.date, status: "SCHEDULED" } },
+    where: { volunteerId: me.id, status: { in: ["CONFIRMED", "ATTENDED"] }, shift: { date: view.shift.date, status: "SCHEDULED" } },
+    include: { shift: { include: { template: true } } },
   });
-  if (sameDay) return { ok: false, error: "You are already rostered on another shift that day." };
+  if (sameDay) return { ok: false, error: `You're already on ${shiftName(sameDay.shift)} that day.` };
   const accepting = Boolean(input.acceptSiteInduction) && hasSiteInduction(view.shift);
   if (needsSiteInduction(view.shift, me.id) && !accepting) return { ok: false, error: SITE_INDUCTION_REQUIRED };
 
@@ -124,7 +126,10 @@ export async function cancelBooking(me: Volunteer, assignmentId: string): Promis
   const a = await db.assignment.findUnique({ where: { id: assignmentId }, include: { shift: true } });
   if (!a || a.volunteerId !== me.id) return { ok: false, error: "Booking not found.", notFound: true };
   if (a.source === "REGULAR") return { ok: false, error: "This is your regular slot. Use Mark me away instead." };
-  if (dateToISO(a.shift.date) < todayISO()) return { ok: false, error: "That shift has already happened." };
+  const now = new Date();
+  if (shiftEnded(dateToISO(a.shift.date), a.shift.endTime, todayISO(now), nzClock(now))) return { ok: false, error: "That shift has already happened." };
+  // The lead was picked by a coordinator, who finds someone else.
+  if (a.shift.leadId === me.id) return { ok: false, error: "You're leading this harvest. Let a coordinator know if you can't make it." };
   // Only a confirmed booking can be cancelled, and only once: not one already
   // cancelled (which would alert the coordinator again), nor attendance the
   // coordinator has marked.

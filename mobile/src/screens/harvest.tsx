@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { Alert, Pressable, View } from "react-native";
 
 import type { HarvestOverview, ModuleSummary } from "@satisfy/core/api";
+import { harvestOnly } from "@satisfy/core/domain";
 import { FoodIcon } from "@/components/brand/logo";
 import { Photo } from "@/components/photo";
 import { QueryScreen } from "@/components/screen";
@@ -13,11 +14,15 @@ import { Icon } from "@/components/ui/icon";
 import { Section } from "@/components/ui/section";
 import { EmptyLine } from "@/components/ui/states";
 import { Text } from "@/components/ui/text";
-import { actions, useAction, useHarvest } from "@/lib/queries";
+import { actions, useAction, useHarvest, useSession } from "@/lib/queries";
 import { useTheme } from "@/theme";
 
 export function HarvestScreen() {
   const query = useHarvest();
+  // Someone whose only role is harvests cannot leave the pool themselves
+  // (the server refuses it), so it is not offered.
+  const roles = useSession().data?.me.roles;
+  const canLeave = roles !== undefined && !harvestOnly({ roles });
   return (
     <QueryScreen query={query}>
       {(harvest) => (
@@ -32,6 +37,7 @@ export function HarvestScreen() {
               harvest.harvests.map((s) => <ShiftCard key={s.id} shift={s} showDate hideReason={!harvest.inPool} />)
             )}
           </Section>
+          {harvest.inPool && canLeave && <LeavePool />}
         </>
       )}
     </QueryScreen>
@@ -44,15 +50,28 @@ function poolSize(count: number): string {
   return count === 1 ? "1\u00a0volunteer is" : `${count}\u00a0volunteers are`;
 }
 
+/** Leaving is rare, so it waits at the foot of the screen rather than
+ *  taking the place of the call to join. */
+function LeavePool() {
+  const toggle = useAction(actions.setHarvestPool);
+  return (
+    <Button
+      label="Leave the harvest pool"
+      variant="outline"
+      block
+      loading={toggle.isPending}
+      onPress={() =>
+        Alert.alert("Leave the harvest pool?", "You will stop hearing about new harvests. Any harvest you are already booked on stays booked.", [
+          { text: "Stay in", style: "cancel" },
+          { text: "Leave", style: "destructive", onPress: () => toggle.mutate(false) },
+        ])
+      }
+    />
+  );
+}
+
 function Pool({ harvest }: { harvest: HarvestOverview }) {
   const toggle = useAction(actions.setHarvestPool);
-  const onPress = () => {
-    if (!harvest.inPool) return toggle.mutate(true);
-    Alert.alert("Leave the harvest pool?", "Harvests you are already booked on stay booked.", [
-      { text: "Stay in", style: "cancel" },
-      { text: "Leave", style: "destructive", onPress: () => toggle.mutate(false) },
-    ]);
-  };
   return (
     <Card border={harvest.inPool ? "green50" : "border"} background={harvest.inPool ? "greenTintSoft" : "card"} padded={false}>
       <Photo photo="harvest" style={{ aspectRatio: 16 / 9 }} />
@@ -66,13 +85,7 @@ function Pool({ harvest }: { harvest: HarvestOverview }) {
             </Text>
           </View>
         </View>
-        <Button
-          label={harvest.inPool ? "Leave the harvest pool" : "Count me in for harvests"}
-          variant={harvest.inPool ? "outline" : "primary"}
-          block
-          loading={toggle.isPending}
-          onPress={onPress}
-        />
+        {!harvest.inPool && <Button label="Count me in for harvests" block loading={toggle.isPending} onPress={() => toggle.mutate(true)} />}
       </View>
     </Card>
   );

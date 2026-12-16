@@ -1,5 +1,6 @@
 import type { TrainingModule, TrainingRecord } from "@/generated/prisma/client";
 import { dateToISO, daysBetween } from "./dates";
+import type { LockFix } from "@satisfy/core/locks";
 import { inductionBlockers, type Induction } from "./induction";
 import {
   DUE_SOON_DAYS,
@@ -142,15 +143,20 @@ export type Eligibility = {
 
 /** What unblocks a locked shift: finishing the induction, current training,
  *  a role (only a coordinator adds one), or for a harvest, joining the pool. */
-export type LockFix = "induction" | "training" | "role" | "harvestPool";
+export type { LockFix };
 
+/** The induction comes first, for a trainee too: their training waits for
+ *  it. */
 export function lockFix(elig: Eligibility, kind: ShiftKind): LockFix {
+  if (elig.induction.length > 0) return "induction";
   if (!elig.hasRole) return kind === HARVEST_ROLE ? "harvestPool" : elig.trainee ? "training" : "role";
-  return elig.induction.length > 0 ? "induction" : "training";
+  return "training";
 }
 
 /** The chip on a locked shift. */
 export const LOCK_LABEL: Record<LockFix, string> = { induction: "Induction needed", training: "Training needed", role: "Role needed", harvestPool: "Join the pool" };
+
+const TRAINEE_INDUCTION_FIRST = "Your induction comes first. Then your training opens, and shifts after that.";
 
 /** The booking gate. A volunteer can only book a shift kind when they hold
  *  the role, their induction is done for it, and every module required for
@@ -165,18 +171,23 @@ export function eligibilityFor(
   const trainee = volunteer.roles.includes(TRAINING_ROLE);
   const kindLabel = SHIFT_KIND_LABEL[kind].toLowerCase();
   if (!hasRole) {
+    // A trainee's way in is training, and that opens only once the
+    // induction is done, so an unfinished induction is the step to name.
+    const firstInduction = kind !== HARVEST_ROLE && trainee && induction !== null && !induction.complete;
     return {
       eligible: false,
       hasRole: false,
       trainee,
-      induction: [],
+      induction: firstInduction ? [TRAINEE_INDUCTION_FIRST] : [],
       blockers: [],
       reason:
         kind === HARVEST_ROLE
           ? "Join the harvest pool to sign up for harvests."
-          : trainee
-            ? "You're still in training. Once it's done, the coordinator gives you a role and its shifts open."
-            : `${SHIFT_KIND_LABEL[kind]} shifts need the ${ROLE_LABEL[kind].toLowerCase()} role. Ask the coordinator to add it to your profile.`,
+          : firstInduction
+            ? TRAINEE_INDUCTION_FIRST
+            : trainee
+              ? "You're still in training. Once it's done, the coordinator gives you a role and its shifts open."
+              : `${SHIFT_KIND_LABEL[kind]} shifts need the ${ROLE_LABEL[kind].toLowerCase()} role. Ask the coordinator to add it to your profile.`,
     };
   }
   const blockers: Blocker[] = [];

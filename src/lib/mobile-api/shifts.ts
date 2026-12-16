@@ -6,29 +6,35 @@ import { isFirstAider } from "../first-aid";
 import { documentEmbedUrl, linkKind } from "@satisfy/core/documents";
 import { moduleParagraphs } from "@satisfy/core/training";
 import type { AccountRole } from "@/generated/prisma/client";
-import { instantToISO } from "../dates";
+import { instantToISO, shiftEnded } from "../dates";
+import type { MyDays } from "../volunteer-data";
 import type { ShiftView } from "../roster";
 import { needsSiteInduction, siteInductionStatus } from "../site-induction";
-import { canSeeAttendance, leadNameFor, leadsShift } from "../attendance";
+import { canSeeAttendance, leadNameFor, leadsShift, placeOf } from "../attendance";
 import { eligibilityFor, lockFix, type Eligibility, type ModuleStatus } from "../training";
 import type { Induction } from "../induction";
 
+/** When it is (NZ day and wall clock) and the volunteer's own shifts by
+ *  day, to tell a shift that has ended or clashes with one they are on. */
+export type ShiftMoment = { today: string; clock: string; myDays: MyDays };
+
 /** Who is asking, and their training and induction, to work out each
  *  shift's action. */
-export type ShiftContext = { me: { id: string; role: AccountRole; roles: readonly VolunteerRole[] }; statuses: ModuleStatus[]; induction: Induction; today: string };
+export type ShiftContext = { me: { id: string; role: AccountRole; roles: readonly VolunteerRole[] }; statuses: ModuleStatus[]; induction: Induction } & ShiftMoment;
 
 /** The same decision, in the same order, as src/components/app/shift-actions.tsx. */
-export function shiftAction(view: ShiftView, meId: string, elig: Eligibility, today: string): ShiftAction {
-  if (view.iso < today) return { kind: "PAST" };
+export function shiftAction(view: ShiftView, meId: string, elig: Eligibility, at: ShiftMoment): ShiftAction {
+  if (shiftEnded(view.iso, view.shift.endTime, at.today, at.clock)) return { kind: "PAST" };
   if (view.shift.status === "CANCELLED") return { kind: "CANCELLED" };
   const mine = view.confirmed.find((a) => a.volunteerId === meId);
-  if (mine) return { kind: "MINE", assignmentId: mine.id, source: mine.source };
+  if (mine) return { kind: "MINE", assignmentId: mine.id, source: mine.source, place: placeOf(mine), leading: view.shift.leadId === meId };
   if (!elig.eligible) {
     const fix = lockFix(elig, view.kind);
     return { kind: "BLOCKED", reason: elig.reason ?? "You are not eligible for this shift yet.", fix, moduleCode: fix === "training" ? (elig.blockers[0]?.module.code ?? null) : null };
   }
   if (view.isFull) return { kind: "FULL" };
-  return { kind: "BOOK", cover: view.isGap, siteInduction: needsSiteInduction(view.shift, meId) };
+  const sameDay = at.myDays.get(view.iso);
+  return { kind: "BOOK", cover: view.isGap, siteInduction: needsSiteInduction(view.shift, meId), ...(sameDay ? { sameDay } : {}) };
 }
 
 export function shiftSummary(view: ShiftView, ctx: ShiftContext): ShiftSummary {
@@ -63,7 +69,7 @@ export function shiftSummary(view: ShiftView, ctx: ShiftContext): ShiftSummary {
     causes: view.isGap ? view.crewCauses : [],
     crew,
     crewPrivate,
-    action: shiftAction(view, ctx.me.id, eligibilityFor(ctx.me, view.kind, ctx.statuses, ctx.induction), ctx.today),
+    action: shiftAction(view, ctx.me.id, eligibilityFor(ctx.me, view.kind, ctx.statuses, ctx.induction), ctx),
   };
 }
 

@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 
 export const GET = mobileHandler(async (me) => {
   const today = todayISO();
-  const [{ next, training, coverable, harvest, alert, empty, sessions, leading }, impact] = await Promise.all([loadHome(me, today), getImpact(today)]);
-  const ctx = { me, statuses: training.statuses, induction: training.induction, today };
+  const [{ next, training, coverable, harvest, alert, empty, sessions, leading, moment }, impact] = await Promise.all([loadHome(me, today), getImpact(today)]);
+  const ctx = { me, statuses: training.statuses, induction: training.induction, ...moment };
   return json<Home>({
     today,
     next: next ? shiftSummary(next, ctx) : null,

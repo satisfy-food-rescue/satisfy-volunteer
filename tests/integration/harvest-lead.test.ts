@@ -49,7 +49,7 @@ describe("a harvest's site induction", () => {
     expect(siteInductionStatus(view.shift, emma.id)).toMatchObject({ current: true });
 
     // The app sees it, accepted, to look back over.
-    const detail = shiftDetail(view, { me: emma, statuses: [], induction: NO_INDUCTION, today: todayISO() }, []);
+    const detail = shiftDetail(view, { me: emma, statuses: [], induction: NO_INDUCTION, today: todayISO(), clock: "00:00", myDays: new Map() }, []);
     expect(detail.siteInduction).toMatchObject({ paragraphs: [INDUCTION], current: true });
     expect(detail.action).toMatchObject({ kind: "MINE" });
   });

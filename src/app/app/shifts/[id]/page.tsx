@@ -4,8 +4,9 @@ import { ChevronRight, ClipboardCheck, Clock, HandHelping, MapPin, MessageSquare
 import { requireVolunteer } from "@/lib/session";
 import { formatDay, formatDayLong, formatTimeRange, relativeDays, todayISO } from "@/lib/dates";
 import { shiftById } from "@/lib/roster";
-import { trainingContext } from "@/lib/volunteer-data";
-import { eligibilityFor, lockFix } from "@/lib/training";
+import { shiftMoment, trainingContext } from "@/lib/volunteer-data";
+import { shiftAction } from "@/lib/mobile-api/shifts";
+import { eligibilityFor } from "@/lib/training";
 import { db } from "@/lib/db";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
@@ -45,13 +46,12 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
   const view = await shiftById(id);
   if (!view) notFound();
   const today = todayISO();
-  const training = await trainingContext(me, today);
+  const [training, moment] = await Promise.all([trainingContext(me, today), shiftMoment(me.id, today)]);
   const elig = eligibilityFor(me, view.kind, training.statuses, training.induction);
   const donors = view.shift.template.routeId
     ? await db.donor.findMany({ where: { routeId: view.shift.template.routeId } })
     : [];
   const mine = view.confirmed.find((a) => a.volunteerId === me.id) ?? null;
-  const blocker = elig.blockers[0]?.module.code ?? null;
   const harvest = view.kind === "HARVEST";
   const induction = siteInductionStatus(view.shift, me.id);
   const leading = leadsShift(me, view);
@@ -59,9 +59,7 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
   const leadName = leadNameFor(view, me.id);
 
   const actions = (
-    <ShiftActions
-      state={{ shiftId: view.shift.id, mine: mine ? { id: mine.id, source: mine.source } : null, isPast: view.iso < today, isCancelled: view.shift.status === "CANCELLED", isFull: view.isFull, isGap: view.isGap, eligible: elig.eligible, reason: elig.reason, blockerModuleCode: blocker, fix: elig.eligible ? null : lockFix(elig, view.kind), harvest, siteInductionNeeded: Boolean(induction && !induction.current) }}
-    />
+    <ShiftActions shiftId={view.shift.id} harvest={harvest} action={shiftAction(view, me.id, elig, moment)} />
   );
 
   // Upcoming shifts get a summary beside the button on wider screens, which

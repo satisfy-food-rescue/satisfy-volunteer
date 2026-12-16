@@ -11,7 +11,8 @@ test("an overdue refresher blocks route shifts until it is completed", async ({ 
   // Every gap is locked to Tony, so the Cover tab has no badge to nag him.
   const coverTab = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Cover/ });
   await expect(coverTab).toHaveAccessibleName("Cover");
-  const locked = page.getByText("Complete the Manual Handling refresher to book driver help shifts").first();
+  // One line for the module, naming every kind of shift it pauses.
+  const locked = page.getByText("Complete the Manual Handling refresher to book driver help and sorting shifts.");
   await expect(locked).toBeVisible();
   await page.getByRole("link", { name: "Go to my training" }).click();
   await expect(page).toHaveURL(/\/app\/training\/MANUAL_HANDLING$/);

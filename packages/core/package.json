@@ -14,6 +14,7 @@
     "./sign-in": "./src/sign-in.ts",
     "./documents": "./src/documents.ts",
     "./slots": "./src/slots.ts",
-    "./site-form": "./src/site-form.ts"
+    "./site-form": "./src/site-form.ts",
+    "./locks": "./src/locks.ts"
   }
 }
