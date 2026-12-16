@@ -27,18 +27,36 @@ export function ShiftsScreen() {
       {(week) => {
         // Why some shifts are locked is said once, above the days, for days
         // still to come.
-        const locks = locksOf(week.days.filter((d) => d.iso >= week.today).flatMap((d) => d.shifts));
+        // Harvests are left out, as on the web: their lock is the harvest pool,
+        // joined from the Harvest tab.
+        const ahead = week.days.filter((d) => d.iso >= week.today).flatMap((d) => d.shifts.filter((s) => s.kind !== "HARVEST"));
+        const locks = locksOf(ahead);
+        // Nothing in the week is open to them (a trainee, or an induction to
+        // finish): the banner says why and what to do, and the week folds
+        // away as a preview rather than a column of locked days, as on the web.
+        const bookable = ahead.filter((s) => s.action.kind !== "CANCELLED" && s.action.kind !== "PAST");
+        const mine = week.days.some((d) => d.shifts.some((s) => s.action.kind === "MINE"));
+        // A training session they are going to keeps the week open: it is
+        // how a trainee unlocks shifts. An older server sends no sessions.
+        const session = week.days.some((d) => d.iso >= week.today && (d.sessions ?? []).length > 0);
+        const nothingOpen = bookable.length > 0 && bookable.every((s) => s.action.kind === "BLOCKED") && !mine && !session;
         // In the current week the days gone by fold away so the week opens on
         // today, as on the web on a phone. An old week shows every day.
         const earlier = week.monday === weekMonday(week.today) ? week.days.filter((d) => d.iso < week.today) : [];
         return (
           <>
             <WeekSwitcher monday={week.monday} today={week.today} lastISO={week.days[4].iso} loading={query.isPlaceholderData} onChange={setMonday} />
-            {locks.length > 0 && <LockBanner locks={locks} />}
-            {earlier.length > 0 && <Earlier key={week.monday} days={earlier} today={week.today} />}
-            {week.days.slice(earlier.length).map((day) => (
-              <Day key={day.iso} day={day} today={week.today} />
-            ))}
+            {locks.length > 0 && <LockBanner locks={locks} title={nothingOpen ? "None of these shifts are open to you yet" : undefined} />}
+            {nothingOpen ? (
+              <Folded key={week.monday} label="Preview this week's shifts" days={week.days} today={week.today} />
+            ) : (
+              <>
+                {earlier.length > 0 && <Folded key={week.monday} label={`Earlier this week (${earlier.length} ${earlier.length === 1 ? "day" : "days"})`} days={earlier} today={week.today} />}
+                {week.days.slice(earlier.length).map((day) => (
+                  <Day key={day.iso} day={day} today={week.today} />
+                ))}
+              </>
+            )}
           </>
         );
       }}
@@ -46,10 +64,11 @@ export function ShiftsScreen() {
   );
 }
 
-function Earlier({ days, today }: { days: WeekDay[]; today: string }) {
+/** Days folded away under a heading: the days gone by this week, or a week
+ *  previewed by someone who cannot book any of it yet. */
+function Folded({ label, days, today }: { label: string; days: WeekDay[]; today: string }) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
-  const label = `Earlier this week (${days.length} ${days.length === 1 ? "day" : "days"})`;
   return (
     <Card padded={false} background="cardSunk">
       <Pressable

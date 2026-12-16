@@ -1,15 +1,24 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
-import type { ShiftSummary } from "@satisfy/core/api";
+import type { MyPlace, ShiftSummary } from "@satisfy/core/api";
 import { Button } from "@/components/ui/button";
 import { CheckRow } from "@/components/ui/check-row";
-import { Icon } from "@/components/ui/icon";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { TAB } from "@/lib/links";
 import { actions, useAction } from "@/lib/queries";
-import { radius, useTheme } from "@/theme";
+import { radius, TAP, useTheme } from "@/theme";
+
+/** Once the day is under way: signed in or out by the lead, or marked as
+ *  not there. Nothing to cancel by then. */
+const ON_THE_DAY: Record<Exclude<MyPlace, "BOOKED">, { icon: IconName; text: string; tone: "greenText" | "neutral" }> = {
+  SIGNED_IN: { icon: "checkCircle", text: "You're signed in", tone: "greenText" },
+  SIGNED_OUT: { icon: "signOut", text: "You've signed out. Thanks for coming.", tone: "greenText" },
+  ATTENDED: { icon: "checkCircle", text: "You've been marked as attended. Thanks for coming.", tone: "greenText" },
+  NO_SHOW: { icon: "xCircle", text: "You've been marked as not there. If that's wrong, let your lead know.", tone: "neutral" },
+};
 
 /** What I can do with a shift. The server decides which case applies, using
  *  the same booking rules as the web app. */
@@ -31,17 +40,35 @@ export function ShiftActions({ shift, compact = false }: { shift: ShiftSummary; 
           </Text>
         </View>
       );
-    case "MINE":
+    case "MINE": {
+      const place = a.place ?? "BOOKED";
+      if (place !== "BOOKED") {
+        const day = ON_THE_DAY[place];
+        return (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ paddingTop: 2 }}>
+              <Icon name={day.icon} size={20} color={t[day.tone]} />
+            </View>
+            <Text variant="bodySemibold" tone={day.tone} style={{ flex: 1 }}>
+              {day.text}
+            </Text>
+          </View>
+        );
+      }
       return (
         <View style={{ gap: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Icon name="checkCircle" size={20} color={t.greenText} />
             <Text variant="bodySemibold" tone="greenText">
-              {a.source === "REGULAR" ? "This is your regular slot" : a.source === "COVER" ? "You're covering this shift" : "You're booked on"}
+              {a.leading ? "You're leading this harvest" : a.source === "REGULAR" ? "This is your regular slot" : a.source === "COVER" ? "You're covering this shift" : "You're booked on"}
             </Text>
           </View>
           {!compact &&
-            (a.source === "REGULAR" ? (
+            (a.leading ? (
+              <Text variant="small" tone="mutedText">
+                Can&apos;t make it? Let a coordinator know, so they can find another lead.
+              </Text>
+            ) : a.source === "REGULAR" ? (
               <Button
                 label="Going to be away? Mark me away"
                 variant="outline"
@@ -64,6 +91,7 @@ export function ShiftActions({ shift, compact = false }: { shift: ShiftSummary; 
             ))}
         </View>
       );
+    }
     case "BLOCKED":
       return (
         // Grey: orange is kept for shifts that need cover.
@@ -84,7 +112,7 @@ export function ShiftActions({ shift, compact = false }: { shift: ShiftSummary; 
             <Button label="Finish my induction" variant="outline" block onPress={() => router.push("/induction")} />
           ) : (
             <Button
-              label="Go to training"
+              label="Go to my training"
               variant="outline"
               block
               onPress={() => router.push(a.moduleCode ? { pathname: "/module/[code]", params: { code: a.moduleCode } } : TAB.training)}
@@ -99,6 +127,27 @@ export function ShiftActions({ shift, compact = false }: { shift: ShiftSummary; 
         </Text>
       );
     case "BOOK":
+      // One shift a day: say which one before they try, not after.
+      if (a.sameDay) {
+        const other = a.sameDay;
+        return (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityHint="Opens that shift"
+            onPress={() => router.push({ pathname: "/shift/[id]", params: { id: other.id } })}
+            style={({ pressed }) => ({ flexDirection: "row", gap: 8, minHeight: TAP, alignItems: "center", opacity: pressed ? 0.6 : 1 })}
+          >
+            <Icon name="calendarAway" size={18} color={t.neutral} />
+            <Text variant="small" tone="inkSoft" style={{ flex: 1 }}>
+              You&apos;re already on{" "}
+              <Text variant="smallBold" tone="tealText">
+                {other.name}
+              </Text>{" "}
+              that day, and it&apos;s one shift a day.
+            </Text>
+          </Pressable>
+        );
+      }
       // From a list, open the harvest so its site induction can be read.
       if (a.siteInduction) return compact ? <Button label="Read the site induction to sign up" variant="outline" block onPress={() => router.push({ pathname: "/shift/[id]", params: { id: shift.id } })} /> : <SignUpWithInduction shiftId={shift.id} />;
       return (

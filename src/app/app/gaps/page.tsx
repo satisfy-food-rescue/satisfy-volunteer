@@ -3,11 +3,13 @@ import { redirect } from "next/navigation";
 import { requireVolunteer } from "@/lib/session";
 import { harvestOnly } from "@/lib/domain";
 import { formatDay, formatTimeRange, relativeDay, todayISO } from "@/lib/dates";
-import { coverGaps, trainingContext } from "@/lib/volunteer-data";
+import { coverGaps, shiftMoment, trainingContext } from "@/lib/volunteer-data";
+import { shiftAction } from "@/lib/mobile-api/shifts";
 import { eligibilityFor, lockFix } from "@/lib/training";
 import { ShiftActions } from "@/components/app/shift-actions";
 import { LockedShiftCard, ShiftKindIcon, kindTileClass } from "@/components/app/shift-card";
 import { LockBanner } from "@/components/app/lock-banner";
+import { unlockNote } from "@satisfy/core/locks";
 import { AppPage, AppPageHeader } from "@/components/app/app-page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
@@ -21,7 +23,7 @@ export default async function GapsPage() {
   // Harvest-only volunteers never cover warehouse or driver shifts (see navFor).
   if (harvestOnly(me)) redirect("/app/harvest");
   const today = todayISO();
-  const [gaps, training] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today)]);
+  const [gaps, training, moment] = await Promise.all([coverGaps(me.id, today), trainingContext(me, today), shiftMoment(me.id, today)]);
   const rows = gaps.map((view) => ({ view, elig: eligibilityFor(me, view.kind, training.statuses, training.induction), mine: view.confirmed.find((a) => a.volunteerId === me.id) ?? null }));
   // The shifts the volunteer can take (or is already on) lead, by day. Locked
   // ones follow, small and grey, with the reason said once at the top.
@@ -29,8 +31,6 @@ export default async function GapsPage() {
   const locked = rows.filter((r) => !r.mine && !r.elig.eligible);
   const byDate = new Map<string, typeof open>();
   for (const r of open) byDate.set(r.view.iso, [...(byDate.get(r.view.iso) ?? []), r]);
-  const lockedByRole = locked.some((r) => !r.elig.hasRole);
-  const lockedByTraining = locked.some((r) => r.elig.hasRole);
 
   return (
     <AppPage className="gap-5">
@@ -52,7 +52,7 @@ export default async function GapsPage() {
           {locked.length > 0 && (
             <LockBanner
               title={open.length > 0 ? "Some of these shifts are locked for you" : "None of these are open to you yet"}
-              locks={locked.map((r) => r.elig)}
+              locks={locked.map((r) => ({ kind: r.view.kind, elig: r.elig }))}
             />
           )}
           {[...byDate.entries()].map(([iso, items]) => {
@@ -85,10 +85,7 @@ export default async function GapsPage() {
                         </div>
                       </div>
                       <div className="mt-3 @4xl/app:mt-0 @4xl/app:w-[19rem] @4xl/app:shrink-0">
-                        <ShiftActions
-                          compact
-                          state={{ shiftId: view.shift.id, mine: mine ? { id: mine.id, source: mine.source } : null, isPast: false, isCancelled: false, isFull: view.isFull, isGap: true, eligible: elig.eligible, reason: elig.reason, blockerModuleCode: elig.blockers[0]?.module.code ?? null, fix: elig.eligible ? null : lockFix(elig, view.kind), harvest: false }}
-                        />
+                        <ShiftActions compact shiftId={view.shift.id} action={shiftAction(view, me.id, elig, moment)} />
                       </div>
                     </article>
                   ))}
@@ -118,13 +115,7 @@ export default async function GapsPage() {
                     </li>
                   ))}
                 </ul>
-                <p className="text-sm text-muted-foreground">
-                  {lockedByRole && lockedByTraining
-                    ? "These open up once you have the role and the training they need."
-                    : lockedByRole
-                      ? "These open up once you have the role they need."
-                      : "These open up as soon as the training they need is current."}
-                </p>
+                <p className="text-sm text-muted-foreground">{unlockNote(locked.map(({ view, elig }) => lockFix(elig, view.kind)))}</p>
               </div>
             </section>
           )}

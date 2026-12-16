@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Clock, HardHat, Info, MapPin, Phone, UserRound, Users, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, HardHat, Info, LogOut, MapPin, Phone, UserRound, Users, XCircle } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
 import { formatDayLong, formatTimeRange, todayISO } from "@/lib/dates";
 import { ATTENDANCE_DAYS_AFTER, fullName } from "@/lib/domain";
@@ -91,9 +91,9 @@ export default async function HarvestAttendancePage({ params }: { params: Promis
                     <span className="min-w-0 flex-1">
                       <span className="block break-words font-bold text-ink">{a.volunteerId === me.id ? `${name} (you)` : name}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        {/* While it can be marked, the pressed button says it. */}
-                        {stage !== "open" && a.status === "ATTENDED" && <Chip tone="good" icon={CheckCircle2} size="sm">Attended</Chip>}
-                        {stage !== "open" && a.status === "NO_SHOW" && <Chip tone="bad" icon={XCircle} size="sm">No-show</Chip>}
+                        {/* Where they are now; the buttons below are only what can be done next. */}
+                        {a.status === "ATTENDED" && (onTheDay ? a.signedOutAt ? <Chip tone="neutral" icon={LogOut} size="sm">Signed out</Chip> : <Chip tone="good" icon={CheckCircle2} size="sm">On site</Chip> : <Chip tone="good" icon={CheckCircle2} size="sm">Attended</Chip>)}
+                        {a.status === "NO_SHOW" && <Chip tone="bad" icon={XCircle} size="sm">No-show</Chip>}
                         <SignTimes signedInAt={a.signedInAt} signedOutAt={a.signedOutAt} />
                         {status && (status.current ? <Chip tone="good" icon={HardHat} size="sm">Induction accepted</Chip> : <Chip tone="warn" icon={HardHat} size="sm">Induction not accepted</Chip>)}
                       </span>

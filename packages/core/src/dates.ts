@@ -227,8 +227,8 @@ export function relativeDays(iso: string, today: string): string {
   return `${-diff} days ago`;
 }
 
-/** Wall-clock time of an instant in NZ, as "HH:MM" for formatTime. */
-/** Wall-clock time of an instant in NZ, as "HH:MM" (24-hour). */
+/** Wall-clock time of an instant in NZ, as "HH:MM" (24-hour), for
+ *  formatTime. */
 export function nzClock(d: Date): string {
   const parts = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ_TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
@@ -281,4 +281,11 @@ export function nzInstant(iso: string, hhmm: string): Date {
   const o2 = offset(result);
   if (o2 !== o1) result = new Date(guess - o2);
   return result;
+}
+
+/** Whether a shift on `iso` ending at `end` ("HH:MM") is over, at NZ wall
+ *  clock `clock` on `today`: a day gone by, or today once its end time has
+ *  passed. */
+export function shiftEnded(iso: string, end: string, today: string, clock: string): boolean {
+  return iso < today || (iso === today && end <= clock);
 }

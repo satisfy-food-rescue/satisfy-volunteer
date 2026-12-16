@@ -109,10 +109,14 @@ export function HomeScreen() {
 }
 
 function HomeContent({ home, onlyHarvest }: { home: Home; onlyHarvest: boolean }) {
+  // Before a first shift, the getting-started alert says what the empty
+  // next-shift card would, so the card carries it and the alert goes, as on
+  // the web.
+  const onboarding = !home.next && home.alert?.tone === "info" ? home.alert : null;
   return (
     <>
-      {home.next ? <NextShift shift={home.next} today={home.today} /> : <NoShift home={home} />}
-      {home.alert && <AlertCard alert={home.alert} />}
+      {home.next ? <NextShift shift={home.next} today={home.today} /> : <NoShift home={home} onboarding={onboarding} />}
+      {home.alert && !onboarding && <AlertCard alert={home.alert} />}
       <QuickActions onlyHarvest={onlyHarvest} />
       {home.leading && <LeadingCard leading={home.leading} today={home.today} />}
       {home.sessions?.length > 0 && <BookedSessionsCard sessions={home.sessions} />}
@@ -166,15 +170,15 @@ function NextShift({ shift, today }: { shift: ShiftSummary; today: string }) {
   );
 }
 
-function NoShift({ home }: { home: Home }) {
+function NoShift({ home, onboarding }: { home: Home; onboarding: HomeAlert | null }) {
   return (
     <Card raised style={{ padding: 20, gap: 6 }}>
       <Text variant="eyebrow" tone="tealText">
-        Next shift
+        {onboarding ? "Getting started" : "Next shift"}
       </Text>
-      <Text variant="title">No shifts booked yet</Text>
+      <Text variant="title">{onboarding?.title ?? "No shifts booked yet"}</Text>
       <Text variant="small" tone="mutedText">
-        {home.empty.text}
+        {onboarding?.text ?? home.empty.text}
       </Text>
       <View style={{ marginTop: 10, flexDirection: "row" }}>
         <Button
@@ -194,7 +198,8 @@ const ALERT_TONE: Record<HomeAlert["tone"], { bg: keyof Palette; fg: keyof Palet
 };
 
 /** The induction or training step that most needs doing. Tapping it opens
- *  that step: the induction inside Home, or the Training tab. */
+ *  that step: the induction inside Home, the module it names, or the
+ *  Training tab. */
 function AlertCard({ alert }: { alert: HomeAlert }) {
   const t = useTheme();
   const induction = alert.target === "induction";
@@ -203,8 +208,10 @@ function AlertCard({ alert }: { alert: HomeAlert }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityHint={induction ? "Opens your induction" : "Opens your training"}
-      onPress={() => (induction ? router.push("/induction") : router.navigate(TAB.training))}
+      accessibilityHint={induction ? "Opens your induction" : alert.module ? "Opens the module" : "Opens your training"}
+      onPress={() =>
+        induction ? router.push("/induction") : alert.module ? router.push({ pathname: "/module/[code]", params: { code: alert.module } }) : router.navigate(TAB.training)
+      }
       style={({ pressed }) => ({
         flexDirection: "row",
         gap: 12,

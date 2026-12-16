@@ -656,19 +656,37 @@ export const shots: Shot[] = [
     id: "v-shifts",
     as: "margaret",
     go: "/app/shifts",
-    act: async (page) => [
-      { at: tab(page, "Shifts"), n: 1 },
-      { at: page.locator("a").filter({ hasText: "Your regular slot" }).first(), n: 2 },
-      { at: page.getByRole("link", { name: /next week/i }).or(page.getByRole("button", { name: /next/i })).first(), n: 3, badge: "right" },
-    ],
+    act: async (page) => {
+      // Next week, so the picture is the same whatever day the capture runs:
+      // no days folded away, nothing finished, and her regular slot near the
+      // top. Scroll just enough to lift that card clear of the tab bar.
+      await page.getByRole("link", { name: "Next week" }).first().click();
+      await page.waitForURL(/week=/);
+      const regular = page.locator("a").filter({ hasText: "Your regular slot" }).first();
+      const card = (await regular.boundingBox())!;
+      const bar = (await tabBar(page).boundingBox())!;
+      const overlap = card.y + card.height + 16 - bar.y;
+      if (overlap > 0) await page.evaluate((y) => window.scrollBy(0, y), overlap);
+      return [
+        { at: tab(page, "Shifts"), n: 1 },
+        { at: regular, n: 2 },
+        { at: page.getByRole("link", { name: /next week/i }).or(page.getByRole("button", { name: /next/i })).first(), n: 3, badge: "right" },
+      ];
+    },
   },
   {
     id: "v-shift-book",
     as: "margaret",
     go: "/app/shifts",
     act: async (page) => {
-      const card = page.locator("a[href^='/app/shifts/']").filter({ hasText: "Warehouse sorting" }).filter({ hasNotText: /regular slot|Needs cover|Today|Finished/ }).first();
-      await page.goto(new URL((await card.getAttribute("href"))!, page.url()).toString());
+      // A sorting shift that is open to book: later in the week has none on
+      // some days (the capture follows today), so look at next week then.
+      const open = () => page.locator("a[href^='/app/shifts/']").filter({ hasText: "Warehouse sorting" }).filter({ hasNotText: /regular slot|Needs cover|Today|Finished|You were on/ }).first();
+      if ((await open().count()) === 0) {
+        await page.getByRole("link", { name: /next week/i }).first().click();
+        await page.waitForURL(/week=/);
+      }
+      await page.goto(new URL((await open().getAttribute("href"))!, page.url()).toString());
       await scrollTo(page, button(page, "Book this shift"), "center");
       return [{ at: button(page, "Book this shift"), n: 1 }];
     },
@@ -681,7 +699,7 @@ export const shots: Shot[] = [
       await text(page, "You're booked on").waitFor();
       await scrollTo(page, text(page, "You're booked on"), "center");
       return [
-        { at: text(page, "You're booked on"), n: 1 },
+        { at: text(page, "You're booked on"), n: 1, badge: "right" },
         { at: button(page, "Cancel my booking"), n: 2 },
       ];
     },
@@ -825,7 +843,7 @@ export const shots: Shot[] = [
       const fiona = page.locator("li").filter({ hasText: "Fiona Grant" }).first();
       await scrollTo(page, fiona, "center");
       return [
-        { at: fiona.getByRole("button", { name: "Sign in" }), n: 1 },
+        { at: fiona.getByRole("button", { name: "Sign in" }), n: 1, badge: "corner" },
         { at: fiona.getByRole("button", { name: "No-show" }), n: 2, badge: "right" },
         { at: fiona.getByRole("link", { name: /call/i }).or(fiona.locator("a[href^='tel:']")).first(), n: 3, badge: "right" },
       ];
@@ -841,7 +859,7 @@ export const shots: Shot[] = [
       await page.waitForTimeout(3500); // the toast goes
       await scrollTo(page, fiona, "center");
       return [
-        { at: fiona.getByRole("button", { name: "Signed in" }), n: 1 },
+        { at: fiona.getByText("On site", { exact: true }), n: 1 },
         { at: fiona.getByRole("button", { name: "Sign out" }), n: 2, badge: "right" },
       ];
     },

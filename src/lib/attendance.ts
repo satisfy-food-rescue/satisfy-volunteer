@@ -4,6 +4,7 @@
 // the website, from the day of the harvest until ATTENDANCE_DAYS_AFTER days
 // later. Coordinators can always change it in the admin.
 import type { Volunteer } from "@/generated/prisma/client";
+import type { MyPlace } from "@satisfy/core/api";
 import { ATTENDANCE_DAYS_AFTER, LEAD_DAYS_AHEAD } from "@satisfy/core/domain";
 import { addDays, daysBetween, isoToDate } from "./dates";
 import { fullName } from "./domain";
@@ -14,6 +15,21 @@ type Who = Pick<Volunteer, "id" | "role">;
 
 export function leadsShift(me: Pick<Volunteer, "id">, view: ShiftView): boolean {
   return view.shift.leadId === me.id;
+}
+
+type OnTheDay = { status: string; signedInAt: Date | null; signedOutAt: Date | null };
+
+/** Signed in on the day and not yet out. A coordinator marking someone
+ *  attended sets no sign-in time, so that place is done, not on site. */
+export function onSite(a: OnTheDay): boolean {
+  return a.status === "ATTENDED" && a.signedInAt !== null && a.signedOutAt === null;
+}
+
+/** Where someone is with their place on a shift: only a BOOKED place can
+ *  still be cancelled. */
+export function placeOf(a: OnTheDay): MyPlace {
+  if (a.status === "ATTENDED") return a.signedOutAt ? "SIGNED_OUT" : a.signedInAt ? "SIGNED_IN" : "ATTENDED";
+  return a.status === "NO_SHOW" ? "NO_SHOW" : "BOOKED";
 }
 
 /** "before": the crew can be seen but not marked yet. */

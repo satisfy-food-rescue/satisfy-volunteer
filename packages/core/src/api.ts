@@ -221,13 +221,24 @@ export type CrewMember = {
   firstAider: boolean;
 };
 
+/** Where the volunteer is with their own place on the day: booked, signed
+ *  in or out by the harvest lead or a coordinator, marked as attended
+ *  without a sign-in time (a coordinator's tick), or marked as not there. */
+export type MyPlace = "BOOKED" | "SIGNED_IN" | "SIGNED_OUT" | "ATTENDED" | "NO_SHOW";
+
+/** The volunteer's other shift on the same day. */
+export type SameDayShift = { id: string; name: string };
+
 /** What the volunteer can do with a shift, worked out on the server so the
- *  app never re-implements the booking rules. */
+ *  app never re-implements the booking rules. A shift is PAST once its end
+ *  time has gone by, not only once its day has. */
 export type ShiftAction =
   | { kind: "PAST" }
   /** The coordinator cancelled it; nobody should turn up. */
   | { kind: "CANCELLED" }
-  | { kind: "MINE"; assignmentId: string; source: AssignmentSource }
+  /** Only a BOOKED place can be cancelled, and not by the harvest's lead
+   *  (`leading`). `place` and `leading` are read from app 1.0.10. */
+  | { kind: "MINE"; assignmentId: string; source: AssignmentSource; place?: MyPlace; leading?: boolean }
   /** `fix` says what unblocks it: finishing their induction (the Ministry of
    *  Justice check, agreements to sign), current training, a role the
    *  volunteer does not hold yet (only a coordinator can add one), or for a
@@ -237,8 +248,9 @@ export type ShiftAction =
   /** `siteInduction`: a harvest with a site induction they have not
    *  accepted as it stands. Signing up then needs them to tick that they
    *  have read it (BookInput), so open the shift rather than book from a
-   *  list. */
-  | { kind: "BOOK"; cover: boolean; siteInduction: boolean };
+   *  list. `sameDay`: they are already on another shift that day, so it
+   *  cannot be booked until that one is cancelled. Read from app 1.0.10. */
+  | { kind: "BOOK"; cover: boolean; siteInduction: boolean; sameDay?: SameDayShift };
 
 export type ShiftSummary = {
   id: string;
@@ -357,8 +369,10 @@ export type CoverList = {
 
 export type Tone = "good" | "warn" | "bad" | "info" | "neutral";
 
-/** `target` is where tapping it goes; the Training tab when omitted. */
-export type HomeAlert = { tone: "bad" | "warn" | "info"; title: string; text: string; target?: "training" | "induction" };
+/** `target` is where tapping it goes; the Training tab when omitted.
+ *  `module` is a training module's code when the alert is about one, so
+ *  tapping opens that module. */
+export type HomeAlert = { tone: "bad" | "warn" | "info"; title: string; text: string; target?: "training" | "induction"; module?: string };
 
 /** GET /api/mobile/home */
 export type Home = {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CheckCircle2, ChevronRight, Sprout } from "lucide-react";
 import { requireVolunteer } from "@/lib/session";
-import { todayISO } from "@/lib/dates";
+import { nzClock, shiftEnded, todayISO } from "@/lib/dates";
 import { harvestOnly } from "@/lib/domain";
 import { loadHarvest } from "@/lib/harvest";
 import { eligibilityFor, lockFix } from "@/lib/training";
@@ -40,9 +40,13 @@ export default async function HarvestPage() {
               </p>
             </div>
           </div>
-          <div className="mt-4 @3xl/app:mt-6">
-            <HarvestPoolToggle inPool={inPool} />
-          </div>
+          {/* Joining is the page's call to action. Leaving is rare, so it
+              waits at the foot of the page. */}
+          {!inPool && (
+            <div className="mt-4 @3xl/app:mt-6">
+              <HarvestPoolToggle inPool={false} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -87,12 +91,20 @@ export default async function HarvestPage() {
             <div className="grid gap-2.5 @6xl/app:grid-cols-2 @6xl/app:gap-3">
               {/* Outside the pool the join button above says it all; inside, the reason names the module to do. */}
               {harvests.map((view) => (
-                <ShiftCard key={view.shift.id} view={view} meId={me.id} eligible={elig.eligible} lock={lockFix(elig, "HARVEST")} reason={inPool ? elig.reason : null} showDate />
+                <ShiftCard key={view.shift.id} view={view} meId={me.id} eligible={elig.eligible} lock={lockFix(elig, "HARVEST")} reason={inPool ? elig.reason : null} past={shiftEnded(view.iso, view.shift.endTime, today, nzClock(new Date()))} showDate />
               ))}
             </div>
           )}
         </section>
       </div>
+
+      {/* Someone whose only role is harvests cannot leave the pool themselves
+          (the server refuses it), so it is not offered. */}
+      {inPool && !harvestOnly(me) && (
+        <div className="border-t border-border pt-5">
+          <HarvestPoolToggle inPool />
+        </div>
+      )}
     </AppPage>
   );
 }

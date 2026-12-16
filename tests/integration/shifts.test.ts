@@ -45,7 +45,8 @@ describe("cancelling a booking", () => {
 
   it("leaves attendance the coordinator has marked alone", async () => {
     const me = await makeVolunteer();
-    const shift = await shiftOn(todayISO(), 1);
+    // Tomorrow, so the shift has not ended whatever the time of day.
+    const shift = await shiftOn(addDays(todayISO(), 1), 1);
     const booking = await db.assignment.create({ data: { shiftId: shift.id, volunteerId: me.id, source: "BOOKED", status: "NO_SHOW" } });
 
     expect(await cancelBooking(me, booking.id)).toEqual({ ok: false, error: "That booking can no longer be cancelled." });

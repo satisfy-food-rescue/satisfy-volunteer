@@ -80,7 +80,7 @@ export default async function HomePage() {
     alert && !onboarding && (
       <Link
         key="alert"
-        href={alert.target === "induction" ? "/app/induction" : "/app/training"}
+        href={alert.target === "induction" ? "/app/induction" : alert.module ? `/app/training/${alert.module}` : "/app/training"}
         className={cn(
           "flex items-start gap-3 rounded-2xl p-4 ring-1 transition-colors",
           alert.tone === "bad" && "bg-status-bad-bg text-status-bad ring-status-bad/20 hover:ring-status-bad/40",

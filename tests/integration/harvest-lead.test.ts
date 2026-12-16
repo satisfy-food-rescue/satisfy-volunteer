@@ -10,13 +10,14 @@ import { SITE_INDUCTION_REQUIRED, siteInductionStatus } from "@/lib/site-inducti
 import { shiftDetail } from "@/lib/mobile-api/shifts";
 import { NO_INDUCTION } from "@/lib/induction";
 import { acceptSiteInduction, bookShift, markAttendance } from "@/lib/volunteer-actions";
+import { myUpcomingShifts } from "@/lib/volunteer-data";
 import { makeVolunteer, resetDb } from "./helpers";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const signedIn: { admin: Volunteer | null } = { admin: null };
 vi.mock("@/lib/session", () => ({ requireAdmin: async () => signedIn.admin }));
 
-const { saveShift, setHarvestLead } = await import("@/app/admin/actions");
+const { saveShift, setAttendance, setHarvestLead } = await import("@/app/admin/actions");
 
 const INDUCTION = "Ladders on firm, level ground only.";
 
@@ -49,7 +50,7 @@ describe("a harvest's site induction", () => {
     expect(siteInductionStatus(view.shift, emma.id)).toMatchObject({ current: true });
 
     // The app sees it, accepted, to look back over.
-    const detail = shiftDetail(view, { me: emma, statuses: [], induction: NO_INDUCTION, today: todayISO() }, []);
+    const detail = shiftDetail(view, { me: emma, statuses: [], induction: NO_INDUCTION, today: todayISO(), clock: "00:00", myDays: new Map() }, []);
     expect(detail.siteInduction).toMatchObject({ paragraphs: [INDUCTION], current: true });
     expect(detail.action).toMatchObject({ kind: "MINE" });
   });
@@ -117,5 +118,18 @@ describe("harvest leads and attendance", () => {
     expect((await attendanceShifts(emma, todayISO())).map((v) => v.shift.id)).toEqual([today.id, ahead.id]);
     await harvestIn(1);
     expect(await attendanceShifts(signedIn.admin!, todayISO())).toHaveLength(3);
+  });
+
+  it("a shift stays upcoming while they are signed in, not once a coordinator ticks them attended", async () => {
+    const [emma, josh] = await Promise.all(["Emma", "Josh"].map((firstName) => makeVolunteer({ firstName, roles: ["HARVEST"] })));
+    const [onSite, signedOut, ticked] = await Promise.all([0, 0, 0].map(() => harvestIn(0, { leadId: emma.id })));
+    const [a, b, c] = await Promise.all([onSite, signedOut, ticked].map((h) => db.assignment.create({ data: { shiftId: h.id, volunteerId: josh.id, source: "BOOKED" } })));
+
+    await markAttendance(emma, { assignmentId: a.id, status: "ATTENDED" });
+    await markAttendance(emma, { assignmentId: b.id, status: "ATTENDED" });
+    await markAttendance(emma, { assignmentId: b.id, status: "SIGNED_OUT" });
+    expect(await setAttendance(c.id, "ATTENDED")).toMatchObject({ ok: true });
+
+    expect((await myUpcomingShifts(josh.id)).map((v) => v.shift.id)).toEqual([onSite.id]);
   });
 });

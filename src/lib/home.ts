@@ -4,14 +4,46 @@
 import type { Volunteer } from "@/generated/prisma/client";
 import type { Home, HomeAlert } from "@satisfy/core/api";
 import { db } from "./db";
-import { formatDate, formatInstant } from "./dates";
+import { formatDate, formatInstant, shiftEnded } from "./dates";
 import { inductionToDo, type Induction } from "./induction";
-import { INITIAL_VISIT_CODE, harvestOnly, inHarvestPool } from "./domain";
-import { coverGaps, coverableGaps, myUpcomingShifts, myYear, trainingContext, upcomingHarvests } from "./volunteer-data";
+import { INITIAL_VISIT_CODE, SHIFT_KIND_LABEL, harvestOnly, inHarvestPool, type ShiftKind } from "./domain";
+import { andList } from "@satisfy/core/locks";
+import { coverGaps, coverableGaps, myUpcomingShifts, myYear, shiftMoment, trainingContext, upcomingHarvests } from "./volunteer-data";
 import { myUpcomingSessions } from "./sessions";
-import { harvestToMark } from "./attendance";
+import { harvestToMark, onSite } from "./attendance";
+import type { ShiftView } from "./roster";
 
-type Summary = { overdue: number; notStarted: number; dueSoon: number };
+/** A module the alert names: what it is, how it is done and which of the
+ *  volunteer's shift kinds it gates. */
+export type AlertModule = { code: string; name: string; online: boolean; blocks: ShiftKind[] };
+type Summary = { overdue: number; notStarted: number; dueSoon: number; overdueModules?: AlertModule[]; dueSoonModules?: AlertModule[] };
+
+/** "New bookings for sorting and driver help shifts are paused until you
+ *  redo it." Booked shifts and regular slots are never released for
+ *  training, so the alert says so: that is the worry it answers. */
+function overdueAlert(s: Summary): HomeAlert {
+  const mods = s.overdueModules ?? [];
+  const one = mods.length === 1 ? mods[0]! : null;
+  const kinds = [...new Set(mods.flatMap((m) => m.blocks))].map((k) => SHIFT_KIND_LABEL[k].toLowerCase());
+  const which = kinds.length > 0 ? `New bookings for ${andList(kinds)} shifts are` : "New bookings for shifts that need it are";
+  if (one) {
+    const how = one.online ? "Most refreshers take ten minutes online." : "Book a session from your training.";
+    return { tone: "bad", title: `Your ${one.name} refresher is overdue`, text: `${which} paused until you redo it. Shifts you already have carry on. ${how}`, module: one.code };
+  }
+  const n = Math.max(s.overdue, mods.length);
+  if (n === 1) return { tone: "bad", title: "1 training refresher is overdue", text: `${which} paused until it is done. Shifts you already have carry on.` };
+  const names = mods.length > 0 ? `${andList(mods.map((m) => m.name))}. ` : "";
+  const them = kinds.length > 0 ? `New bookings for ${andList(kinds)} shifts are` : "New bookings for shifts that need them are";
+  return { tone: "bad", title: `${n} training refreshers are overdue`, text: `${names}${them} paused until they are done. Shifts you already have carry on.` };
+}
+
+function dueSoonAlert(s: Summary): HomeAlert {
+  const mods = s.dueSoonModules ?? [];
+  if (mods.length === 1) return { tone: "warn", title: `Your ${mods[0]!.name} refresher is due soon`, text: "Do it now and nothing gets blocked.", module: mods[0]!.code };
+  const n = Math.max(s.dueSoon, mods.length);
+  const names = mods.length > 0 ? `${andList(mods.map((m) => m.name))}. ` : "";
+  return { tone: "warn", title: `${n} refresher${n === 1 ? "" : "s"} due soon`, text: `${names}Do ${n === 1 ? "it" : "them"} now and nothing gets blocked.` };
+}
 /** The volunteer's booked initial visit, if any. */
 type Visit = { startsAt: Date; location: string } | null;
 
@@ -37,20 +69,23 @@ const VISIT_ALERT_LEAD = "Your initial visit: ";
 export function homeAlert(s: Summary, needsVisit: boolean, visit: Visit, induction: Induction, onlyHarvest = false): HomeAlert | null {
   const ind = inductionAlert(induction);
   if (ind && ind.tone !== "warn") return ind;
-  if (s.overdue > 0) return { tone: "bad", title: `${s.overdue} training ${s.overdue === 1 ? "refresher is" : "refreshers are"} overdue`, text: `New bookings for shifts that need ${s.overdue === 1 ? "it are blocked until it is" : "them are blocked until they are"} done. Most refreshers take ten minutes online.` };
+  if (s.overdue > 0) return overdueAlert(s);
   if (needsVisit && visit) return { tone: "info", title: `${VISIT_ALERT_LEAD}${formatInstant(visit.startsAt)}`, text: `At ${visit.location}. Shifts open up once your in-person training is done.` };
   if (needsVisit) return { tone: "info", title: "Your initial visit comes first", text: "Book a time for your first visit to the warehouse from the Training tab. Shifts open up once your in-person training is done." };
   if (s.notStarted > 0) return { tone: "info", title: onlyHarvest ? "Finish your training to sign up for harvests" : "Finish your training to start booking shifts", text: "Tick off the remaining modules. The online ones take about ten minutes each." };
   if (ind) return ind;
-  if (s.dueSoon > 0) return { tone: "warn", title: `${s.dueSoon} refresher${s.dueSoon === 1 ? "" : "s"} due soon`, text: "Get ahead of it now and nothing will get blocked." };
+  if (s.dueSoon > 0) return dueSoonAlert(s);
   return null;
 }
 
 /** Shown in place of the next shift when nothing is booked. */
 export function homeEmpty(s: Summary, needsVisit: boolean, visit: Visit, induction: Induction, onlyHarvest = false): Home["empty"] {
   const training = s.notStarted > 0;
-  if (!induction.complete && (training || needsVisit)) {
-    return { text: `Your induction comes first: once it is done, your training opens, then ${onlyHarvest ? "harvests" : "shifts"}.`, cta: "Start my induction", target: "induction" };
+  // The induction comes first whatever else is outstanding, so this always
+  // agrees with the "Start with your induction" alert.
+  if (!induction.complete) {
+    const after = onlyHarvest ? "harvests" : "shifts";
+    return { text: training || needsVisit ? `Your induction comes first: once it is done, your training opens, then ${after}.` : `Your induction comes first: once it is done, ${after} open.`, cta: "Start my induction", target: "induction" };
   }
   if (onlyHarvest) {
     return training
@@ -64,8 +99,14 @@ export function homeEmpty(s: Summary, needsVisit: boolean, visit: Visit, inducti
   };
 }
 
+/** Shifts still to come: one that ended today drops off, unless they are
+ *  still signed in to it (a harvest running late). */
+export function stillToCome(booked: ShiftView[], meId: string, at: { today: string; clock: string }): ShiftView[] {
+  return booked.filter((v) => !shiftEnded(v.iso, v.shift.endTime, at.today, at.clock) || v.confirmed.some((a) => a.volunteerId === meId && onSite(a)));
+}
+
 export async function loadHome(me: Volunteer, today: string) {
-  const [upcoming, sessions, training, gaps, harvests, visitRsvp, year, leading] = await Promise.all([
+  const [booked, sessions, training, gaps, harvests, visitRsvp, year, leading, moment] = await Promise.all([
     myUpcomingShifts(me.id, today),
     myUpcomingSessions(me.id),
     trainingContext(me, today),
@@ -74,13 +115,20 @@ export async function loadHome(me: Volunteer, today: string) {
     db.sessionRsvp.findFirst({ where: { volunteerId: me.id, status: "GOING", session: { startsAt: { gte: new Date() }, module: { code: INITIAL_VISIT_CODE } } }, include: { session: true } }),
     myYear(me.id, today),
     harvestToMark(me, today),
+    shiftMoment(me.id, today),
   ]);
+  const upcoming = stillToCome(booked, me.id, moment);
   const visit = visitRsvp?.session ?? null;
   // A harvest they lead has its own card.
   const notLed = harvests.filter((h) => h.shift.id !== leading?.shift.id);
   const needsVisit = training.statuses.some((m) => m.module.code === INITIAL_VISIT_CODE && m.status === "NOT_STARTED");
   const onlyHarvest = harvestOnly(me);
-  const alert = homeAlert(training.summary, needsVisit, visit, training.induction, onlyHarvest);
+  const named = (status: "OVERDUE" | "DUE_SOON"): AlertModule[] =>
+    training.statuses
+      .filter((m) => m.required && m.status === status)
+      .map((m) => ({ code: m.module.code, name: m.module.name, online: m.module.delivery === "ONLINE_CONFIRM", blocks: m.module.requiredRoles.filter((r): r is ShiftKind => r !== "TRAINING" && r !== "STAFF" && me.roles.includes(r)) }));
+  const summary = { ...training.summary, overdueModules: named("OVERDUE"), dueSoonModules: named("DUE_SOON") };
+  const alert = homeAlert(summary, needsVisit, visit, training.induction, onlyHarvest);
   // The alert already gives a booked initial visit's time.
   const visitInAlert = Boolean(alert?.title.startsWith(VISIT_ALERT_LEAD));
   return {
@@ -90,7 +138,9 @@ export async function loadHome(me: Volunteer, today: string) {
     year,
     training,
     /** Gaps the volunteer could take now, for the cover card. */
-    coverable: coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today }),
+    coverable: coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, ...moment }),
+    /** Now, and their shifts by day, for working out shift actions. */
+    moment,
     /** The next harvest, for pool members: their own if booked, else the
      *  soonest with a place left. Not the one in `leading`. */
     harvest: notLed.find((h) => h.confirmed.some((a) => a.volunteerId === me.id)) ?? notLed.find((h) => !h.isFull) ?? null,

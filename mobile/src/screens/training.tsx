@@ -27,7 +27,7 @@ export function TrainingScreen() {
           <Summary training={training} staff={staff} />
           <View style={{ gap: 10 }}>
             {training.required.map((m) => (
-              <ModuleRow key={m.id} module={m} today={training.today} />
+              <ModuleRow key={m.id} module={m} today={training.today} inductionSaid={!training.induction.complete} />
             ))}
           </View>
           {/* Only for someone with in-person training still to do, or a
@@ -89,7 +89,7 @@ function InductionBanner({ toDo }: { toDo: string }) {
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="bodyBold">Start with your induction</Text>
         <Text variant="small" tone="inkSoft">
-          Before training, we need {toDo}.
+          Before training, we need {toDo}. Your modules open once it is done.
         </Text>
       </View>
       <View style={{ paddingTop: 3 }}>
@@ -140,7 +140,8 @@ function statusLine(m: ModuleSummary, today: string): string {
   if (m.notApplicable) return "The coordinator has marked this as not needed for you.";
   switch (m.status) {
     case "NOT_STARTED":
-      return m.mandatoryBeforeFirstShift ? "Required before your first shift." : "Not yet completed.";
+      // The chip already says Not started.
+      return m.mandatoryBeforeFirstShift ? "Required before your first shift." : "";
     case "COMPLETE":
       return m.expiresISO ? `Completed ${date(m.completedISO!)} · expires ${date(m.expiresISO)}` : `Completed ${date(m.completedISO!)} · does not expire`;
     case "DUE_SOON":
@@ -152,10 +153,22 @@ function statusLine(m: ModuleSummary, today: string): string {
   }
 }
 
-function ModuleRow({ module: m, today }: { module: ModuleSummary; today: string }) {
+/** `inductionSaid`: the induction banner above already says the modules
+ *  open once it is done, so a row locked by it does not repeat that. */
+function ModuleRow({ module: m, today, inductionSaid }: { module: ModuleSummary; today: string; inductionSaid: boolean }) {
   const t = useTheme();
   const online = m.delivery === "ONLINE_CONFIRM";
   const locked = m.status !== "COMPLETE" && m.lockedReason !== null;
+  const status = statusLine(m, today);
+  const lockLine = !locked
+    ? null
+    : m.lockKind === "after" && m.after
+      ? `Opens once ${m.after.name} is done.`
+      : m.lockKind === "induction"
+        ? inductionSaid
+          ? null
+          : "Opens once your induction is done."
+        : m.lockedReason;
   const actionable = m.status !== "COMPLETE" && !locked;
   const body = (pressed: boolean) => (
     <Card border={pressed ? "tealText" : "border"} style={{ gap: 8 }}>
@@ -170,21 +183,23 @@ function ModuleRow({ module: m, today }: { module: ModuleSummary; today: string 
           {m.validityMonths ? `Valid ${m.validityMonths} months` : "Once only"} · {DELIVERY_LABEL[m.delivery]}
         </Text>
       </View>
-      <Text variant="small" tone="inkSoft" tabular>
-        {statusLine(m, today)}
-      </Text>
+      {status !== "" && (
+        <Text variant="small" tone="inkSoft" tabular>
+          {status}
+        </Text>
+      )}
       {m.graceUntilISO && (
         <Text variant="smallSemibold" tone="orangeText">
           New training: complete it by {date(m.graceUntilISO)} to keep booking.
         </Text>
       )}
-      {locked && (
+      {lockLine && (
         <View style={{ flexDirection: "row", gap: 6 }}>
           <View style={{ paddingTop: 3 }}>
             <Icon name="lock" size={14} color={t.mutedText} />
           </View>
           <Text variant="small" tone="mutedText" style={{ flex: 1 }}>
-            {m.lockKind === "after" && m.after ? `Opens once ${m.after.name} is done.` : "Opens once your induction is done."}
+            {lockLine}
           </Text>
         </View>
       )}

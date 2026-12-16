@@ -4,13 +4,14 @@ import { loadHarvest } from "@/lib/harvest";
 import { json, mobileHandler } from "@/lib/mobile-auth";
 import { shiftSummary } from "@/lib/mobile-api/shifts";
 import { moduleSummary } from "@/lib/mobile-api/training";
+import { shiftMoment } from "@/lib/volunteer-data";
 
 export const dynamic = "force-dynamic";
 
 export const GET = mobileHandler(async (me) => {
   const today = todayISO();
-  const h = await loadHarvest(me, today);
-  const ctx = { me, statuses: h.statuses, induction: h.induction, today };
+  const [h, moment] = await Promise.all([loadHarvest(me, today), shiftMoment(me.id, today)]);
+  const ctx = { me, statuses: h.statuses, induction: h.induction, ...moment };
   return json<HarvestOverview>({
     today,
     inPool: h.inPool,

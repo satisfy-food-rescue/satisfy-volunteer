@@ -4,7 +4,7 @@ import type { Volunteer } from "@/generated/prisma/client";
 import { dateToISO, todayISO } from "../dates";
 import { consentAnswered, inHarvestPool, sortRoles } from "../domain";
 import { isDemo } from "../env";
-import { coverGaps, coverableGaps, trainingContext } from "../volunteer-data";
+import { coverGaps, coverableGaps, shiftMoment, trainingContext } from "../volunteer-data";
 import { offersAttendance } from "../attendance";
 import { db } from "../db";
 import { inVolunteerPool } from "../pool";
@@ -36,13 +36,14 @@ export async function mobileSession(me: Volunteer): Promise<MobileSession> {
   const today = todayISO();
   const coordinator = me.role === "ADMIN";
   const staff = me.role === "STAFF";
-  const [gaps, training, attendance, applications] = await Promise.all([
+  const [gaps, training, attendance, applications, moment] = await Promise.all([
     coverGaps(me.id, today),
     trainingContext(me, today),
     offersAttendance(me, today),
     coordinator ? db.application.count({ where: { status: "PENDING" } }) : Promise.resolve(0),
+    shiftMoment(me.id, today),
   ]);
-  const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, today });
+  const coverable = coverableGaps(gaps, { me, statuses: training.statuses, induction: training.induction, ...moment });
   // A coordinator who does not volunteer has no shifts, training or
   // induction of their own to badge.
   const volunteering = inVolunteerPool(me);
