@@ -100,7 +100,7 @@ export type PasskeyRegisterInput<R> = { challengeId: string; response: R; name: 
 export type SignInLinkInput = { email: string };
 
 /** The emailed link (https://<site>/reset-password?token=...) opens the app
- *  where it is installed, from app 1.0.10, and the website elsewhere. Both
+ *  where it is installed, from app 1.0.11, and the website elsewhere. Both
  *  routes take the token in the body, never the URL, and return 410 when the
  *  link has expired, been used, or belongs to an inactive account.
  *
@@ -129,7 +129,7 @@ export type SignUpInput = {
   lastName: string;
   email: string;
   phone: string;
-  /** Required from app 1.0.10 and the website. Earlier builds leave both out. */
+  /** Required from app 1.0.11 and the website. Earlier builds leave both out. */
   streetAddress?: string;
   suburb: string;
   /** Four digits. */
@@ -177,7 +177,7 @@ export type Me = {
   lastName: string | null;
   email: string;
   phone: string | null;
-  /** Read from app 1.0.10, as is the postcode. */
+  /** Read from app 1.0.11, as is the postcode. */
   streetAddress: string | null;
   suburb: string | null;
   postcode: string | null;
@@ -226,7 +226,7 @@ export type MobileSession = {
   staff: boolean;
   /** An employee whose Ministry of Justice check is tracked: Me lists the
    *  induction for it, and the induction badge counts it. Read from app
-   *  1.0.10. */
+   *  1.0.11. */
   mojCheck?: boolean;
 };
 
@@ -260,7 +260,7 @@ export type ShiftAction =
   /** The coordinator cancelled it; nobody should turn up. */
   | { kind: "CANCELLED" }
   /** Only a BOOKED place can be cancelled, and not by the harvest's lead
-   *  (`leading`). `place` and `leading` are read from app 1.0.10. */
+   *  (`leading`). `place` and `leading` are read from app 1.0.11. */
   | { kind: "MINE"; assignmentId: string; source: AssignmentSource; place?: MyPlace; leading?: boolean }
   /** `fix` says what unblocks it: finishing their induction (the Ministry of
    *  Justice check, agreements to sign), current training, a role the
@@ -272,7 +272,7 @@ export type ShiftAction =
    *  accepted as it stands. Signing up then needs them to tick that they
    *  have read it (BookInput), so open the shift rather than book from a
    *  list. `sameDay`: they are already on another shift that day, so it
-   *  cannot be booked until that one is cancelled. Read from app 1.0.10. */
+   *  cannot be booked until that one is cancelled. Read from app 1.0.11. */
   | { kind: "BOOK"; cover: boolean; siteInduction: boolean; sameDay?: SameDayShift };
 
 export type ShiftSummary = {
@@ -690,7 +690,7 @@ export type HarvestPoolInput = { inPool: boolean };
 /** PATCH /api/mobile/profile returns MutationOk. Empty strings clear a field. */
 export type ProfileInput = {
   phone: string;
-  /** Sent from app 1.0.10, as is the postcode. Left out, they are unchanged. */
+  /** Sent from app 1.0.11, as is the postcode. Left out, they are unchanged. */
   streetAddress?: string;
   suburb: string;
   postcode?: string;
@@ -1145,7 +1145,7 @@ export type AdminVolunteerDetail = {
   lastName: string | null;
   email: string;
   phone: string | null;
-  /** Read from app 1.0.10, as is the postcode. */
+  /** Read from app 1.0.11, as is the postcode. */
   streetAddress: string | null;
   suburb: string | null;
   postcode: string | null;
@@ -1203,7 +1203,7 @@ export type RecordTrainingInput = { moduleId: string; completedISO: string; comm
 export type AdminApplication = AdminApplicationSummary & {
   email: string;
   phone: string | null;
-  /** Read from app 1.0.10, as is the postcode. */
+  /** Read from app 1.0.11, as is the postcode. */
   streetAddress: string | null;
   postcode: string | null;
   interests: VolunteerRole[];
@@ -1216,7 +1216,7 @@ export type AdminApplication = AdminApplicationSummary & {
   /** They already have an account. ACTIVE cannot be approved (decline it
    *  and update their profile); INACTIVE and COORDINATOR (a former one) are
    *  brought back as a volunteer, with their history and training.
-   *  VOLUNTEERING (from app 1.0.10): they volunteer already, in the harvest
+   *  VOLUNTEERING (from app 1.0.11): they volunteer already, in the harvest
    *  pool say, and approving adds what they asked for to their account. */
   existing: "ACTIVE" | "INACTIVE" | "COORDINATOR" | "VOLUNTEERING" | null;
 };

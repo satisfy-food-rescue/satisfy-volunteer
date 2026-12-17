@@ -10,7 +10,7 @@ import "server-only";
 // There are two forms. The standard one is for the regular roles, and the
 // Harvest only one (`form: "HARVEST"`) for harvests. People fill in both.
 // Each is its own application, so waitlisting or declining someone for the
-// warehouse never holds up their harvests. App builds before 1.0.10 still
+// warehouse never holds up their harvests. App builds before 1.0.11 still
 // offer harvests on the standard form: that sign-up is split the same way.
 import { z } from "zod";
 import type { SignUpField, SignUpInput } from "@satisfy/core/api";
@@ -40,7 +40,7 @@ export const signUpSchema = z.object({
   lastName: required("Enter your last name.", 60),
   email: z.string("Enter your email address.").trim().min(1, "Enter your email address.").pipe(z.email("Enter a valid email address.")),
   phone: phone("Enter a phone number we can call you on."),
-  // Missing (not blank) from app builds before 1.0.10, which do not ask.
+  // Missing (not blank) from app builds before 1.0.11, which do not ask.
   streetAddress: required("Enter your street address.", 120).optional(),
   suburb: required("Enter your suburb or town.", 60),
   postcode: z.string("Enter your postcode.").trim().min(1, "Enter your postcode.").regex(/^\d{4}$/, "Enter a postcode with 4 digits, like 7400.").optional(),
