@@ -96,7 +96,7 @@ export default async function VolunteersPage({ searchParams }: { searchParams: P
                       <AvatarBadge person={v} size="sm" />
                       <span className="min-w-0">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="font-bold text-ink hover:underline">{fullName(v)}</span>{isFirstAider(v, today) && <FirstAidMark />}{v.role === "ADMIN" && <Chip tone="info" size="sm" icon={ShieldCheck}>Coordinator</Chip>}{v.role === "STAFF" && <Chip tone="info" size="sm" icon={IdCard}>Employee</Chip>}</span>
-                        <span className="block text-xs text-muted-foreground">{[v.suburb, v.birthYear && `aged ${new Date().getFullYear() - v.birthYear}`, v.status !== "ACTIVE" && "inactive"].filter(Boolean).join(" · ")}</span>
+                        <span className="block text-xs text-muted-foreground">{[v.suburb, v.status !== "ACTIVE" && "inactive"].filter(Boolean).join(" · ")}</span>
                       </span>
                     </Link>
                   </td>

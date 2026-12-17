@@ -24,6 +24,8 @@ Sign in with a demo volunteer's email and the password `kai-rescue-demo` (see th
 
 Volunteers sign in the same ways as on the website: a password, Google, Apple, or a passkey. The app asks the server which are on (`GET /api/mobile/auth/config`) and shows only those. Google opens the website's sign-in in the system browser, which hands back to `satisfy://auth`; in development that only works in a simulator on the machine running the web app, with `APP_URL` matching the address the app uses. Apple signs in natively on iOS (`expo-apple-authentication`, with the Sign in with Apple capability from `usesAppleSignIn`) and through the system browser on Android, like Google; on iOS it needs a development or release build, since in Expo Go Apple vouches for Expo Go rather than Satisfy, so the button is hidden there (see DEPLOY.md, step 5). Passkeys need a development or release build (`react-native-passkeys` is native, so Expo Go hides the button) and an HTTPS server that vouches for the app (see DEPLOY.md, step 4).
 
+The sign-in links the website emails (`https://<site>/reset-password?token=...`, from "Forgot your password?" and invites) open the app's own "Choose a password" screen in a release build, through universal links and Android App Links verified against the same files. In development, open one with the app's scheme instead: `xcrun simctl openurl booted "satisfy://reset-password?token=<token>"`. Expo Go drops a link that starts it from closed, so test that in a development build.
+
 Expo Go runs everything except push on Android, which Expo Go no longer supports; the Me tab says so. Push works on a real iPhone in Expo Go, and on both platforms in development and release builds.
 
 ## Checks
@@ -87,7 +89,7 @@ The app is linked to the Expo project `@malinmw/satisfy-volunteers`; its id is i
 Once, before the first preview or production build:
 
 1. Set the API URL (the deployed web app) as an EAS environment variable for each environment you build, for example `npx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://<host> --environment preview --visibility plaintext`. Builds and updates for `preview` or `production` refuse to run without it, because the app would otherwise talk to `localhost`.
-2. `npx eas-cli@latest credentials` sets up signing and the APNs key for push. It asks for your Apple account. For passkeys, give the server the Apple team id and the Android signing fingerprints it shows (DEPLOY.md, step 4).
+2. `npx eas-cli@latest credentials` sets up signing and the APNs key for push. It asks for your Apple account. For passkeys, saved passwords and emailed links, give the server the Apple team id and the Android signing fingerprints it shows, plus Google Play's app signing fingerprint (DEPLOY.md, step 4).
 3. For iPhone test builds, register each test phone with `pnpm devices` (it gives a link to open on the phone). Android test builds install on any phone.
 4. Before the first App Store submission, and whenever Apple asks for information, follow `APP-REVIEW.md` (reviewer account, screen recording, the text for App Review Information).
 5. Both stores need a privacy policy URL before the first submission: enter `https://volunteer.satisfyfoodrescue.org.nz/privacy` in App Store Connect (App Privacy) and in Google Play Console (App content, then Privacy policy). The app links the same page, and the terms of use, from the sign-in screen and Me.

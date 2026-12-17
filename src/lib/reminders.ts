@@ -3,7 +3,7 @@ import { addDays, dateToISO, daysBetween, isoToDate, nzInstant, todayISO } from 
 import { DUE_SOON_DAYS, MOJ_CHECK_URL, MOJ_RENEWAL_DAYS, fullName } from "./domain";
 import { mojExpired, mojRenewalCoordinator, mojRenewalDue, shiftReminder, shiftReminderPush, trainingDueSoon, trainingOverdue, trainingOverdueCoordinator, trainingOverdueStaff } from "./email-templates";
 import { moduleRoles, mojRenewsISO } from "./induction";
-import { ACTIVE_POOL } from "./pool";
+import { ACTIVE_TRAINING } from "./pool";
 import { getSettings } from "./settings";
 import { queueCoordinatorEmail, queueEmail, queueEmailAndPush } from "./emails";
 import { shiftLocation, shiftName } from "./roster";
@@ -148,7 +148,7 @@ export async function runMojReminders(today: string) {
   const { mojCheckRoles } = await getSettings();
   if (mojCheckRoles.length === 0) return { due: 0, expired: 0, checked: 0 };
   const volunteers = await db.volunteer.findMany({
-    where: { ...ACTIVE_POOL, roles: { hasSome: mojCheckRoles }, mojChecks: { some: {} } },
+    where: { ...ACTIVE_TRAINING, roles: { hasSome: mojCheckRoles }, mojChecks: { some: {} } },
     include: { mojChecks: { orderBy: { checkedOn: "desc" }, take: 1 } },
   });
   let due = 0;

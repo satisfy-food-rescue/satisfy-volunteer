@@ -1,7 +1,7 @@
 // The words of the sign-up form, shared so the website (/sign-up) and the
 // native app say the same thing. The rules are the server's
 // (src/lib/applications.ts at the repo root).
-import { HARVEST_ROLE, type VolunteerRole } from "./domain";
+import { HARVEST_ROLE, REGULAR_ROLES, type VolunteerRole } from "./domain";
 
 export const SIGN_UP_INTRO =
   "Help rescue good food for people across Waimakariri, Hurunui and Christchurch City. Tell us a bit about yourself and our volunteer coordinator will be in touch.";
@@ -12,11 +12,16 @@ export const HARVEST_SIGN_UP_TITLE = "Harvest only sign-up";
 export const HARVEST_SIGN_UP_INTRO =
   "Pick spare fruit and vegetables at local orchards, farms and gardens, when it suits you. This form is for harvests only: it does not give you a place at our warehouse or on our pickup routes.";
 
-/** Between the two forms. */
+/** Between the two forms. Harvests have a form of their own, so someone
+ *  who wants both fills in both. */
 export const SIGN_UP_SWITCH = {
-  toHarvest: { lead: "Only want to help at harvests?", action: "Use the Harvest only form" },
-  toStandard: { lead: "Want to help at the warehouse or on the road, with or without harvests?", action: "Use the volunteer form" },
+  toHarvest: { lead: "Want to help at harvests, instead or as well? They have a form of their own.", action: "Use the Harvest only form" },
+  toStandard: { lead: "Want to help at the warehouse or on the road, instead or as well?", action: "Use the volunteer form" },
 } as const;
+
+/** The ways to help the standard form offers: the warehouse and the road.
+ *  Harvests are the Harvest only form's. */
+export const STANDARD_INTERESTS: readonly VolunteerRole[] = REGULAR_ROLES;
 
 export const SIGN_UP_HINT = {
   email: "We will send your sign-in invite here.",

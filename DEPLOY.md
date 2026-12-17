@@ -27,14 +27,14 @@ Without them the Google button is simply hidden, on the website and in the app. 
 
 The native app uses this same web client: it opens the website's Google sign-in in the system browser, which hands back to the app. No iOS or Android OAuth clients are needed.
 
-## 4. Passkeys in the native app (optional)
+## 4. The native app and the website (optional)
 
-Passkeys made on the website work in the app and the other way round, once each platform knows the app belongs to the site:
+Once each platform knows the app belongs to the site, passkeys and saved passwords made on the website work in the app and the other way round (Google Password Manager and iCloud Keychain), and the emailed sign-in links (`/reset-password`, from "Forgot your password?" and invites) open the app where it is installed, from app 1.0.10:
 
-- **iOS**: set `APPLE_TEAM_ID` (Apple Developer > Membership). The site then serves `/.well-known/apple-app-site-association`, and an iOS build made with `EXPO_PUBLIC_API_URL=https://volunteer.satisfyfoodrescue.org.nz` declares `webcredentials:volunteer.satisfyfoodrescue.org.nz`. The App ID needs the Associated Domains capability (EAS turns it on when it syncs capabilities).
-- **Android**: set `ANDROID_CERT_FINGERPRINTS` to the SHA-256 fingerprints of the upload key (`eas credentials`) and of Google Play's app signing key (Play Console > Test and release > App integrity), comma-separated. The site then serves `/.well-known/assetlinks.json` for the package `nz.org.satisfyfoodrescue` (the Android package differs from the iOS bundle id), and the server accepts passkey responses from the app.
+- **iOS**: set `APPLE_TEAM_ID` (Apple Developer > Membership). The site then serves `/.well-known/apple-app-site-association`, and an iOS build made with `EXPO_PUBLIC_API_URL=https://volunteer.satisfyfoodrescue.org.nz` declares `webcredentials:` and `applinks:volunteer.satisfyfoodrescue.org.nz`. The App ID needs the Associated Domains capability (EAS turns it on when it syncs capabilities). Apple caches the file, so a change can take a day to reach phones.
+- **Android**: set `ANDROID_CERT_FINGERPRINTS` to the SHA-256 fingerprints of the upload key (`eas credentials`) and of Google Play's app signing key (Play Console > Test and release > App integrity), comma-separated. Both are needed: an app installed from Play is signed with Google's key, so without it Play installs get neither the saved passwords nor the links. The site then serves `/.well-known/assetlinks.json` for the package `nz.org.satisfyfoodrescue` (the Android package differs from the iOS bundle id), and the server accepts passkey responses from the app. Android checks the file when the app is installed or updated.
 
-Without them the app hides its passkey button and volunteers sign in with a password or Google.
+Without them the app hides its passkey button, volunteers sign in with a password or Google, and the emailed links open the website.
 
 ## 5. Sign in with Apple (optional)
 

@@ -18,6 +18,10 @@ describe("summariseLocks", () => {
     });
   });
 
+  it("names the kinds in the usual order, whatever order the shifts came in", () => {
+    expect(summariseLocks([mh("DRIVERS_ASSISTANT", "driver help"), mh("WAREHOUSE", "sorting")])?.reasons).toEqual(["Complete the Manual Handling refresher to book sorting and driver help shifts."]);
+  });
+
   it("offers the volunteer's own step before asking for a role", () => {
     const s = summariseLocks([role("VOLUNTEER_DRIVER", "Volunteer driver"), mh("DRIVERS_ASSISTANT", "driver help")]);
     expect(s).toMatchObject({ fix: "training", moduleCode: "MANUAL_HANDLING", rolesOnly: false });
@@ -32,7 +36,7 @@ describe("summariseLocks", () => {
 
   it("makes missing roles one quiet sentence", () => {
     expect(summariseLocks([role("VOLUNTEER_DRIVER", "Volunteer driver"), role("DRIVERS_ASSISTANT", "Driver help"), role("SITE_SUPPORT", "Site support")])).toEqual({
-      reasons: ["Volunteer driver, driver help and site support shifts need a role you don't have yet."],
+      reasons: ["Site support, volunteer driver and driver help shifts need a role you don't have yet."],
       fix: "role",
       moduleCode: null,
       rolesOnly: true,

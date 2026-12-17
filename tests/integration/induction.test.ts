@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import * as mailer from "@/lib/mailer";
 import { addDays, addMonths, formatDate, isoToDate, todayISO } from "@/lib/dates";
-import { recordMojCheck, saveMojRoles } from "@/lib/induction-admin";
+import { endGoLiveGrace, recordMojCheck, saveMojRoles, startGoLiveGrace } from "@/lib/induction-admin";
 import { publishVersion, saveDocument } from "@/lib/document-admin";
 import { inductionFor } from "@/lib/induction-data";
 import { agreementsFor, resourcesFor } from "@/lib/documents";
@@ -68,6 +68,30 @@ describe("induction", () => {
 
     expect(await completeOnlineModule(jess, online.id)).toMatchObject({ ok: true });
     expect(await bookShift(jess, shift.id)).toMatchObject({ ok: true });
+  });
+
+  it("lets everyone already here train and book for two months at go-live, without a check or new training", async () => {
+    const jess = await makeVolunteer({ firstName: "Jess" });
+    await saveMojRoles({ roles: ["WAREHOUSE"] });
+    const shift = await warehouseShift();
+    const online = await db.trainingModule.create({ data: { code: "MH", name: "Manual Handling", description: "", requiredRoles: ["WAREHOUSE"], delivery: "ONLINE_CONFIRM", content: "Lift with your legs." } });
+    expect(await bookShift(jess, shift.id)).toMatchObject({ ok: false, error: "We need to see your Ministry of Justice check first" });
+
+    const until = addMonths(today, 2);
+    expect(await startGoLiveGrace()).toEqual({ ok: true, message: `Started. Everyone already here has until ${formatDate(until)} for their Ministry of Justice check and training.` });
+    expect((await inductionFor(jess)).moj).toMatchObject({ status: "NEEDED", dueISO: until });
+    expect(await db.trainingModule.findUniqueOrThrow({ where: { id: online.id } })).toMatchObject({ graceFrom: isoToDate(today), graceUntil: isoToDate(until), graceRoles: ["WAREHOUSE"] });
+    expect(await completeOnlineModule(jess, online.id)).toMatchObject({ ok: true });
+    await db.trainingRecord.deleteMany();
+    expect(await bookShift(jess, shift.id)).toMatchObject({ ok: true });
+
+    // Someone who joins afterwards is not covered.
+    const later = await db.volunteer.create({ data: { firstName: "Later", email: "later@example.org", roles: ["WAREHOUSE"], joinedAt: isoToDate(addDays(today, 1)) } });
+    expect((await inductionFor(later)).moj.dueISO).toBeNull();
+
+    expect(await endGoLiveGrace()).toMatchObject({ ok: true });
+    expect((await inductionFor(jess)).moj.dueISO).toBeNull();
+    expect(await db.trainingModule.findUniqueOrThrow({ where: { id: online.id } })).toMatchObject({ graceFrom: null, graceUntil: null });
   });
 
   it("runs training stages in order", async () => {

@@ -33,6 +33,7 @@ export function DatePicker({
   max,
   placeholder = "Pick a date",
   className,
+  dropdowns = false,
   "aria-label": ariaLabel,
 }: {
   id?: string
@@ -43,6 +44,10 @@ export function DatePicker({
   max?: string
   placeholder?: string
   className?: string
+  /** Month and year as dropdowns, for a date that may be years back (the
+   *  date on a Ministry of Justice check), instead of paging month by month.
+   *  They run from `min` to `max`. */
+  dropdowns?: boolean
   "aria-label"?: string
 }) {
   const [open, setOpen] = React.useState(false)
@@ -76,7 +81,8 @@ export function DatePicker({
           mode="single"
           weekStartsOn={1}
           selected={selected}
-          defaultMonth={selected ?? (min ? isoToLocal(min) : undefined)}
+          defaultMonth={selected ?? (dropdowns && max ? isoToLocal(max) : min ? isoToLocal(min) : undefined)}
+          {...(dropdowns ? { captionLayout: "dropdown" as const, startMonth: min ? isoToLocal(min) : undefined, endMonth: max ? isoToLocal(max) : undefined } : {})}
           disabled={disabled}
           onSelect={(d) => {
             if (!d) return

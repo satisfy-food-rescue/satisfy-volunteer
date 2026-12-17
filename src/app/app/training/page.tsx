@@ -120,6 +120,8 @@ export default async function TrainingPage() {
               const online = s.module.delivery === "ONLINE_CONFIRM";
               const lock = locks.get(s.module.id) ?? null;
               const actionable = s.status !== "COMPLETE" && !lock;
+              // Done before: open to read again.
+              const readable = online && !s.module.inDevelopment && s.record !== null;
               // The induction banner above already says the modules open once
               // it is done, so a row locked by it does not repeat that.
               const lockLine =
@@ -161,10 +163,10 @@ export default async function TrainingPage() {
                       {lockLine}
                     </p>
                   )}
-                  {actionable && (
+                  {(actionable || readable) && (
                     <p className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-teal group-hover:underline">
                       {online ? <BookOpen className="size-4" aria-hidden /> : <CalendarDays className="size-4" aria-hidden />}
-                      {online ? "Complete it online" : "Book a session below"}
+                      {!online ? "Book a session below" : actionable ? "Complete it online" : "Read it again"}
                       <ChevronRight className="size-4" aria-hidden />
                     </p>
                   )}
@@ -172,7 +174,7 @@ export default async function TrainingPage() {
               );
               return (
                 <li key={s.module.id}>
-                  {actionable ? (
+                  {actionable || readable ? (
                     <Link href={online ? `/app/training/${s.module.code}` : "#sessions"} className="group block h-full rounded-2xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-teal/60">
                       {Inner}
                     </Link>

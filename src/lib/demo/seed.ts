@@ -87,7 +87,6 @@ type VolSpec = {
   key?: string;
   first: string;
   last: string | null;
-  born: number;
   roles: VolunteerRole[];
   slots?: { template: string; weekday: number; frequency?: RegularFrequency; weekOfMonth?: number }[];
   lastMinute?: boolean;
@@ -118,74 +117,74 @@ const HV = "harvest";
 const LOBURN_INDUCTION = "Sample wording for the demo.\n\nPark on the grass by the gate and walk up the drive; the owners' dogs are friendly but stay out of the paddock with the ram.\n\nThe first aid kit and water are in the shed by the house. Your harvest lead has the owners' number.\n\nOnly use the orchard ladders the lead hands out, on firm, level ground, and never stand on the top two rungs.\n\nWear a hat and sunscreen, drink water every half hour, and tell the lead if you feel unwell.";
 
 const VOLUNTEERS: VolSpec[] = [
-  { key: "phillipa", first: "Phillipa", last: null, born: 1978, roles: ["WAREHOUSE"], admin: true, joinedYearsAgo: 3 },
+  { key: "phillipa", first: "Phillipa", last: null, roles: ["WAREHOUSE"], admin: true, joinedYearsAgo: 3 },
   // Monday warehouse
-  { first: "Brian", last: "Tweedie", born: 1954, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 6 },
-  { first: "Judith", last: "Alcock", born: 1958, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 3 }], joinedYearsAgo: 4 },
-  { first: "Rangi", last: "Parata", born: 1961, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 4 }], joinedYearsAgo: 2 },
-  { first: "Sue", last: "Hollander", born: 1956, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 7 },
-  { first: "Peter", last: "Mackintosh", born: 1950, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 9, firstAidDaysAgo: 800, notes: "Prefers the weighing station. Bad knee, avoid heavy lifting." },
-  { first: "Lesley", last: "Cunningham", lastMinute: true, born: 1963, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 5 }], joinedYearsAgo: 1 },
+  { first: "Brian", last: "Tweedie", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 6 },
+  { first: "Judith", last: "Alcock", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 3 }], joinedYearsAgo: 4 },
+  { first: "Rangi", last: "Parata", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 4 }], joinedYearsAgo: 2 },
+  { first: "Sue", last: "Hollander", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 7 },
+  { first: "Peter", last: "Mackintosh", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }], joinedYearsAgo: 9, firstAidDaysAgo: 800, notes: "Prefers the weighing station. Bad knee, avoid heavy lifting." },
+  { first: "Lesley", last: "Cunningham", lastMinute: true, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 1 }, { template: W, weekday: 5 }], joinedYearsAgo: 1 },
   // Tuesday warehouse
-  { key: "margaret", first: "Margaret", last: "Fairweather", born: 1958, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }, { template: W, weekday: 4 }], joinedYearsAgo: 5, firstAidDaysAgo: 210, notes: "Great with new volunteers. Happy to buddy inductees." },
-  { first: "Graham", last: "Lister", born: 1952, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 8 },
-  { first: "Hine", last: "Tauwhare", born: 1966, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 2 },
-  { first: "Wendy", last: "Bruce", born: 1959, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 3 },
-  { first: "Alan", last: "Prebble", born: 1955, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 6 },
-  { first: "Carol", last: "Dunlop", born: 1957, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 4 },
+  { key: "margaret", first: "Margaret", last: "Fairweather", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }, { template: W, weekday: 4 }], joinedYearsAgo: 5, firstAidDaysAgo: 210, notes: "Great with new volunteers. Happy to buddy inductees." },
+  { first: "Graham", last: "Lister", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 8 },
+  { first: "Hine", last: "Tauwhare", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 2 },
+  { first: "Wendy", last: "Bruce", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 3 },
+  { first: "Alan", last: "Prebble", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 6 },
+  { first: "Carol", last: "Dunlop", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 2 }], joinedYearsAgo: 4 },
   // Wednesday warehouse
-  { first: "Colin", last: "Baxter", born: 1951, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 9 },
-  { first: "Kathy", last: "Moriarty", born: 1960, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 2 },
-  { first: "Te Aroha", last: "Waaka", lastMinute: true, born: 1975, roles: ["WAREHOUSE", "HARVEST"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 1, firstAidDaysAgo: 120 },
-  { first: "Dennis", last: "Ford", born: 1953, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 5 },
-  { first: "Pauline", last: "Hewitt", born: 1956, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 7 },
+  { first: "Colin", last: "Baxter", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 9 },
+  { first: "Kathy", last: "Moriarty", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 2 },
+  { first: "Te Aroha", last: "Waaka", lastMinute: true, roles: ["WAREHOUSE", "HARVEST"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 1, firstAidDaysAgo: 120 },
+  { first: "Dennis", last: "Ford", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 5 },
+  { first: "Pauline", last: "Hewitt", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 3 }], joinedYearsAgo: 7 },
   // Thursday warehouse
-  { first: "Barbara", last: "Kemp", born: 1954, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 4 }], joinedYearsAgo: 6 },
-  { first: "Mike", last: "Sutherland", born: 1949, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 4 }], joinedYearsAgo: 10 },
-  { first: "Anne", last: "Whitfield", born: 1962, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 4 }], joinedYearsAgo: 3 },
-  { first: "Sione", last: "Tuilagi", lastMinute: true, born: 1980, roles: ["WAREHOUSE", "HARVEST"], slots: [{ template: W, weekday: 4 }], joinedYearsAgo: 1 },
+  { first: "Barbara", last: "Kemp", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 4 }], joinedYearsAgo: 6 },
+  { first: "Mike", last: "Sutherland", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 4 }], joinedYearsAgo: 10 },
+  { first: "Anne", last: "Whitfield", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 4 }], joinedYearsAgo: 3 },
+  { first: "Sione", last: "Tuilagi", lastMinute: true, roles: ["WAREHOUSE", "HARVEST"], slots: [{ template: W, weekday: 4 }], joinedYearsAgo: 1 },
   // Friday warehouse
-  { first: "Ngaire", last: "Puketapu", born: 1957, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 4 },
-  { first: "Frank", last: "Doyle", born: 1948, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 9 },
-  { first: "Robyn", last: "Ashworth", born: 1959, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5, frequency: "MONTHLY", weekOfMonth: 1 }], joinedYearsAgo: 2, availability: "The first Friday of the month; looks after her grandchildren the rest." },
-  { first: "Kevin", last: "Marshall", born: 1955, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5, frequency: "FORTNIGHTLY" }], joinedYearsAgo: 5, availability: "Every second Friday; shares a car with his brother." },
-  { first: "Liz", last: "Stratford", born: 1968, roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 1 },
+  { first: "Ngaire", last: "Puketapu", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 4 },
+  { first: "Frank", last: "Doyle", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 9 },
+  { first: "Robyn", last: "Ashworth", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5, frequency: "MONTHLY", weekOfMonth: 1 }], joinedYearsAgo: 2, availability: "The first Friday of the month; looks after her grandchildren the rest." },
+  { first: "Kevin", last: "Marshall", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5, frequency: "FORTNIGHTLY" }], joinedYearsAgo: 5, availability: "Every second Friday; shares a car with his brother." },
+  { first: "Liz", last: "Stratford", roles: ["WAREHOUSE"], slots: [{ template: W, weekday: 5 }], joinedYearsAgo: 1 },
   // Driver help, Rangiora / Kaiapoi route
-  { first: "Trevor", last: "Hansen", born: 1952, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 1 }], joinedYearsAgo: 7 },
-  { first: "Moana", last: "Rikihana", lastMinute: true, born: 1970, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 2 }], joinedYearsAgo: 2 },
-  { key: "tony", first: "Tony", last: "Ratana", born: 1963, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 3 }], joinedYearsAgo: 3, notes: "Knows the Kaiapoi stores well. Sometimes covers Fridays." },
-  { first: "Ian", last: "Carmichael", born: 1954, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 4 }], joinedYearsAgo: 5 },
-  { first: "Debbie", last: "Ryan", born: 1965, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 5 }], joinedYearsAgo: 4 },
+  { first: "Trevor", last: "Hansen", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 1 }], joinedYearsAgo: 7 },
+  { first: "Moana", last: "Rikihana", lastMinute: true, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 2 }], joinedYearsAgo: 2 },
+  { key: "tony", first: "Tony", last: "Ratana", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 3 }], joinedYearsAgo: 3, notes: "Knows the Kaiapoi stores well. Sometimes covers Fridays." },
+  { first: "Ian", last: "Carmichael", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 4 }], joinedYearsAgo: 5 },
+  { first: "Debbie", last: "Ryan", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_RK, weekday: 5 }], joinedYearsAgo: 4 },
   // Driver help, Christchurch North route
-  { first: "Gary", last: "Pemberton", born: 1950, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 1 }], joinedYearsAgo: 8 },
-  { first: "Heather", last: "Lowe", born: 1958, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 2 }], joinedYearsAgo: 6 },
-  { first: "Wiremu", last: "Kahui", born: 1972, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 3 }], joinedYearsAgo: 2, firstAidDaysAgo: 60 },
-  { first: "Rachel", last: "Simmons", lastMinute: true, born: 1983, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 4 }], joinedYearsAgo: 1 },
-  { first: "Norm", last: "Blackwell", born: 1947, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 5 }], joinedYearsAgo: 9 },
+  { first: "Gary", last: "Pemberton", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 1 }], joinedYearsAgo: 8 },
+  { first: "Heather", last: "Lowe", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 2 }], joinedYearsAgo: 6 },
+  { first: "Wiremu", last: "Kahui", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 3 }], joinedYearsAgo: 2, firstAidDaysAgo: 60 },
+  { first: "Rachel", last: "Simmons", lastMinute: true, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 4 }], joinedYearsAgo: 1 },
+  { first: "Norm", last: "Blackwell", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_CN, weekday: 5 }], joinedYearsAgo: 9 },
   // Hurunui route: fully volunteer-driven, Tuesday and Thursday
-  { first: "Doug", last: "Fleming", born: 1953, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], slots: [{ template: VD_HU, weekday: 2 }], joinedYearsAgo: 6 },
-  { first: "Jan", last: "Ravenscroft", born: 1956, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], slots: [{ template: VD_HU, weekday: 4 }], joinedYearsAgo: 4 },
-  { first: "Steve", last: "Kirkwood", lastMinute: true, born: 1958, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], joinedYearsAgo: 3, availability: "Flexible most weekday mornings. Happy to be called last-minute.", notes: "Backup driver for the Hurunui route." },
-  { first: "Pat", last: "Whyte", born: 1951, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_HU, weekday: 2 }], joinedYearsAgo: 5 },
-  { first: "Mere", last: "Tainui", born: 1960, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_HU, weekday: 4 }], joinedYearsAgo: 3 },
+  { first: "Doug", last: "Fleming", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], slots: [{ template: VD_HU, weekday: 2 }], joinedYearsAgo: 6 },
+  { first: "Jan", last: "Ravenscroft", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], slots: [{ template: VD_HU, weekday: 4 }], joinedYearsAgo: 4 },
+  { first: "Steve", last: "Kirkwood", lastMinute: true, roles: ["WAREHOUSE", "DRIVERS_ASSISTANT", "VOLUNTEER_DRIVER"], joinedYearsAgo: 3, availability: "Flexible most weekday mornings. Happy to be called last-minute.", notes: "Backup driver for the Hurunui route." },
+  { first: "Pat", last: "Whyte", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_HU, weekday: 2 }], joinedYearsAgo: 5 },
+  { first: "Mere", last: "Tainui", roles: ["WAREHOUSE", "DRIVERS_ASSISTANT"], slots: [{ template: DA_HU, weekday: 4 }], joinedYearsAgo: 3 },
   // Harvest pool only
-  { key: "emma", first: "Emma", last: "Whitcombe", born: 1992, roles: ["HARVEST"], joinedYearsAgo: 1, availability: "Weekends and school holidays for harvests." },
-  { first: "Josh", last: "Tairoa", born: 1988, roles: ["HARVEST"], joinedYearsAgo: 2, availability: "Saturdays." },
-  { first: "Fiona", last: "Grant", lastMinute: true, born: 1971, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 4, firstAidDaysAgo: 400 },
-  { first: "Ravi", last: "Naidoo", lastMinute: true, born: 1979, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 1 },
+  { key: "emma", first: "Emma", last: "Whitcombe", roles: ["HARVEST"], joinedYearsAgo: 1, availability: "Weekends and school holidays for harvests." },
+  { first: "Josh", last: "Tairoa", roles: ["HARVEST"], joinedYearsAgo: 2, availability: "Saturdays." },
+  { first: "Fiona", last: "Grant", lastMinute: true, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 4, firstAidDaysAgo: 400 },
+  { first: "Ravi", last: "Naidoo", lastMinute: true, roles: ["WAREHOUSE", "HARVEST"], joinedYearsAgo: 1 },
   // In training: a harvest volunteer who started training for a regular role
   // last week, and a newcomer half way through the stages (T3 marked not
   // applicable, as she did it at another food rescue).
-  { first: "Kiri", last: "Tawhiri", born: 1990, roles: ["TRAINING", "HARVEST"], joinedYearsAgo: 1, training: { sinceDays: 8, stagesDone: 0 }, availability: "Weekday mornings now the kids are at school." },
-  { first: "Grace", last: "Liu", born: 1997, roles: ["TRAINING"], joinedDaysAgo: 40, training: { sinceDays: 40, stagesDone: 2 }, availability: "Monday and Wednesday mornings." },
+  { first: "Kiri", last: "Tawhiri", roles: ["TRAINING", "HARVEST"], joinedYearsAgo: 1, training: { sinceDays: 8, stagesDone: 0 }, availability: "Weekday mornings now the kids are at school." },
+  { first: "Grace", last: "Liu", roles: ["TRAINING"], joinedDaysAgo: 40, training: { sinceDays: 40, stagesDone: 2 }, availability: "Monday and Wednesday mornings." },
   // Employees: the warehouse supervisor and the two staff drivers volunteers
   // work alongside. Dave runs the van loading session, Kim the manual
   // handling refresher.
-  { key: "dave", first: "Dave", last: "Hollis", born: 1971, roles: ["STAFF"], staff: [{ template: DA_RK, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 4, firstAidDaysAgo: 300 },
-  { first: "Kim", last: "Brosnan", born: 1980, roles: ["STAFF"], staff: [{ template: W, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 3, firstAidDaysAgo: 500 },
-  { first: "Sam", last: "Tamatea", born: 1987, roles: ["STAFF"], staff: [{ template: DA_CN, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 2 },
+  { key: "dave", first: "Dave", last: "Hollis", roles: ["STAFF"], staff: [{ template: DA_RK, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 4, firstAidDaysAgo: 300 },
+  { first: "Kim", last: "Brosnan", roles: ["STAFF"], staff: [{ template: W, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 3, firstAidDaysAgo: 500 },
+  { first: "Sam", last: "Tamatea", roles: ["STAFF"], staff: [{ template: DA_CN, weekdays: [1, 2, 3, 4, 5] }], joinedYearsAgo: 2 },
   // Brand-new volunteer, signed up on the website and approved two days ago, no training yet
-  { key: "jess", first: "Jess", last: "Moorhouse", born: 2001, roles: ["TRAINING"], joinedYearsAgo: 0, availability: "Tuesday and Thursday mornings during uni term." },
+  { key: "jess", first: "Jess", last: "Moorhouse", roles: ["TRAINING"], joinedYearsAgo: 0, availability: "Tuesday and Thursday mornings during uni term." },
 ];
 
 // ---------------------------------------------------------------------------
@@ -293,7 +292,6 @@ export async function seedDemo() {
         email,
         phone: phone(),
         ...address(pick(SUBURBS)),
-        birthYear: v.born,
         role: v.admin ? "ADMIN" : v.staff ? "STAFF" : "VOLUNTEER",
         passwordHash: v.key ? personaPassword : null,
         emailVerifiedAt: v.key ? joined : null,
@@ -747,13 +745,13 @@ export async function seedDemo() {
   // Applications -------------------------------------------------------------
   await db.application.createMany({
     data: [
-      { firstName: "Aroha", lastName: "Ngata", email: "aroha.ngata@example.nz", phone: phone(), ...address("Kaiapoi"), birthYear: 1969, emergencyName: "Hemi Ngata", emergencyPhone: phone(), interests: ["WAREHOUSE", "DRIVERS_ASSISTANT"], availability: "Monday, Wednesday and Friday mornings", message: "Recently retired from the DHB and keen to do something practical for the community. I have a full licence and do not mind early starts.", source: "APP", submittedAt: nzInstant(addDays(TODAY, -1), "19:42") },
-      { firstName: "Callum", lastName: "Reid", email: "callum.reid@example.nz", phone: phone(), ...address("Rangiora"), birthYear: 1996, emergencyName: "Isla Reid", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesdays and Thursdays before 1pm", message: "Shift worker at the hospital, free most weekday mornings. Heard about you through Thrive Church.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -3), "08:15") },
-      { firstName: "Priya", lastName: "Sharma", email: "priya.sharma@example.nz", phone: phone(), ...address("Pegasus"), birthYear: 1985, emergencyName: "Arjun Sharma", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Any weekday morning while the kids are at school", message: null, source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -6), "13:05") },
-      { firstName: "Jess", lastName: "Moorhouse", email: jess.email, phone: phone(), ...address("Rangiora"), birthYear: 2001, emergencyName: "Sue Moorhouse", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesday and Thursday mornings during uni term", message: "Studying environmental science at Lincoln, want to help reduce food waste locally.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -5), "17:30"), status: "APPROVED", reviewedAt: nzInstant(addDays(TODAY, -2), "09:10"), volunteerId: jess.id },
+      { firstName: "Aroha", lastName: "Ngata", email: "aroha.ngata@example.nz", phone: phone(), ...address("Kaiapoi"), emergencyName: "Hemi Ngata", emergencyPhone: phone(), interests: ["WAREHOUSE", "DRIVERS_ASSISTANT"], availability: "Monday, Wednesday and Friday mornings", message: "Recently retired from the DHB and keen to do something practical for the community. I have a full licence and do not mind early starts.", source: "APP", submittedAt: nzInstant(addDays(TODAY, -1), "19:42") },
+      { firstName: "Callum", lastName: "Reid", email: "callum.reid@example.nz", phone: phone(), ...address("Rangiora"), emergencyName: "Isla Reid", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesdays and Thursdays before 1pm", message: "Shift worker at the hospital, free most weekday mornings. Heard about you through Thrive Church.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -3), "08:15") },
+      { firstName: "Priya", lastName: "Sharma", email: "priya.sharma@example.nz", phone: phone(), ...address("Pegasus"), emergencyName: "Arjun Sharma", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Any weekday morning while the kids are at school", message: null, source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -6), "13:05") },
+      { firstName: "Jess", lastName: "Moorhouse", email: jess.email, phone: phone(), ...address("Rangiora"), emergencyName: "Sue Moorhouse", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Tuesday and Thursday mornings during uni term", message: "Studying environmental science at Lincoln, want to help reduce food waste locally.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -5), "17:30"), status: "APPROVED", reviewedAt: nzInstant(addDays(TODAY, -2), "09:10"), volunteerId: jess.id },
       // On the waiting list: no Wednesday warehouse place yet.
-      { firstName: "Hannah", lastName: "Brooks", email: "hannah.brooks@example.nz", phone: phone(), ...address("Woodend"), birthYear: 1979, emergencyName: "Tom Brooks", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Wednesday mornings only", message: "I work part time and Wednesdays are my day off.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -16), "20:05"), status: "WAITLISTED", reviewedAt: nzInstant(addDays(TODAY, -14), "10:30") },
-      { firstName: "Mark", lastName: "Eldridge", email: "mark.eldridge@example.nz", phone: phone(), ...address("Christchurch Central"), birthYear: 1990, emergencyName: "Kate Eldridge", emergencyPhone: phone(), interests: ["VOLUNTEER_DRIVER"], availability: "Weekends only", message: "Only free on weekends.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -12), "21:00"), status: "DECLINED", reviewedAt: nzInstant(addDays(TODAY, -10), "10:00"), reviewNote: "Weekend-only availability; we operate Monday to Friday. Suggested the harvest pool and Christchurch City Mission." },
+      { firstName: "Hannah", lastName: "Brooks", email: "hannah.brooks@example.nz", phone: phone(), ...address("Woodend"), emergencyName: "Tom Brooks", emergencyPhone: phone(), interests: ["WAREHOUSE"], availability: "Wednesday mornings only", message: "I work part time and Wednesdays are my day off.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -16), "20:05"), status: "WAITLISTED", reviewedAt: nzInstant(addDays(TODAY, -14), "10:30") },
+      { firstName: "Mark", lastName: "Eldridge", email: "mark.eldridge@example.nz", phone: phone(), ...address("Christchurch Central"), emergencyName: "Kate Eldridge", emergencyPhone: phone(), interests: ["VOLUNTEER_DRIVER"], availability: "Weekends only", message: "Only free on weekends.", source: "WEBSITE", submittedAt: nzInstant(addDays(TODAY, -12), "21:00"), status: "DECLINED", reviewedAt: nzInstant(addDays(TODAY, -10), "10:00"), reviewNote: "Weekend-only availability; we operate Monday to Friday. Suggested the harvest pool and Christchurch City Mission." },
     ],
   });
 

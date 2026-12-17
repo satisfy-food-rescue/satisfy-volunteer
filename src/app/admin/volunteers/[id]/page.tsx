@@ -7,12 +7,11 @@ import { requireAdmin } from "@/lib/session";
 import { shiftName, shiftTypeShortName } from "@/lib/roster";
 import { db } from "@/lib/db";
 import { addDays, dateToISO, formatDate, isWeekday, formatDay, formatDayRange, formatInstant, formatInstantRange, formatTenure, formatTimeRange, todayISO } from "@/lib/dates";
-import { INITIAL_VISIT_CODE, ROLE_LABEL, ROLE_SHORT, fullAddress, fullName, inHarvestPool, inTraining, consentLabel } from "@/lib/domain";
+import { INITIAL_VISIT_CODE, ROLE_LABEL, fullAddress, fullName, inHarvestPool, inTraining, consentLabel } from "@/lib/domain";
 import { roleTenures } from "@/lib/roles";
 import { inductionFor } from "@/lib/induction-data";
 import { getSettings } from "@/lib/settings";
-import { MOJ_STATUS_LABEL, type MojStatus } from "@/lib/induction";
-import { RecordMojCheckButton, RemoveMojCheckButton } from "@/components/admin/induction-controls";
+import { MojCheckRow } from "@/components/admin/moj-check-row";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip, TrainingChip } from "@/components/shared/status-chip";
@@ -100,7 +99,7 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
         <div className="min-w-0 flex-1">
           <h1 className="text-3xl text-ink @4xl/admin:text-4xl">{fullName(v)}</h1>
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-soft">
-            {v.suburb && <span className="inline-flex items-center gap-1"><MapPin className="size-4 text-sky" aria-hidden />{v.suburb}{v.birthYear ? `, aged ${new Date().getFullYear() - v.birthYear}` : ""}</span>}
+            {v.suburb && <span className="inline-flex items-center gap-1"><MapPin className="size-4 text-sky" aria-hidden />{v.suburb}</span>}
             {v.phone && <span className="inline-flex items-center gap-1 tabular"><Phone className="size-4 text-sky" aria-hidden />{v.phone}</span>}
             <span className="inline-flex items-center gap-1"><Mail className="size-4 text-sky" aria-hidden />{v.email}</span>
           </p>
@@ -153,31 +152,8 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
               {induction.complete ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-status-good"><CheckCircle2 className="size-4" aria-hidden /> Complete</span> : <span className="text-sm font-semibold text-status-info">{induction.outstanding} to do before training</span>}
             </div>
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-              <li className="flex flex-wrap items-start gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-ink">Ministry of Justice check</p>
-                  <p className="text-xs text-muted-foreground">
-                    {induction.moj.required ? `Needed for ${induction.moj.roles.map((r) => ROLE_SHORT[r].toLowerCase()).join(" and ")}` : settings.mojCheckRoles.length === 0 ? "Not required yet: turn it on in Induction" : "Not needed for their roles"} · renewed every three years
-                  </p>
-                  {v.mojChecks.length > 0 ? (
-                    <ul className="mt-1.5 flex flex-col gap-0.5">
-                      {v.mojChecks.map((c, i) => {
-                        const iso = dateToISO(c.checkedOn);
-                        return (
-                          <li key={c.id} className={cn("flex items-center gap-2 text-sm tabular", i > 0 && "text-muted-foreground")}>
-                            <span className="min-w-0 flex-1">Dated {formatDate(iso)}{i === 0 && induction.moj.renewsISO ? `, ${induction.moj.status === "EXPIRED" ? "ran out" : "renews"} ${formatDate(induction.moj.renewsISO)}` : ""}{c.recordedBy ? ` · recorded by ${c.recordedBy.firstName}` : ""}{c.note ? ` · ${c.note}` : ""}</span>
-                            <RemoveMojCheckButton checkId={c.id} label={formatDate(iso)} />
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className="mt-1 text-sm text-ink-soft">Nothing recorded yet.</p>
-                  )}
-                </div>
-                {induction.moj.status !== "CURRENT" && <MojChip status={induction.moj.status} mojOn={settings.mojCheckRoles.length > 0} hasCheck={v.mojChecks.length > 0} />}
-                {induction.moj.status !== "CURRENT" && v.status !== "DELETED" && <RecordMojCheckButton volunteer={{ id: v.id, firstName: v.firstName }} today={today} renewing={v.mojChecks.length > 0} />}
-                {induction.moj.status === "CURRENT" && <Chip tone="good" size="sm" icon={CheckCircle2}>Current</Chip>}
+              <li>
+                <MojCheckRow person={v} checks={v.mojChecks} moj={induction.moj} mojCheckRoles={settings.mojCheckRoles} today={today} />
               </li>
               {induction.agreements.filter((a) => a.required).map((a) => (
                 <li key={a.document.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -368,7 +344,3 @@ export default async function VolunteerProfilePage({ params, searchParams }: { p
   );
 }
 
-function MojChip({ status, mojOn, hasCheck }: { status: MojStatus; mojOn: boolean; hasCheck: boolean }) {
-  const tone = status === "EXPIRED" ? "bad" : status === "RENEWAL_DUE" ? "warn" : status === "NEEDED" ? "info" : "muted";
-  return <Chip tone={tone} size="sm">{status !== "NOT_REQUIRED" ? MOJ_STATUS_LABEL[status] : mojOn ? "Not needed" : hasCheck ? "Ran out" : "Not recorded"}</Chip>;
-}
