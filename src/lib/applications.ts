@@ -1,20 +1,22 @@
 import "server-only";
 // Signing up to volunteer, shared by the website's /sign-up action and the
 // native app's POST /api/mobile/apply so both follow the same rules. Signing
-// up sends an application to the coordinator, and approving it (approveSignUp,
-// from Admin > Applications) creates the account. The exception is someone
-// who signs up for harvests alone: they are approved straight away into the
-// harvest pool, as harvest volunteers need no interview or in-person training.
+// up for the regular roles (the warehouse and the road) sends an application
+// to the coordinator, and approving it (approveSignUp, from Admin >
+// Applications) creates the account. Harvests are different: they are
+// approved straight away into the harvest pool, as harvest volunteers need no
+// interview or in-person training.
 //
-// There are two forms. The standard one offers every way to help, harvests
-// included. The Harvest only one (`form: "HARVEST"`) is for harvests alone.
-// People fill in both, so neither undoes the other: see addHarvests().
+// There are two forms. The standard one is for the regular roles, and the
+// Harvest only one (`form: "HARVEST"`) for harvests. People fill in both.
+// Each is its own application, so waitlisting or declining someone for the
+// warehouse never holds up their harvests. App builds before 1.0.10 still
+// offer harvests on the standard form: that sign-up is split the same way.
 import { z } from "zod";
 import type { SignUpField, SignUpInput } from "@satisfy/core/api";
 import type { Application, Prisma, Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
-import { todayISO } from "./dates";
-import { HARVEST_ROLE, ROLE_LABEL, SHIFT_KINDS, TRAINING_ROLE, fullName, harvestOnly as volunteersForHarvestOnly, isRegularRole, normaliseEmail, sortRoles, type ApplicationSource, type VolunteerRole } from "./domain";
+import { HARVEST_ROLE, REGULAR_ROLES, ROLE_LABEL, SHIFT_KINDS, TRAINING_ROLE, fullName, harvestOnly as volunteersForHarvestOnly, isRegularRole, normaliseEmail, sortRoles, type ApplicationSource, type VolunteerRole } from "./domain";
 import { changeRoles, openRolePeriods } from "./roles";
 import { sendSignInLink } from "./auth";
 import type { ActionResult } from "./volunteer-actions";
@@ -42,13 +44,6 @@ export const signUpSchema = z.object({
   streetAddress: required("Enter your street address.", 120).optional(),
   suburb: required("Enter your suburb or town.", 60),
   postcode: z.string("Enter your postcode.").trim().min(1, "Enter your postcode.").regex(/^\d{4}$/, "Enter a postcode with 4 digits, like 7400.").optional(),
-  birthYear: z
-    .number("Enter the year you were born, like 1985.")
-    .int("Enter the year you were born, like 1985.")
-    .min(1900, "Enter the year you were born, like 1985.")
-    .refine((y) => y <= Number(todayISO().slice(0, 4)), "Enter the year you were born, like 1985.")
-    .nullable()
-    .default(null),
   interests: z.array(z.enum(SHIFT_KINDS, "Choose from the ways to help listed."), "Choose at least one way you would like to help.").min(1, "Choose at least one way you would like to help."),
   availability: required("Tell us when you are usually free.", 300),
   emergencyName: required("Enter your emergency contact's name.", 80),
@@ -109,58 +104,88 @@ export async function submitSignUp(raw: unknown, source: ApplicationSource, ip: 
     streetAddress: d.streetAddress,
     suburb: d.suburb,
     postcode: d.postcode,
-    birthYear: d.birthYear,
     emergencyName: d.emergencyName,
     emergencyPhone: d.emergencyPhone,
   };
-  const details = { ...contact, interests: sortRoles(d.interests), availability: d.availability, message: d.message || null };
-  // Someone correcting their details: keep their place in the queue (or on
-  // the waitlist) and do not tell the coordinator twice.
-  const waiting = await db.application.findFirst({ where: { email, status: { in: ["PENDING", "WAITLISTED"] } }, orderBy: { submittedAt: "desc" } });
-  if (waiting) {
-    if (harvestForm && waiting.interests.some(isRegularRole)) await addHarvests(waiting, contact, { availability: d.availability, message: d.message }, source);
-    else await db.application.update({ where: { id: waiting.id }, data: details });
-    return { ok: true, message };
-  }
+  const about = { availability: d.availability, message: d.message || null };
+  const regular = sortRoles(d.interests.filter((r) => r !== HARVEST_ROLE));
+  // Regular roles first, so someone signing up for both is told about that
+  // application before their harvest welcome arrives.
+  if (regular.length > 0) await applyForRegularRoles(email, { ...contact, ...about, interests: regular }, source);
+  if (d.interests.some((r) => r === HARVEST_ROLE)) await signUpForHarvests(email, existing, { ...contact, ...about }, source);
+  return { ok: true, message };
+}
 
+type Details = Pick<Prisma.ApplicationCreateInput, "phone" | "streetAddress" | "suburb" | "postcode" | "emergencyName" | "emergencyPhone"> & {
+  firstName: string;
+  lastName: string;
+  suburb: string;
+  availability: string;
+  message: string | null;
+};
+
+const OPEN = { in: ["PENDING", "WAITLISTED"] as ("PENDING" | "WAITLISTED")[] };
+
+/** The application for the regular roles that is waiting for this address,
+ *  pending or on the waiting list. */
+function waitingForRegularRoles(email: string) {
+  return db.application.findFirst({ where: { email, status: OPEN, interests: { hasSome: [...REGULAR_ROLES] } }, orderBy: { submittedAt: "desc" } });
+}
+
+/** An application for the regular roles, for the coordinator to review.
+ *  Someone correcting their details keeps their place in the queue (or on
+ *  the waiting list), and the coordinator is not told twice. */
+async function applyForRegularRoles(email: string, details: Details & { interests: VolunteerRole[] }, source: ApplicationSource): Promise<void> {
+  const waiting = await waitingForRegularRoles(email);
+  if (waiting) {
+    await db.application.update({ where: { id: waiting.id }, data: details });
+    return;
+  }
   const application = await db.application.create({ data: { ...details, email, source } });
-  // Only brand-new emails are approved automatically: an existing account that
-  // is not active (deactivated, deleted) waits for a coordinator, who is
-  // warned that approving reactivates it.
-  if (!existing && !startingRoles(details.interests).includes(TRAINING_ROLE)) {
+  const interests = details.interests.map((r) => ROLE_LABEL[r]);
+  await queueEmail({ applicationId: application.id, firstName: details.firstName, lastName: details.lastName, email }, T.applicationReceived({ firstName: details.firstName, interests }), `application-received:${application.id}`);
+  await queueCoordinatorEmail(
+    { roles: details.interests },
+    T.applicationNew({ applicationId: application.id, name: `${details.firstName} ${details.lastName}`, source: source === "APP" ? "app" : "website", suburb: details.suburb, interests, availability: details.availability, message: details.message }),
+    `application-new:${application.id}`,
+  );
+}
+
+/** Harvests: approved straight away into the harvest pool, whatever happens
+ *  to an application for the regular roles. Only brand-new addresses are: an
+ *  account that is not active (deactivated, deleted) waits for a
+ *  coordinator, who is warned that approving reactivates it. */
+async function signUpForHarvests(email: string, existing: Volunteer | null, details: Details, source: ApplicationSource): Promise<void> {
+  const name = `${details.firstName} ${details.lastName}`;
+  const from = source === "APP" ? "app" : "website";
+  // Already waiting for a coordinator to bring their account back.
+  const waiting = await db.application.findFirst({ where: { email, status: OPEN, interests: { has: HARVEST_ROLE } }, orderBy: { submittedAt: "desc" } });
+  if (waiting) {
+    // An older application for harvests and more keeps its own availability and message.
+    const { availability, message, ...contact } = details;
+    await db.application.update({ where: { id: waiting.id }, data: waiting.interests.length === 1 ? { ...contact, availability, message } : contact });
+    return;
+  }
+  const application = await db.application.create({ data: { ...details, interests: [HARVEST_ROLE], email, source } });
+  if (!existing) {
     const approved = await approveSignUp(null, application.id);
-    if (approved.ok) {
-      const volunteerId = (await db.application.findUnique({ where: { id: application.id }, select: { volunteerId: true } }))?.volunteerId;
-      if (volunteerId) {
-        await queueCoordinatorEmail(
-          { roles: [HARVEST_ROLE] },
-          T.harvestSignup({ volunteerId, name: `${d.firstName} ${d.lastName}`, source: source === "APP" ? "app" : "website", suburb: d.suburb, availability: d.availability, message: details.message }),
-          `harvest-signup:${application.id}`,
-        );
-      }
-      // The same reply as every other path, so it never shows whether an email has an account.
-      return { ok: true, message };
+    const volunteerId = approved.ok ? (await db.application.findUnique({ where: { id: application.id }, select: { volunteerId: true } }))?.volunteerId : null;
+    if (volunteerId) {
+      await queueCoordinatorEmail(
+        { roles: [HARVEST_ROLE] },
+        T.harvestSignup({ volunteerId, name, source: from, suburb: details.suburb, availability: details.availability, message: details.message }),
+        `harvest-signup:${application.id}`,
+      );
+      return;
     }
     // Could not approve it (an account in the way): it waits for review.
   }
-  const received = startingRoles(details.interests).includes(TRAINING_ROLE)
-    ? T.applicationReceived({ firstName: d.firstName, interests: details.interests.map((r) => ROLE_LABEL[r]) })
-    : T.harvestReceived({ firstName: d.firstName });
-  await queueEmail({ applicationId: application.id, firstName: d.firstName, lastName: d.lastName, email }, received, `application-received:${application.id}`);
+  await queueEmail({ applicationId: application.id, firstName: details.firstName, lastName: details.lastName, email }, T.harvestReceived({ firstName: details.firstName }), `application-received:${application.id}`);
   await queueCoordinatorEmail(
-    { roles: details.interests },
-    T.applicationNew({
-      applicationId: application.id,
-      name: `${d.firstName} ${d.lastName}`,
-      source: source === "APP" ? "app" : "website",
-      suburb: d.suburb,
-      interests: details.interests.map((r) => ROLE_LABEL[r]),
-      availability: d.availability,
-      message: details.message,
-    }),
+    { roles: [HARVEST_ROLE] },
+    T.applicationNew({ applicationId: application.id, name, source: from, suburb: details.suburb, interests: [ROLE_LABEL[HARVEST_ROLE]], availability: details.availability, message: details.message }),
     `application-new:${application.id}`,
   );
-  return { ok: true, message };
 }
 
 /** What someone with an account was asking for that they cannot do yet, so
@@ -169,37 +194,6 @@ function wantsMore(v: Pick<Volunteer, "role" | "roles">, interests: readonly Vol
   if (v.role !== "VOLUNTEER") return null;
   if (volunteersForHarvestOnly(v) && interests.some(isRegularRole)) return "REGULAR";
   return interests.includes(HARVEST_ROLE) && !v.roles.includes(HARVEST_ROLE) ? "HARVEST" : null;
-}
-
-/** Someone still waiting to hear about a regular role fills in the Harvest
- *  only form too. Their application keeps what they first asked for and gains
- *  harvests, and they are told it is one application, so they are not left
- *  thinking the harvest form got them a place at the warehouse. The harvest
- *  coordinators are told once: it was not theirs to look at before. */
-async function addHarvests(
-  waiting: Application,
-  contact: Pick<Prisma.ApplicationUpdateInput, "firstName" | "lastName" | "phone" | "streetAddress" | "suburb" | "postcode" | "birthYear" | "emergencyName" | "emergencyPhone"> & { firstName: string; lastName: string; suburb: string },
-  harvest: { availability: string; message: string },
-  source: ApplicationSource,
-): Promise<void> {
-  if (waiting.interests.includes(HARVEST_ROLE)) {
-    await db.application.update({ where: { id: waiting.id }, data: contact });
-    return;
-  }
-  const interests = sortRoles([...waiting.interests, HARVEST_ROLE]);
-  const availability = `${T.sentence(waiting.availability)} Harvests: ${harvest.availability}`;
-  const message = [waiting.message, harvest.message].filter(Boolean).join(" ") || null;
-  await db.application.update({ where: { id: waiting.id }, data: { ...contact, interests, availability, message } });
-  await queueEmail(
-    { applicationId: waiting.id, firstName: contact.firstName, lastName: contact.lastName, email: waiting.email },
-    T.applicationHarvestAdded({ firstName: contact.firstName, interests: interests.map((r) => ROLE_LABEL[r]) }),
-    `application-harvest-added:${waiting.id}`,
-  );
-  await queueCoordinatorEmail(
-    { roles: [HARVEST_ROLE] },
-    T.applicationNew({ applicationId: waiting.id, name: `${contact.firstName} ${contact.lastName}`, source: source === "APP" ? "app" : "website", suburb: contact.suburb, interests: interests.map((r) => ROLE_LABEL[r]), availability, message }),
-    `application-new-harvest:${waiting.id}`,
-  );
 }
 
 /** Who approved it: a coordinator, or null when it was approved
@@ -215,17 +209,42 @@ export function startingRoles(interests: readonly VolunteerRole[]): VolunteerRol
   return sortRoles([...(regular ? [TRAINING_ROLE] : []), ...(harvest ? [HARVEST_ROLE] : [])]);
 }
 
+/** What approving adds for someone already volunteering: training for the
+ *  regular roles, unless they are in training or hold one already, and the
+ *  harvest pool. */
+function rolesToAdd(have: readonly VolunteerRole[], interests: readonly VolunteerRole[]): VolunteerRole[] {
+  const regular = interests.some(isRegularRole) && !have.some((r) => r === TRAINING_ROLE || isRegularRole(r));
+  const harvest = interests.includes(HARVEST_ROLE) && !have.includes(HARVEST_ROLE);
+  return [...(regular ? [TRAINING_ROLE] : []), ...(harvest ? [HARVEST_ROLE] : [])];
+}
+
+/** Whether approving can go ahead for the account that uses the address:
+ *  none, one that is not active, or a volunteer it gives something new. */
+export function canApproveFor(account: Pick<Volunteer, "status" | "role" | "roles"> | null | undefined, interests: readonly VolunteerRole[]): boolean {
+  return !account || account.status !== "ACTIVE" || (account.role === "VOLUNTEER" && rolesToAdd(account.roles, interests).length > 0);
+}
+
+/** The roles of an application for the regular roles still waiting for this
+ *  address, for the harvest welcome to mention. */
+async function regularRolesWaiting(email: string): Promise<string[]> {
+  return (await waitingForRegularRoles(email))?.interests.filter(isRegularRole).map((r) => ROLE_LABEL[r]) ?? [];
+}
+
 /** Approves a pending or waitlisted application: a new account, or a returning volunteer's
  *  old one reactivated with its history and training. Someone who signs up
  *  comes back as a volunteer, never as a coordinator: a former coordinator's
  *  access is only given back from Admin > Coordinators. Emails them a link to
- *  set a password. */
+ *  set a password. Someone already volunteering (in the harvest pool, say)
+ *  keeps their account and gains the roles they asked for. */
 export async function approveSignUp(actor: Actor, id: string): Promise<ActionResult> {
   const app = await db.application.findUnique({ where: { id } });
   if (!app || (app.status !== "PENDING" && app.status !== "WAITLISTED")) return { ok: false, error: "Application already reviewed." };
   const email = normaliseEmail(app.email);
   const existing = await db.volunteer.findUnique({ where: { email } });
-  if (existing?.status === "ACTIVE") return { ok: false, error: `${fullName(existing)} already has an active account with this email. Decline this application and update their profile instead.` };
+  if (existing?.status === "ACTIVE") {
+    if (!canApproveFor(existing, app.interests)) return { ok: false, error: `${fullName(existing)} already has an active account with this email. Decline this application and update their profile instead.` };
+    return addRoles(actor, app, existing);
+  }
   const roles = startingRoles(app.interests);
   // Harvest volunteers skip the initial visit. Everyone else books their own,
   // online, once their induction is done.
@@ -233,7 +252,7 @@ export async function approveSignUp(actor: Actor, id: string): Promise<ActionRes
   // Undefined leaves a returning volunteer's existing value alone.
   const details = {
     firstName: app.firstName, lastName: app.lastName, phone: app.phone ?? undefined,
-    streetAddress: app.streetAddress ?? undefined, suburb: app.suburb ?? undefined, postcode: app.postcode ?? undefined, birthYear: app.birthYear ?? undefined,
+    streetAddress: app.streetAddress ?? undefined, suburb: app.suburb ?? undefined, postcode: app.postcode ?? undefined,
     availabilityNote: app.availability,
     emergencyName: app.emergencyName ?? undefined, emergencyPhone: app.emergencyPhone ?? undefined,
   };
@@ -256,7 +275,21 @@ export async function approveSignUp(actor: Actor, id: string): Promise<ActionRes
       ? { volunteerId: volunteer.id, authorId: actor?.id ?? null, kind: "STATUS_CHANGED", summary: `Signed up again. ${actor ? "Application approved" : "Signed up for harvests, so approved automatically,"} and account reactivated${wasCoordinator ? " as a volunteer, without coordinator access" : ""}.` }
       : { volunteerId: volunteer.id, authorId: actor?.id ?? null, kind: "ACCOUNT_CREATED", summary: actor ? "Application approved." : "Signed up for harvests, so approved automatically into the harvest pool." },
   });
-  await queueEmail(volunteer, harvestOnly ? T.harvestWelcome({ firstName: volunteer.firstName }) : T.applicationApproved({ firstName: volunteer.firstName }));
+  await queueEmail(volunteer, harvestOnly ? T.harvestWelcome({ firstName: volunteer.firstName, regularWaiting: await regularRolesWaiting(email) }) : T.applicationApproved({ firstName: volunteer.firstName }));
   const invited = await sendSignInLink(volunteer, volunteer.passwordHash || volunteer.lastSignInAt ? "PASSWORD_RESET" : "INVITE");
   return { ok: true, message: `${app.firstName} approved. ${existing ? `Their old account is active again${wasCoordinator ? ", as a volunteer" : ""}` : "Account created"}.${invited ? "" : " The sign-in invite could not be sent; resend it from their profile."}` };
+}
+
+/** Approves an application from someone already volunteering: usually a
+ *  harvest volunteer whose application for the regular roles has come up.
+ *  They keep their account, and already know how to sign in. */
+async function addRoles(actor: Actor, app: Application, volunteer: Volunteer): Promise<ActionResult> {
+  const adding = rolesToAdd(volunteer.roles, app.interests);
+  await changeRoles(volunteer.id, volunteer.roles, [...volunteer.roles, ...adding]);
+  await db.application.update({ where: { id: app.id }, data: { status: "APPROVED", reviewedAt: new Date(), volunteerId: volunteer.id, ...(actor ? {} : { reviewNote: "Approved automatically: harvests only" }) } });
+  await db.email.updateMany({ where: { applicationId: app.id, volunteerId: null }, data: { volunteerId: volunteer.id } });
+  const added = adding.map((r) => (r === TRAINING_ROLE ? "training" : "the harvest pool")).join(" and ");
+  await db.contactLog.create({ data: { volunteerId: volunteer.id, authorId: actor?.id ?? null, kind: "STATUS_CHANGED", summary: `Application approved: ${added} added to their roles.` } });
+  await queueEmail(volunteer, adding.includes(TRAINING_ROLE) ? T.applicationApproved({ firstName: volunteer.firstName }) : T.harvestWelcome({ firstName: volunteer.firstName, regularWaiting: [] }));
+  return { ok: true, message: `${app.firstName} approved. They already had an account, so ${added} ${adding.length === 1 ? "has" : "have"} been added to it.` };
 }

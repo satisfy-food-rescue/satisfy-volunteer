@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Document, TrainingModule } from "@/generated/prisma/client";
 import { isoToDate } from "@/lib/dates";
-import { inductionBlockers, inductionStatus, inductionToDo, mojRenewsISO, mojStatus, trainingLock } from "@/lib/induction";
+import { inductionBlockers, inductionStatus, inductionToDo, mojGraceOf, mojRenewsISO, mojStatus, trainingLock } from "@/lib/induction";
 import { moduleStatuses } from "@/lib/training";
 import { documentEmbedUrl, documentSiteLabel, linkKind, videoEmbedUrl } from "@satisfy/core/documents";
 
@@ -30,6 +30,35 @@ describe("the Ministry of Justice check", () => {
     expect(mojStatus(["WAREHOUSE"], CHECK_ROLES, [checked("2023-01-10"), checked("2025-06-01")], TODAY)).toMatchObject({ status: "CURRENT", checkedISO: "2025-06-01", renewsISO: "2028-06-01" });
     expect(mojStatus(["WAREHOUSE"], CHECK_ROLES, [checked("2023-12-20")], TODAY)).toMatchObject({ status: "RENEWAL_DUE", daysLeft: 45 });
     expect(mojStatus(["WAREHOUSE"], CHECK_ROLES, [checked("2023-11-01")], TODAY)).toMatchObject({ status: "EXPIRED", daysLeft: -4 });
+  });
+});
+
+describe("the go-live grace for the check", () => {
+  const grace = { fromISO: "2026-11-01", untilISO: "2027-01-01" };
+  const joined = (iso: string) => isoToDate(iso);
+
+  it("lets someone already here go without a check until it ends, and nobody who joined later", () => {
+    expect(mojStatus(["WAREHOUSE"], CHECK_ROLES, [], TODAY, { joinedAt: joined("2024-03-01"), mojGrace: grace })).toMatchObject({ status: "NEEDED", dueISO: "2027-01-01" });
+    expect(mojStatus(["WAREHOUSE"], CHECK_ROLES, [checked("2023-11-01")], TODAY, { joinedAt: joined("2024-03-01"), mojGrace: grace })).toMatchObject({ status: "EXPIRED", dueISO: "2027-01-01" });
+    expect(mojStatus(["WAREHOUSE"], CHECK_ROLES, [], TODAY, { joinedAt: joined("2026-11-02"), mojGrace: grace }).dueISO).toBeNull();
+    expect(mojStatus(["WAREHOUSE"], CHECK_ROLES, [checked("2025-06-01")], TODAY, { joinedAt: joined("2024-03-01"), mojGrace: grace }).dueISO).toBeNull();
+  });
+
+  it("stops nothing while it runs, but still counts as a step to do", () => {
+    const i = inductionStatus({ roles: ["WAREHOUSE"], joinedAt: joined("2024-03-01") }, { mojCheckRoles: CHECK_ROLES, mojGrace: grace, checks: [], agreements: [], acknowledgements: [] }, TODAY);
+    expect(i).toMatchObject({ complete: true, outstanding: 1 });
+    expect(inductionBlockers(i, ["WAREHOUSE"])).toEqual([]);
+    expect(inductionToDo(i)).toBe("");
+  });
+
+  it("covers employees too, once their role needs a check", () => {
+    expect(mojStatus(["STAFF"], ["STAFF"], [], TODAY)).toMatchObject({ status: "NEEDED", required: true, roles: ["STAFF"] });
+  });
+
+  it("is read from the settings only while it runs", () => {
+    expect(mojGraceOf({ mojGraceFrom: isoToDate("2026-11-01"), mojGraceUntil: isoToDate("2027-01-01") }, TODAY)).toEqual(grace);
+    expect(mojGraceOf({ mojGraceFrom: isoToDate("2026-08-01"), mojGraceUntil: isoToDate("2026-11-04") }, TODAY)).toBeNull();
+    expect(mojGraceOf({ mojGraceFrom: null, mojGraceUntil: null }, TODAY)).toBeNull();
   });
 });
 

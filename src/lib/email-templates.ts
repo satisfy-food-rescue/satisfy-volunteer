@@ -1165,7 +1165,7 @@ const APPLICATION_RECEIVED = spec({
   audience: "applicant",
   when: "When someone signs up on the volunteer form. Harvest only sign-ups get the Harvest only welcome instead.",
   placeholders: { firstName: "Their first name", interests: "The ways they said they would like to help" },
-  sample: { firstName: "Aroha", interests: "Sorting, Harvest" },
+  sample: { firstName: "Aroha", interests: "Sorting, Distribution" },
   subject: "We have your volunteer application",
   preview: "Our volunteer coordinator will read it. Here is what happens next.",
   body: `Kia ora {firstName},\n\nThanks for applying to volunteer with Satisfy Food Rescue. Our volunteer coordinator reads every application and will be in touch soon.\n\nYou would like to help with: {interests}.\n\nThis is not a confirmed place yet. Once you are approved, we will email you a link to set up your account in the Satisfy volunteer app. Your first step there is the online induction. Once it is done, you book your initial visit to the warehouse in the app, where you meet the team and get shown around.\n\nIf anything changes in the meantime, just reply to this email.\n\n${SIGN_OFF}`,
@@ -1195,26 +1195,6 @@ const HARVEST_RECEIVED = spec({
  *  account that is not active already uses the address. */
 export function harvestReceived(p: { firstName: string }): EmailDraft {
   return build(HARVEST_RECEIVED, { firstName: p.firstName });
-}
-
-const APPLICATION_HARVEST_ADDED = spec({
-  key: "application-harvest-added",
-  kind: "APPLICATION_RECEIVED",
-  channel: "EMAIL",
-  name: "Harvests added to an application",
-  audience: "applicant",
-  when: "When someone whose volunteer application is waiting also fills in the Harvest only form.",
-  placeholders: { firstName: "Their first name", interests: "The ways they said they would like to help, harvests included" },
-  sample: { firstName: "Aroha", interests: "Sorting, Harvest" },
-  subject: "We have added harvests to your volunteer application",
-  preview: "You still have one application, and it is still with our coordinator.",
-  body: `Kia ora {firstName},\n\nThanks for filling in our Harvest only form as well. You already had a volunteer application with us, so we have added harvests to it.\n\nYou would like to help with: {interests}.\n\nIt is still one application, and our volunteer coordinator is still looking at it, so none of these places are confirmed yet. We will be in touch soon.\n\nIf you only want to help at harvests now, just reply to this email.\n\n${SIGN_OFF}`,
-});
-
-/** To someone whose standard application is waiting when they fill in the
- *  Harvest only form too. */
-export function applicationHarvestAdded(p: { firstName: string; interests: string[] }): EmailDraft {
-  return build(APPLICATION_HARVEST_ADDED, { firstName: p.firstName, interests: p.interests.join(", ") });
 }
 
 const NEXT_STEP = {
@@ -1294,25 +1274,31 @@ export function applicationApproved(p: { firstName: string }): EmailDraft {
   return build(APPLICATION_APPROVED, { firstName: p.firstName, firstStep: FIRST_STEP_VISIT }, { ctaHref: "/app" });
 }
 
+const HARVEST_MORE_ROLES = "Would you like to help at the warehouse or on the road as well? That is a separate step: reply to this email and our volunteer coordinator will be in touch.";
+
 const HARVEST_WELCOME = spec({
   key: "harvest-welcome",
   kind: "APPLICATION_APPROVED",
   channel: "EMAIL",
   name: "Harvest only welcome",
   audience: "volunteer",
-  when: "Straight away when someone signs up for harvests and nothing else.",
-  placeholders: { firstName: FIRST_NAME },
-  sample: { firstName: "Tom" },
+  when: "Straight away when someone signs up on the Harvest only form.",
+  placeholders: { firstName: FIRST_NAME, moreRoles: "Helping at the warehouse or on the road too: how to ask, or that their application for it is still with you" },
+  sample: { firstName: "Tom", moreRoles: HARVEST_MORE_ROLES },
   subject: "Harvest only: welcome to the Satisfy harvest pool",
   preview: "Your Harvest only sign-up is confirmed. Here is how to get ready to pick.",
-  body: `Kia ora {firstName},\n\nYour Harvest only sign-up is confirmed, and you are in our harvest pool. Nau mai, haere mai.\n\nHarvest only means you help pick spare fruit and vegetables at local orchards, farms and gardens. It does not include a place at our warehouse or on our pickup routes.\n\nTo get ready for your first harvest, do two things in the volunteer app, both online. First, your induction: sign the agreements and complete the other steps listed under Induction. Then the harvest training.\n\nAfter that, we let you know about each harvest as it comes up, and you sign up for the ones that suit you. There is no interview and no visit to book.\n\nWould you like to help at the warehouse or on the road as well? That is a separate step: reply to this email and our volunteer coordinator will be in touch.\n\n${SIGN_OFF}`,
+  body: `Kia ora {firstName},\n\nYour Harvest only sign-up is confirmed, and you are in our harvest pool. Nau mai, haere mai.\n\nHarvest only means you help pick spare fruit and vegetables at local orchards, farms and gardens. It does not include a place at our warehouse or on our pickup routes.\n\nTo get ready for your first harvest, do two things in the volunteer app, both online. First, your induction: sign the agreements and complete the other steps listed under Induction. Then the harvest training.\n\nAfter that, we let you know about each harvest as it comes up, and you sign up for the ones that suit you. There is no interview and no visit to book.\n\n{moreRoles}\n\n${SIGN_OFF}`,
   ctaLabel: "Open the volunteer app",
 });
 
-/** They signed up for harvests alone, so they are in the harvest pool with
- *  its online training to do, and no initial visit. */
-export function harvestWelcome(p: { firstName: string }): EmailDraft {
-  return build(HARVEST_WELCOME, { firstName: p.firstName }, { ctaHref: "/app" });
+/** They are in the harvest pool, with its online training to do and no
+ *  initial visit. `regularWaiting`: the roles of their application for the
+ *  regular roles, when one is still with the coordinator, which this does
+ *  not change. */
+export function harvestWelcome(p: { firstName: string; regularWaiting?: readonly string[] }): EmailDraft {
+  const waiting = p.regularWaiting ?? [];
+  const moreRoles = waiting.length > 0 ? `Your application to help with ${waiting.join(", ")} is separate from this, and still with our volunteer coordinator. We will be in touch about it.` : HARVEST_MORE_ROLES;
+  return build(HARVEST_WELCOME, { firstName: p.firstName, moreRoles }, { ctaHref: "/app" });
 }
 
 const HARVEST_SIGNUP = spec({
@@ -1336,7 +1322,12 @@ export function harvestSignup(p: { volunteerId: string; name: string; source: "w
   return build(HARVEST_SIGNUP, { name: p.name, suburb: p.suburb, source: p.source, availability: sentence(p.availability), message: p.message ?? "" }, { ctaHref: `/admin/volunteers/${p.volunteerId}` });
 }
 
-const OUTCOME_PLACEHOLDERS = { firstName: "Their first name", note: "Your note to them, when you write one" };
+const OUTCOME_PLACEHOLDERS = {
+  firstName: "Their first name",
+  note: "Your note to them, when you write one",
+  harvestLink: "The Harvest only form, unless they are in the harvest pool already",
+};
+const SAMPLE_HARVEST_LINK = "https://volunteer.satisfyfoodrescue.org.nz/sign-up/harvest";
 
 const APPLICATION_WAITLISTED = spec({
   key: "application-waitlisted",
@@ -1346,7 +1337,7 @@ const APPLICATION_WAITLISTED = spec({
   audience: "applicant",
   when: "When you put an application on the waiting list.",
   placeholders: OUTCOME_PLACEHOLDERS,
-  sample: { firstName: "Aroha", note: "Saturday mornings fill up fast, so we'll call you as soon as a place comes up." },
+  sample: { firstName: "Aroha", note: "Saturday mornings fill up fast, so we'll call you as soon as a place comes up.", harvestLink: SAMPLE_HARVEST_LINK },
   subject: "You're on our volunteer waiting list",
   preview: "We don't have a place for you just yet, but we will be in touch.",
   body: `Kia ora {firstName},
@@ -1357,12 +1348,15 @@ Thank you so much for wanting to volunteer with Satisfy Food Rescue. Right now a
 
 We will be in touch as soon as a place comes up. If anything changes in the meantime, just reply to this email.
 
+In the meantime, you are welcome to help at our harvests, picking spare fruit and vegetables at local orchards, farms and gardens. There is no waiting list for those: sign up with our Harvest only form at {harvestLink}
+
 ${SIGN_OFF}`,
 });
 
-/** To an applicant put on the waiting list: no account yet. */
-export function applicationWaitlisted(p: { firstName: string; note: string | null }): EmailDraft {
-  return build(APPLICATION_WAITLISTED, { firstName: p.firstName, note: p.note ? sentence(p.note) : "" });
+/** To an applicant put on the waiting list. `harvestLink`: the Harvest only
+ *  form, or null when they are in the harvest pool already. */
+export function applicationWaitlisted(p: { firstName: string; note: string | null; harvestLink: string | null }): EmailDraft {
+  return build(APPLICATION_WAITLISTED, { firstName: p.firstName, note: p.note ? sentence(p.note) : "", harvestLink: p.harvestLink ?? "" });
 }
 
 const APPLICATION_DECLINED = spec({
@@ -1373,7 +1367,7 @@ const APPLICATION_DECLINED = spec({
   audience: "applicant",
   when: "When you decline an application and choose to email them.",
   placeholders: OUTCOME_PLACEHOLDERS,
-  sample: { firstName: "Aroha", note: "Our driver roles need a full licence, which you mentioned you are still working towards." },
+  sample: { firstName: "Aroha", note: "Our driver roles need a full licence, which you mentioned you are still working towards.", harvestLink: SAMPLE_HARVEST_LINK },
   subject: "Your volunteer application",
   preview: "Thank you for wanting to volunteer with Satisfy.",
   body: `Kia ora {firstName},
@@ -1384,6 +1378,8 @@ Unfortunately we are not able to offer you a volunteer place at the moment.
 
 {note}
 
+You are still welcome to help at our harvests, picking spare fruit and vegetables at local orchards, farms and gardens. To do that, sign up with our Harvest only form at {harvestLink}
+
 We really appreciate your support for rescuing kai in our community. If you have any questions, just reply to this email.
 
 ${SIGN_OFF}`,
@@ -1391,8 +1387,8 @@ ${SIGN_OFF}`,
 
 /** To an applicant whose application is declined, when the coordinator
  *  chooses to tell them. */
-export function applicationDeclined(p: { firstName: string; note: string | null }): EmailDraft {
-  return build(APPLICATION_DECLINED, { firstName: p.firstName, note: p.note ? sentence(p.note) : "" });
+export function applicationDeclined(p: { firstName: string; note: string | null; harvestLink: string | null }): EmailDraft {
+  return build(APPLICATION_DECLINED, { firstName: p.firstName, note: p.note ? sentence(p.note) : "", harvestLink: p.harvestLink ?? "" });
 }
 
 const INVITE_PLACEHOLDERS = { firstName: "Their first name", days: "How many days the link works" };
@@ -1870,7 +1866,6 @@ export const TEMPLATES = [
   RESOURCE_ADDED,
   RESOURCE_ADDED_PUSH,
   APPLICATION_RECEIVED,
-  APPLICATION_HARVEST_ADDED,
   HARVEST_RECEIVED,
   ALREADY_REGISTERED,
   APPLICATION_APPROVED,

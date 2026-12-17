@@ -6,11 +6,12 @@ import "server-only";
 import { z } from "zod";
 import type { Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
-import { formatDate, isoToDate, todayISO } from "./dates";
+import { addMonths, formatDate, isoToDate, todayISO } from "./dates";
 import { VOLUNTEER_ROLES, sortRoles } from "./domain";
 import { mojRenewsISO } from "./induction";
 import { inductionFor } from "./induction-data";
 import { queueEmail } from "./emails";
+import { GRACE_MONTHS } from "./training";
 import { mojCheckRecorded } from "./email-templates";
 import type { ActionResult } from "./volunteer-actions";
 
@@ -66,5 +67,35 @@ export async function saveMojRoles(input: z.infer<typeof mojRolesSchema>): Promi
   if (!parsed.success) return { ok: false, error: "Pick the roles that need a check." };
   const roles = sortRoles(parsed.data.roles);
   await db.settings.upsert({ where: { id: 1 }, create: { id: 1, mojCheckRoles: roles }, update: { mojCheckRoles: roles } });
-  return { ok: true, message: roles.length === 0 ? "No role needs a Ministry of Justice check now." : "Saved. Volunteers with those roles need a current check to train and book." };
+  return { ok: true, message: roles.length === 0 ? "No role needs a Ministry of Justice check now." : "Saved. People with those roles need a current check to train and book." };
+}
+
+/** Starts (or starts again) the go-live grace period: for the next two
+ *  months, everyone already on the system can train and book without a
+ *  Ministry of Justice check, and has until then for any training required
+ *  of them that they have not done. For when the existing volunteers and
+ *  employees are imported. Anyone who joins later is not covered. */
+export async function startGoLiveGrace(): Promise<ActionResult> {
+  const today = todayISO();
+  const from = isoToDate(today);
+  const until = isoToDate(addMonths(today, GRACE_MONTHS));
+  const modules = await db.trainingModule.findMany({ where: { requiredRoles: { isEmpty: false } }, select: { id: true, requiredRoles: true } });
+  await db.$transaction([
+    db.settings.upsert({ where: { id: 1 }, create: { id: 1, mojGraceFrom: from, mojGraceUntil: until }, update: { mojGraceFrom: from, mojGraceUntil: until } }),
+    ...modules.map((m) => db.trainingModule.update({ where: { id: m.id }, data: { graceFrom: from, graceUntil: until, graceRoles: m.requiredRoles } })),
+  ]);
+  return { ok: true, message: `Started. Everyone already here has until ${formatDate(addMonths(today, GRACE_MONTHS))} for their Ministry of Justice check and training.` };
+}
+
+/** Ends the go-live grace period early: the check and training count again
+ *  from today. A module's own grace period for training added since is
+ *  left alone. */
+export async function endGoLiveGrace(): Promise<ActionResult> {
+  const settings = await db.settings.findUnique({ where: { id: 1 } });
+  if (!settings?.mojGraceUntil) return { ok: false, error: "There is no grace period running." };
+  await db.$transaction([
+    db.settings.update({ where: { id: 1 }, data: { mojGraceFrom: null, mojGraceUntil: null } }),
+    db.trainingModule.updateMany({ where: { graceFrom: settings.mojGraceFrom, graceUntil: settings.mojGraceUntil }, data: { graceFrom: null, graceUntil: null, graceRoles: [] } }),
+  ]);
+  return { ok: true, message: "Ended. The Ministry of Justice check and training count again from today." };
 }

@@ -23,6 +23,7 @@ export const GET = mobileHandler(async (me) => {
       required: induction.moj.required,
       checkedISO: induction.moj.checkedISO,
       renewsISO: induction.moj.renewsISO,
+      dueISO: induction.moj.dueISO,
       requestUrl: MOJ_CHECK_URL,
       coordinatorEmail: ORG.coordinatorEmail,
     },

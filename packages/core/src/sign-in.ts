@@ -5,6 +5,9 @@
 
 import type { AppleSignInError, GoogleSignInError } from "./api";
 
+/** The shortest password the website and the app accept. */
+export const PASSWORD_MIN = 8;
+
 export type ProviderSignInError = GoogleSignInError | AppleSignInError;
 
 const MESSAGES: Record<ProviderSignInError, (email: string | null) => string> = {

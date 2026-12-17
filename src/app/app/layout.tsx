@@ -44,8 +44,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // browser whole, and the full record holds the coordinator's notes.
   const person = { firstName: me.firstName, lastName: me.lastName };
   const audience: NavAudience = staff ? "staff" : harvestOnly(me) ? "harvest" : "volunteer";
-  // An employee who volunteers too has the induction to do for those roles.
-  const staffBadges = { "/app/training": attention || undefined, ...(me.alsoVolunteers ? { "/app/induction": inductionSteps || undefined, "/app/profile": inductionSteps || undefined } : {}) };
+  // An employee who volunteers too has the induction to do for those roles,
+  // and one whose Ministry of Justice check is tracked has that.
+  const { moj } = training.induction;
+  const mojCheck = staff && (moj.required || moj.checkedISO !== null);
+  const staffSteps = me.alsoVolunteers ? inductionSteps : training.induction.outstanding;
+  const staffBadges = { "/app/training": attention || undefined, ...(me.alsoVolunteers || mojCheck ? { "/app/induction": staffSteps || undefined, "/app/profile": staffSteps || undefined } : {}) };
   const volunteerRoles = staff ? volunteerRolesOf(me) : undefined;
   return (
     <div className="flex min-h-dvh flex-1">
@@ -56,6 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         audience={audience}
         attendance={attendance}
         volunteerRoles={volunteerRoles}
+        mojCheck={mojCheck}
         coordinatorEmail={ORG.coordinatorEmail}
         className="hidden lg:flex"
       />
@@ -63,7 +68,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <AppHeader person={person} home={homePath(me.role)} className="lg:hidden" />
         <main id="main" className="@container/app flex flex-1 flex-col">{children}</main>
         <BrandFooter className="mt-4 pb-4" />
-        <BottomNav badges={staff ? staffBadges : badges} audience={audience} attendance={attendance} volunteerRoles={volunteerRoles} className="lg:hidden" />
+        <BottomNav badges={staff ? staffBadges : badges} audience={audience} attendance={attendance} volunteerRoles={volunteerRoles} mojCheck={mojCheck} className="lg:hidden" />
       </div>
     </div>
   );

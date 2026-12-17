@@ -51,9 +51,11 @@ export type Nav = { primary: NavItem[]; me: NavItem; you: NavItem[] };
 export type NavAudience = "volunteer" | "harvest" | "staff";
 
 // Harvest is there so an employee can join the harvest pool. The induction
-// and agreements are for volunteers, so only for an employee who is one too.
+// and agreements are for volunteers, so only for an employee who is one too,
+// or the induction for one whose Ministry of Justice check is tracked.
 const STAFF_YOU = ["/app/harvest", "/app/resources", "/app/profile", "/app/security"];
 const STAFF_VOLUNTEER_YOU = ["/app/induction", "/app/agreements"];
+const STAFF_MOJ_YOU = ["/app/induction"];
 
 /** What a volunteer's navigation holds. Harvest-only volunteers never book
  *  warehouse or driver shifts, cover or hold a regular slot, so they get
@@ -62,17 +64,18 @@ const STAFF_VOLUNTEER_YOU = ["/app/induction", "/app/agreements"];
  *  get the roster, their training and Me. An employee who volunteers too
  *  (`volunteerRoles`) also gets Shifts for regular roles, Harvest as a tab
  *  when they are in the harvest pool, their induction, agreements and
- *  regular slot. */
-export function navFor(audience: NavAudience, attendance = false, volunteerRoles: readonly VolunteerRole[] = []): Nav {
+ *  regular slot. `mojCheck`: an employee's check is tracked, so they get the
+ *  induction page for it. */
+export function navFor(audience: NavAudience, attendance = false, volunteerRoles: readonly VolunteerRole[] = [], mojCheck = false): Nav {
   if (audience === "staff") {
     const harvest = volunteerRoles.includes(HARVEST_ROLE);
     const regular = volunteerRoles.some(isRegularRole);
     const volunteering = volunteerRoles.length > 0;
-    const paths = [...STAFF_YOU, ...(volunteering ? STAFF_VOLUNTEER_YOU : []), ...(regular ? ["/app/slot"] : [])].filter((p) => !(harvest && p === HARVEST.href));
+    const paths = [...STAFF_YOU, ...(volunteering ? STAFF_VOLUNTEER_YOU : mojCheck ? STAFF_MOJ_YOU : []), ...(regular ? ["/app/slot"] : [])].filter((p) => !(harvest && p === HARVEST.href));
     const you = [...(attendance ? [ATTENDANCE] : []), ...YOU_NAV.filter((i) => paths.includes(i.href))];
     return {
       primary: [ROSTER, ...(regular ? [{ ...SHIFTS, also: ["/app/gaps"] }] : []), ...(harvest ? [{ ...HARVEST, also: regular ? [] : ["/app/shifts"] }] : []), TRAINING],
-      me: { ...ME_TAB, badgeNoun: volunteering ? ME_TAB.badgeNoun : undefined, also: you.map((i) => i.href).filter((p) => p !== ME_TAB.href) },
+      me: { ...ME_TAB, badgeNoun: volunteering || mojCheck ? ME_TAB.badgeNoun : undefined, also: you.map((i) => i.href).filter((p) => p !== ME_TAB.href) },
       you,
     };
   }

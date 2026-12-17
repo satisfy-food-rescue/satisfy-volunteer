@@ -5,7 +5,7 @@ import { Linking, Pressable, View } from "react-native";
 
 import type { DocumentItem, InductionOverview } from "@satisfy/core/api";
 import { formatDate, formatDayShort } from "@satisfy/core/dates";
-import { MOJ_RENEWAL_DAYS, AGREEMENTS_TITLE } from "@satisfy/core/domain";
+import { MOJ_RENEWAL_DAYS, AGREEMENTS_TITLE, volunteerRolesOf } from "@satisfy/core/domain";
 import { ConsentForm } from "@/components/consent";
 import { agreementState, ChangeNote, DocumentBody } from "@/components/document";
 import { QueryScreen } from "@/components/screen";
@@ -26,11 +26,15 @@ type Moj = InductionOverview["moj"];
  *  waste training time), then the agreements, then training. */
 export function InductionScreen() {
   const query = useInduction();
-  const firstName = useSession().data?.me.firstName ?? null;
-  return <QueryScreen query={query}>{(induction) => <Induction induction={induction} firstName={firstName} />}</QueryScreen>;
+  const session = useSession().data;
+  const firstName = session?.me.firstName ?? null;
+  // An employee who does not volunteer is here only for the check: no
+  // agreements, and no photo question.
+  const employeeOnly = session?.staff === true && volunteerRolesOf(session.me).length === 0;
+  return <QueryScreen query={query}>{(induction) => <Induction induction={induction} firstName={firstName} employeeOnly={employeeOnly} />}</QueryScreen>;
 }
 
-function Induction({ induction, firstName }: { induction: InductionOverview; firstName: string | null }) {
+function Induction({ induction, firstName, employeeOnly }: { induction: InductionOverview; firstName: string | null; employeeOnly: boolean }) {
   const { moj, agreements } = induction;
   const toSign = agreements.filter((a) => a.needsAction);
   const showMoj = moj.required || moj.checkedISO !== null;
@@ -39,7 +43,7 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
   const docsTitle = agreements.length === 1 ? agreements[0]!.title : allSign ? "Volunteer agreements" : allRead ? "Read and understood" : "Read and sign";
   const doneLabel = allSign ? "Signed" : allRead ? "Read" : "Done";
   const toDoLabel = toSign.every((a) => a.acceptance === "READ") ? "To read" : "To sign";
-  const consentDone = induction.consent.photo !== null && induction.consent.video !== null;
+  const consentDone = employeeOnly || (induction.consent.photo !== null && induction.consent.video !== null);
   // An updated agreement within its grace period: still to do, but nothing
   // waits on it. Older servers send no dueISO.
   const due = toSign.filter((a) => a.dueISO).sort((a, b) => a.dueISO!.localeCompare(b.dueISO!))[0];
@@ -52,8 +56,12 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
         </Text>
         <Text variant="body" tone="inkSoft">
           {induction.complete
-            ? due
+            ? moj.dueISO
+              ? `Your training and bookings are open. Please get your Ministry of Justice check to us by ${formatDate(moj.dueISO)}: they carry on as normal until then.`
+              : due
               ? `Your training and bookings are open. Please ${due.acceptance === "READ" ? "read" : "sign"} the updated ${due.title} by ${formatDate(due.dueISO!)}: they carry on as normal until then.`
+              : employeeOnly
+                ? moj.status === "NOT_REQUIRED" ? "Nothing to do here at the moment." : "All done. Thank you."
               : consentDone
                 ? "All done. Thank you: your training is open to you."
                 : "Your training is open to you. One quick question about photos and video is left below."
@@ -92,18 +100,20 @@ function Induction({ induction, firstName }: { induction: InductionOverview; fir
           </Step>
         )}
 
-        <Step
-          n={++step}
-          done={consentDone}
-          icon="camera"
-          title="Photos and video"
-          chip={consentDone ? <Chip tone="good" icon="checkCircle" label="Answered" small /> : <Chip tone="info" label="To answer" small />}
-        >
-          <Text variant="body" tone="inkSoft">
-            We love sharing what volunteers do. Either answer is fine, and it makes no difference to your volunteering.
-          </Text>
-          <ConsentForm key={`${induction.consent.photo}-${induction.consent.video}`} photo={induction.consent.photo} video={induction.consent.video} />
-        </Step>
+        {!employeeOnly && (
+          <Step
+            n={++step}
+            done={consentDone}
+            icon="camera"
+            title="Photos and video"
+            chip={consentDone ? <Chip tone="good" icon="checkCircle" label="Answered" small /> : <Chip tone="info" label="To answer" small />}
+          >
+            <Text variant="body" tone="inkSoft">
+              We love sharing what volunteers do. Either answer is fine, and it makes no difference to your volunteering.
+            </Text>
+            <ConsentForm key={`${induction.consent.photo}-${induction.consent.video}`} photo={induction.consent.photo} video={induction.consent.video} />
+          </Step>
+        )}
 
         <Step n={++step} done={false} icon="training" title="Training" last>
           <Text variant="body" tone="inkSoft">
@@ -154,6 +164,7 @@ function Step({ n, done, icon, title, chip, last, children }: { n: number; done:
 
 function MojChip({ moj }: { moj: Moj }) {
   if (moj.status === "CURRENT" || moj.status === "NOT_REQUIRED") return <Chip tone="good" icon="checkCircle" label="Recorded" small />;
+  if (moj.dueISO) return <Chip tone="warn" icon="clock" label={`Due ${formatDate(moj.dueISO)}`} small />;
   if (moj.status === "RENEWAL_DUE") return <Chip tone="warn" icon="clock" label="Renewal due" small />;
   if (moj.status === "EXPIRED") return <Chip tone="bad" icon="alert" label="Needs renewing" small />;
   return <Chip tone="info" label="To do" small />;
@@ -188,11 +199,13 @@ function MojStep({ moj }: { moj: Moj }) {
   return (
     <>
       <Text variant="body" tone="inkSoft">
-        {moj.status === "EXPIRED"
+        {moj.dueISO
+          ? `${moj.status === "EXPIRED" ? `Your check ran out on ${formatDate(moj.renewsISO!)}.` : "We ask everyone for a Ministry of Justice criminal record check, as we work alongside people from all walks of life. It is free, and you request it yourself online."} Please get ${moj.status === "EXPIRED" ? "a new one" : "yours"} to us by ${formatDate(moj.dueISO)}. Your training and bookings carry on as normal until then.`
+          : moj.status === "EXPIRED"
           ? `Your check ran out on ${formatDate(moj.renewsISO!)}, so new bookings are paused until we have a new one. Your regular slot is not affected.`
           : moj.status === "RENEWAL_DUE"
             ? `Your check is three years old on ${formatDate(moj.renewsISO!)}. The Ministry can take up to 20 working days, so we ask for a new one ${MOJ_RENEWAL_DAYS} days ahead.`
-            : "We ask every volunteer for a Ministry of Justice criminal record check before training, as we work alongside people from all walks of life. It is free, and you request it yourself online."}
+            : "We ask everyone for a Ministry of Justice criminal record check before training, as we work alongside people from all walks of life. It is free, and you request it yourself online."}
       </Text>
       <View style={{ gap: 10 }}>
         <NumberedLine n={1}>

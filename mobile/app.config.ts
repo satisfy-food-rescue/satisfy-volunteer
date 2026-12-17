@@ -6,10 +6,12 @@ const projectId = "e8a98cba-bf1c-44a2-a796-7513d0de96b0";
 
 const TEAL = "#106379";
 
-// Passkeys are shared with the website, so iOS needs to know the app may use
-// the site's credentials. The site serves the matching
-// apple-app-site-association (it needs APPLE_TEAM_ID set). Only for an HTTPS
-// API: development against a local server has no passkeys.
+// Saved passwords and passkeys are shared with the website, and the emailed
+// sign-in links (/reset-password) open in the app, so the phone needs to know
+// the app belongs to the site. The site serves the matching
+// apple-app-site-association (it needs APPLE_TEAM_ID set) and assetlinks.json
+// (ANDROID_CERT_FINGERPRINTS). Only for an HTTPS API: development against a
+// local server has neither.
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 const webHost = apiUrl?.startsWith("https://") ? new URL(apiUrl).host : null;
 
@@ -63,7 +65,7 @@ const config: ExpoConfig = {
     // ID when it syncs capabilities. Android signs in with Apple in the
     // system browser instead.
     usesAppleSignIn: true,
-    ...(webHost ? { associatedDomains: [`webcredentials:${webHost}`] } : {}),
+    ...(webHost ? { associatedDomains: [`webcredentials:${webHost}`, `applinks:${webHost}`] } : {}),
   },
   android: {
     // Not the iOS bundle id: nz.org.satisfyfoodrescue.volunteers is taken on
@@ -77,6 +79,21 @@ const config: ExpoConfig = {
       monochromeImage: "./assets/images/android-icon-monochrome.png",
     },
     predictiveBackGestureEnabled: false,
+    // Emailed sign-in links open the app. Verified against the site's
+    // assetlinks.json, which must list the certificate the installed app is
+    // signed with, or Android opens them in the browser.
+    ...(webHost
+      ? {
+          intentFilters: [
+            {
+              action: "VIEW",
+              autoVerify: true,
+              data: [{ scheme: "https", host: webHost, pathPrefix: "/reset-password" }],
+              category: ["BROWSABLE", "DEFAULT"],
+            },
+          ],
+        }
+      : {}),
   },
   plugins: [
     "expo-router",

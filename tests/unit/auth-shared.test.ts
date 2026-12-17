@@ -52,7 +52,9 @@ describe("postSignInPath for an employee who volunteers", () => {
     expect(postSignInPath(person("STAFF", true), "/app/induction")).toBe("/app/induction");
     expect(postSignInPath(person("STAFF", true), "/app/shifts/abc")).toBe("/app/shifts/abc");
     expect(postSignInPath(person("STAFF", true), "/admin")).toBe("/app/roster");
-    expect(postSignInPath(person("STAFF"), "/app/induction")).toBe("/app/roster");
+    expect(postSignInPath(person("STAFF"), "/app/shifts/abc")).toBe("/app/roster");
+    // The induction holds an employee's Ministry of Justice check.
+    expect(postSignInPath(person("STAFF"), "/app/induction")).toBe("/app/induction");
   });
 });
 

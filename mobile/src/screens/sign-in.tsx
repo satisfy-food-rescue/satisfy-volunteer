@@ -116,7 +116,7 @@ function SignInForm({ config }: { config: AuthConfig }) {
             ? "Enter the email address you volunteer with. We'll email you a link to choose a password, then come back here to sign in."
             : "Enter the email address you volunteer with and we'll email you a link to choose a new password."}
         </Text>
-        <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="email" returnKeyType="send" />
+        <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username" returnKeyType="send" />
         {error && <Notice tone="error">{error}</Notice>}
         {sent && <Notice tone="success">{sent}</Notice>}
         <Button
@@ -154,7 +154,7 @@ function SignInForm({ config }: { config: AuthConfig }) {
           autoCapitalize="none"
           autoCorrect={false}
           textContentType="username"
-          autoComplete="email"
+          autoComplete="username"
           returnKeyType="next"
           submitBehavior="submit"
           onSubmitEditing={() => passwordRef.current?.focus()}
