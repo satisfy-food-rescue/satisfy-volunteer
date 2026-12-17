@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { VolunteerRole } from "@/lib/domain";
 import * as mailer from "@/lib/mailer";
 import { approveSignUp } from "@/lib/applications";
+import { declineApplication, waitlistApplication } from "@/lib/admin-actions";
 import { makeVolunteer, resetDb } from "./helpers";
 
 function apply(email: string, interests: VolunteerRole[] = ["WAREHOUSE"]) {
@@ -58,5 +59,40 @@ describe("approving a sign-up", () => {
     await approveSignUp(coordinator, app.id);
 
     expect(await approveSignUp(coordinator, app.id)).toEqual({ ok: false, error: "Application already reviewed." });
+  });
+
+  it("adds training to a harvest volunteer's account when their volunteer application is approved", async () => {
+    const coordinator = await makeVolunteer({ role: "ADMIN" });
+    const emma = await makeVolunteer({ email: "emma@example.org", roles: ["HARVEST"] });
+    const app = await apply(emma.email, ["DISTRIBUTION"]);
+
+    const r = await approveSignUp(coordinator, app.id);
+    expect(r).toEqual({ ok: true, message: "Aroha approved. They already had an account, so training has been added to it." });
+    expect(await db.volunteer.findUniqueOrThrow({ where: { id: emma.id } })).toMatchObject({ roles: ["TRAINING", "HARVEST"], status: "ACTIVE" });
+    expect(await db.application.findUniqueOrThrow({ where: { id: app.id } })).toMatchObject({ status: "APPROVED", volunteerId: emma.id });
+    expect(await db.authToken.count({ where: { volunteerId: emma.id } })).toBe(0);
+    expect(await db.email.findFirstOrThrow({ where: { volunteerId: emma.id } })).toMatchObject({ kind: "APPLICATION_APPROVED" });
+  });
+
+  it("still refuses someone it would give nothing new", async () => {
+    const coordinator = await makeVolunteer({ role: "ADMIN" });
+    const margaret = await makeVolunteer({ email: "margaret@example.org", roles: ["WAREHOUSE"] });
+    const app = await apply(margaret.email, ["DISTRIBUTION"]);
+    expect(await approveSignUp(coordinator, app.id)).toMatchObject({ ok: false, error: expect.stringContaining("already has an active account") });
+  });
+
+  it("offers the Harvest only form when waitlisting or declining, unless they are in the harvest pool", async () => {
+    const coordinator = await makeVolunteer({ role: "ADMIN" });
+    const fresh = await apply("aroha@example.org");
+    await waitlistApplication(coordinator, fresh.id, {});
+    await declineApplication(coordinator, fresh.id, { email: true });
+    const emma = await makeVolunteer({ email: "emma@example.org", roles: ["HARVEST"] });
+    const harvesting = await apply(emma.email);
+    await waitlistApplication(coordinator, harvesting.id, {});
+
+    const body = async (email: string, kind: "APPLICATION_WAITLISTED" | "APPLICATION_DECLINED") => (await db.email.findFirstOrThrow({ where: { toEmail: email, kind } })).body;
+    expect(await body("aroha@example.org", "APPLICATION_WAITLISTED")).toContain("There is no waiting list for those: sign up with our Harvest only form at https://volunteers.example.org/sign-up/harvest");
+    expect(await body("aroha@example.org", "APPLICATION_DECLINED")).toContain("sign up with our Harvest only form at https://volunteers.example.org/sign-up/harvest");
+    expect(await body(emma.email, "APPLICATION_WAITLISTED")).not.toContain("Harvest only form");
   });
 });

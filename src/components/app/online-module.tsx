@@ -37,8 +37,9 @@ function useOpenedLinks(moduleId: string) {
 }
 
 /** An online module: numbered points to read, videos or links to open, then
- *  the confirmation, which stays locked until both are done. */
-export function OnlineModule({ moduleId, moduleName, paragraphs, links }: { moduleId: string; moduleName: string; paragraphs: string[]; links: ModuleLink[] }) {
+ *  the confirmation, which stays locked until both are done. Without
+ *  `confirm` it is there to read again, with nothing to record. */
+export function OnlineModule({ moduleId, moduleName, paragraphs, links, confirm }: { moduleId: string; moduleName: string; paragraphs: string[]; links: ModuleLink[]; confirm: boolean }) {
   const [readToEnd, setReadToEnd] = useState(paragraphs.length === 0);
   const [opened, markOpened] = useOpenedLinks(moduleId);
   const endRef = useRef<HTMLDivElement>(null);
@@ -110,7 +111,7 @@ export function OnlineModule({ moduleId, moduleName, paragraphs, links }: { modu
         </section>
       )}
 
-      <ConfirmModuleForm moduleId={moduleId} moduleName={moduleName} gate={gate} />
+      {confirm && <ConfirmModuleForm moduleId={moduleId} moduleName={moduleName} gate={gate} />}
     </>
   );
 }

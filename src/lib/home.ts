@@ -56,9 +56,10 @@ function inductionAlert(induction: Induction): HomeAlert | null {
   // Within a grace period: soonest date first.
   const due = updated.filter((a) => a.dueISO).sort((a, b) => a.dueISO!.localeCompare(b.dueISO!))[0];
   const verb = (a: { document: { acceptance: string } }) => (a.document.acceptance === "READ" ? "read" : "sign");
-  if (moj.status === "EXPIRED") return { tone: "bad", title: "Your Ministry of Justice check needs renewing", text: "New bookings are paused until we have a new one. Your regular slot keeps running. It is free and done online.", target: "induction" };
+  if (moj.status === "EXPIRED" && !moj.dueISO) return { tone: "bad", title: "Your Ministry of Justice check needs renewing", text: "New bookings are paused until we have a new one. Your regular slot keeps running. It is free and done online.", target: "induction" };
   if (blocked) return { tone: "bad", title: `Please ${verb(blocked)} the updated ${blocked.document.title}`, text: "New bookings are paused until you do. It only takes a minute.", target: "induction" };
   if (!induction.complete) return { tone: "info", title: "Start with your induction", text: `Before training or shifts, we need ${inductionToDo(induction)}.`, target: "induction" };
+  if (moj.dueISO) return { tone: "warn", title: `Please get your Ministry of Justice check to us by ${formatDate(moj.dueISO)}`, text: "Training and bookings carry on as normal until then. It is free and done online.", target: "induction" };
   if (due) return { tone: "warn", title: `Please ${verb(due)} the updated ${due.document.title} by ${formatDate(due.dueISO!)}`, text: "Your bookings carry on as normal until then. It only takes a minute.", target: "induction" };
   if (moj.status === "RENEWAL_DUE") return { tone: "warn", title: "Time to renew your Ministry of Justice check", text: `It is three years old on ${formatDate(moj.renewsISO!)}. Request a new one now and nothing gets blocked.`, target: "induction" };
   return null;

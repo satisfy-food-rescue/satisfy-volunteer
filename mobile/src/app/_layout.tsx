@@ -140,6 +140,9 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="sign-up" />
         </Stack.Protected>
+        {/* An emailed sign-in link, whether or not someone is signed in on
+            this phone: choosing the password signs its owner in. */}
+        <Stack.Screen name="reset-password" />
       </Stack>
     </ThemeProvider>
   );

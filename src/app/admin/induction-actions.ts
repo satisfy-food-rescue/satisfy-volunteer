@@ -32,3 +32,13 @@ export async function saveMojRoles(input: z.infer<typeof I.mojRolesSchema>): Pro
   await requireAdmin();
   return run(() => I.saveMojRoles(input));
 }
+
+export async function startGoLiveGrace(): Promise<ActionResult> {
+  await requireAdmin();
+  return run(() => I.startGoLiveGrace());
+}
+
+export async function endGoLiveGrace(): Promise<ActionResult> {
+  await requireAdmin();
+  return run(() => I.endGoLiveGrace());
+}

@@ -9,6 +9,8 @@ import { db } from "@/lib/db";
 import { addDays, dateToISO, formatDate, formatDay, formatDayRange, formatInstant, formatTimeRange, isoToDate, todayISO } from "@/lib/dates";
 import { ROLE_SHORT, fullAddress, fullName, staffTitle, volunteerRolesOf } from "@/lib/domain";
 import { inductionFor } from "@/lib/induction-data";
+import { getSettings } from "@/lib/settings";
+import { MojCheckRow } from "@/components/admin/moj-check-row";
 import { moduleStatuses, trainingSummary } from "@/lib/training";
 import { firstAidRecord } from "@/lib/first-aid";
 import { usualDays } from "@/lib/staff";
@@ -49,13 +51,14 @@ export default async function EmployeeProfilePage({ params, searchParams }: { pa
         passkeys: { select: { id: true } },
         oauthAccounts: { select: { provider: true } },
         contactLogs: { include: { author: { select: { id: true, firstName: true } } }, orderBy: { createdAt: "desc" } },
+        mojChecks: { include: { recordedBy: { select: { firstName: true } } }, orderBy: [{ checkedOn: "desc" }, { createdAt: "desc" }] },
       },
     }),
     db.trainingModule.findMany({ orderBy: { order: "asc" } }),
   ]);
   if (!e) notFound();
   if (e.role !== "STAFF") redirect(`/admin/volunteers/${e.id}`);
-  const induction = await inductionFor(e, today);
+  const [induction, settings] = await Promise.all([inductionFor(e, today), getSettings()]);
   const statuses = moduleStatuses(e, modules, e.trainingRecords, today);
   const summary = trainingSummary(statuses);
   const firstAid = firstAidRecord(e, today);
@@ -120,6 +123,13 @@ export default async function EmployeeProfilePage({ params, searchParams }: { pa
           <section className="flex flex-col gap-3" aria-labelledby="tr-h">
             <h2 id="tr-h" className="text-2xl text-ink">Training record</h2>
             <TrainingRecord person={{ id: e.id, firstName: e.firstName }} statuses={statuses} today={today} />
+          </section>
+
+          <section className="flex flex-col gap-3" aria-labelledby="moj-h">
+            <h2 id="moj-h" className="text-2xl text-ink">Ministry of Justice check</h2>
+            <div className="overflow-hidden rounded-2xl border border-border bg-card">
+              <MojCheckRow person={e} checks={e.mojChecks} moj={induction.moj} mojCheckRoles={settings.mojCheckRoles} today={today} titled={false} />
+            </div>
           </section>
 
           {agreements.length > 0 && (

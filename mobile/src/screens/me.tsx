@@ -51,7 +51,7 @@ function Profile({ session }: { session: MobileSession }) {
         </View>
       </View>
       {volunteers && <Roles me={me} />}
-      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} coordinator={session.coordinator} staffRoles={staff ? volunteerRolesOf(me) : null} />
+      <Links badges={session.badges} onlyHarvest={harvestOnly(me)} attendance={session.attendance === true} coordinator={session.coordinator} staffRoles={staff ? volunteerRolesOf(me) : null} mojCheck={session.mojCheck === true} />
       {(volunteers || staff) && <NotificationsRow staff={staff} />}
       {!session.demo && <SignInSecurity />}
       <ProfileForm me={me} volunteers={volunteers} coordinator={!!session.coordinator} />
@@ -116,14 +116,15 @@ const COORDINATOR_ONLY = new Set<Href>(["/resources"]);
 
 /** An employee has the resources, and Harvest to join the harvest pool. One
  *  who volunteers too also has their induction and agreements, and their
- *  regular slot and cover for regular roles. */
-function staffLinks(roles: readonly VolunteerRole[]): Set<Href> {
+ *  regular slot and cover for regular roles. One whose Ministry of Justice
+ *  check is tracked has the induction for it. */
+function staffLinks(roles: readonly VolunteerRole[], mojCheck: boolean): Set<Href> {
   const harvest = roles.includes(HARVEST_ROLE);
   const regular = roles.some(isRegularRole);
   return new Set<Href>([
     "/resources",
     ...(harvest ? [] : ["/harvest" as const]),
-    ...(roles.length ? ["/induction" as const, "/agreements" as const] : []),
+    ...(roles.length ? ["/induction" as const, "/agreements" as const] : mojCheck ? ["/induction" as const] : []),
     ...(regular ? ["/slot" as const, "/cover" as const] : []),
   ]);
 }
@@ -142,9 +143,9 @@ const LINKS: { href: Href; label: string; icon: IconName; count?: (badges: Mobil
 /** Harvest attendance is for a harvest's lead, and coordinators (who also
  *  have it in the admin, so it is only listed for a lead). Cover is a tab
  *  for everyone but coordinators. */
-function Links({ badges, onlyHarvest, attendance, coordinator, staffRoles }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean; coordinator: MobileSession["coordinator"]; staffRoles: readonly VolunteerRole[] | null }) {
+function Links({ badges, onlyHarvest, attendance, coordinator, staffRoles, mojCheck }: { badges: MobileSession["badges"]; onlyHarvest: boolean; attendance: boolean; coordinator: MobileSession["coordinator"]; staffRoles: readonly VolunteerRole[] | null; mojCheck: boolean }) {
   const t = useTheme();
-  const staffOnly = staffRoles && staffLinks(staffRoles);
+  const staffOnly = staffRoles && staffLinks(staffRoles, mojCheck);
   const links = LINKS.filter((l) => {
     if (staffOnly) return staffOnly.has(l.href) || (l.href === "/attendance" && attendance);
     if (coordinator && !coordinator.alsoVolunteers) return COORDINATOR_ONLY.has(l.href);

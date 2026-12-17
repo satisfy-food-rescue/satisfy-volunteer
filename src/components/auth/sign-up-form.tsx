@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CalendarCheck, CalendarClock, Check, CheckCircle2, ClipboardCheck, GraduationCap, KeyRound, Loader2, Mail, Send, type LucideIcon } from "lucide-react";
 import type { SignUpField, SignUpForm as FormKind, SignUpInput } from "@satisfy/core/api";
-import { HARVEST_INTERESTS, HARVEST_SIGN_UP_INTRO, HARVEST_SIGN_UP_TITLE, SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_SWITCH, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
-import { ROLE_DESCRIPTION, ROLE_LABEL, SHIFT_KINDS, type VolunteerRole } from "@/lib/domain";
+import { HARVEST_INTERESTS, HARVEST_SIGN_UP_INTRO, HARVEST_SIGN_UP_TITLE, SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_SWITCH, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, STANDARD_INTERESTS, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
+import { ROLE_DESCRIPTION, ROLE_LABEL, type VolunteerRole } from "@/lib/domain";
 import { signUp } from "@/app/sign-up/actions";
 import { FieldError } from "@/components/admin/field-error";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { FormNotice } from "./form-notice";
 
-type Values = Required<Omit<SignUpInput, "birthYear" | "form">> & { birthYear: string };
+type Values = Required<Omit<SignUpInput, "form">>;
 
 const EMPTY: Values = {
   firstName: "",
@@ -25,7 +25,6 @@ const EMPTY: Values = {
   streetAddress: "",
   suburb: "",
   postcode: "",
-  birthYear: "",
   interests: [],
   availability: "",
   emergencyName: "",
@@ -43,7 +42,6 @@ const FIELD_ID: Record<SignUpField, string> = {
   streetAddress: "su-street",
   suburb: "su-suburb",
   postcode: "su-postcode",
-  birthYear: "su-birth",
   interests: "su-interests",
   availability: "su-availability",
   emergencyName: "su-em-name",
@@ -102,8 +100,7 @@ export function SignUpForm({ form = "STANDARD" }: { form?: FormKind }) {
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const website = String(new FormData(e.currentTarget).get("website") ?? "");
-    const year = v.birthYear.trim();
-    const input: SignUpInput = { ...v, form, birthYear: year === "" ? null : /^\d+$/.test(year) ? Number(year) : 0 };
+    const input: SignUpInput = { ...v, form };
     start(async () => {
       const r = await signUp({ ...input, website });
       if (r.ok) return setSent({ firstName: v.firstName.trim(), email: v.email.trim(), harvestOnly: harvestOnlySignUp(v.interests) });
@@ -140,19 +137,18 @@ export function SignUpForm({ form = "STANDARD" }: { form?: FormKind }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField label="Suburb or town" autoComplete="address-level2" {...text("suburb")}>{errorFor("suburb")}</TextField>
             <TextField label="Postcode" inputMode="numeric" autoComplete="postal-code" maxLength={4} {...text("postcode")}>{errorFor("postcode")}</TextField>
-            <TextField label="Year of birth" optional inputMode="numeric" autoComplete="bday-year" maxLength={4} {...text("birthYear")}>{errorFor("birthYear")}</TextField>
           </div>
         </Section>
 
         {!harvest && (
           <Section title="How you would like to help" id={FIELD_ID.interests} invalid={Boolean(errors.interests)} hint={SIGN_UP_HINT.interests}>
             <div className="grid gap-2">
-              {SHIFT_KINDS.map((r) => (
+              {STANDARD_INTERESTS.map((r) => (
                 <RoleOption
                   key={r}
                   role={r}
                   checked={v.interests.includes(r)}
-                  onChange={(on) => set("interests", on ? SHIFT_KINDS.filter((x) => x === r || v.interests.includes(x)) : v.interests.filter((x) => x !== r))}
+                  onChange={(on) => set("interests", on ? STANDARD_INTERESTS.filter((x) => x === r || v.interests.includes(x)) : v.interests.filter((x) => x !== r))}
                 />
               ))}
             </div>

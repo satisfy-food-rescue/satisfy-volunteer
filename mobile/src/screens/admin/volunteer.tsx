@@ -36,7 +36,7 @@ function Profile({ v }: { v: AdminVolunteerDetail }) {
         <Avatar person={v} size="lg" />
         <Text variant="display" center accessibilityRole="header">{name}</Text>
         <Text variant="body" tone="inkSoft" center>
-          {[v.suburb, v.age ? `aged ${v.age}` : null].filter(Boolean).join(", ") || v.email}
+          {v.suburb || v.email}
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6 }}>
           {v.status !== "ACTIVE" && <Chip tone="muted" label="Inactive" small />}

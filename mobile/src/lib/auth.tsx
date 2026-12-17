@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as SecureStore from "expo-secure-store";
 import { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
 
-import type { MutationOk, PasswordSignInInput, SignInResult, SignOutInput } from "@satisfy/core/api";
+import type { MutationOk, PasswordSignInInput, ResetPasswordInput, SignInResult, SignOutInput } from "@satisfy/core/api";
 
 import { api, setApiToken, setUnauthorizedHandler } from "./api";
 import { forgetPushToken, registerForPush, storedPushToken } from "./push";
@@ -22,6 +22,8 @@ type Auth = {
   signInWithApple: () => Promise<void>;
   /** Throws Cancelled if the volunteer backs out. */
   signInWithPasskey: () => Promise<void>;
+  /** Chooses a password with an emailed link and signs in. */
+  signInWithResetLink: (input: ResetPasswordInput) => Promise<void>;
   /** Demo deployment only. */
   signInAsPersona: (personaKey: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -82,6 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle: () => finish(signInWithGoogle()),
       signInWithApple: () => finish(signInWithApple()),
       signInWithPasskey: () => finish(signInWithPasskey()),
+      signInWithResetLink: (input: ResetPasswordInput) => finish(api<SignInResult>("/auth/reset-link/password", { method: "POST", body: input })),
       signInAsPersona: (personaKey: string) => finish(api<SignInResult>("/auth/demo", { method: "POST", body: { personaKey } })),
     }),
     [finish],

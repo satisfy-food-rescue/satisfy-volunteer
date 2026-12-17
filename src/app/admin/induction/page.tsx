@@ -1,17 +1,18 @@
 import Link from "next/link";
-import { ExternalLink, FileSignature, UserCheck } from "lucide-react";
+import { ExternalLink, FileSignature, Hourglass, UserCheck } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
-import { ACTIVE_POOL } from "@/lib/pool";
+import { ACTIVE_TRAINING } from "@/lib/pool";
 import { formatDate, todayISO } from "@/lib/dates";
 import { MOJ_CHECK_URL, MOJ_RENEWAL_DAYS, ROLE_SHORT, fullName } from "@/lib/domain";
 import { getSettings } from "@/lib/settings";
 import { inductionsFor, currentAgreements } from "@/lib/induction-data";
-import { MOJ_STATUS_LABEL, type Induction, type MojStatus } from "@/lib/induction";
+import { MOJ_STATUS_LABEL, mojGraceOf, type Induction, type MojStatus } from "@/lib/induction";
+import { GRACE_MONTHS } from "@/lib/training";
 import { PageHeader } from "@/components/shared/page-header";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
-import { MojRolesForm, RecordMojCheckButton } from "@/components/admin/induction-controls";
+import { GoLiveGraceControl, MojRolesForm, RecordMojCheckButton } from "@/components/admin/induction-controls";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Induction" };
@@ -31,7 +32,7 @@ function matches(filter: string, i: Induction) {
   const unsigned = i.agreements.some((a) => a.status === "UNSIGNED" || a.status === "UPDATED");
   if (filter === "all") return true;
   if (filter === "unsigned") return unsigned;
-  if (filter === "todo") return !i.complete || i.moj.status === "RENEWAL_DUE";
+  if (filter === "todo") return !i.complete || i.moj.status === "RENEWAL_DUE" || i.moj.dueISO !== null;
   return i.moj.status === filter;
 }
 
@@ -42,7 +43,7 @@ export default async function InductionAdminPage({ searchParams }: { searchParam
   const today = todayISO();
   const [settings, volunteers, agreements] = await Promise.all([
     getSettings(),
-    db.volunteer.findMany({ where: ACTIVE_POOL, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
+    db.volunteer.findMany({ where: ACTIVE_TRAINING, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] }),
     currentAgreements(),
   ]);
   const inductions = await inductionsFor(volunteers, today);
@@ -100,10 +101,21 @@ export default async function InductionAdminPage({ searchParams }: { searchParam
           )}
           <Link href="/admin/agreements" className="self-start text-sm font-semibold text-teal hover:underline">Manage agreements</Link>
         </section>
+
+        <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 @4xl/admin:col-span-2" aria-labelledby="grace-h">
+          <div className="flex items-center gap-2">
+            <Hourglass className="size-5 text-teal" aria-hidden />
+            <h2 id="grace-h" className="text-xl text-ink">Two months&apos; grace at go-live</h2>
+          </div>
+          <p className="max-w-3xl text-sm text-ink-soft">
+            Once the existing volunteers and employees are imported, start this so nobody is stopped on day one. For {GRACE_MONTHS} months, everyone already on the system can train and book without a Ministry of Justice check, and has until the same date for any training they have not done (each module&apos;s date on Training moves to match). People who join after today are not covered.
+          </p>
+          <GoLiveGraceControl running={mojGraceOf(settings, today)} today={today} months={GRACE_MONTHS} />
+        </section>
       </div>
 
       <section className="flex flex-col gap-3" aria-labelledby="people-h">
-        <h2 id="people-h" className="text-2xl text-ink">Volunteers</h2>
+        <h2 id="people-h" className="text-2xl text-ink">Volunteers and employees</h2>
         <nav aria-label="Show" className="flex flex-wrap gap-2">
           {FILTERS.map((f) => (
             <Link
@@ -122,7 +134,7 @@ export default async function InductionAdminPage({ searchParams }: { searchParam
           <table className="w-full text-sm">
             <thead className="font-display bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
-                <th scope="col" className="px-4 py-2.5 font-bold">Volunteer</th>
+                <th scope="col" className="px-4 py-2.5 font-bold">Name</th>
                 <th scope="col" className="px-4 py-2.5 font-bold">MOJ check</th>
                 <th scope="col" className="hidden px-4 py-2.5 font-bold @2xl/admin:table-cell">Agreements</th>
                 <th scope="col" className="px-4 py-2.5 text-right font-bold"><span className="sr-only">Actions</span></th>
@@ -138,7 +150,7 @@ export default async function InductionAdminPage({ searchParams }: { searchParam
                 return (
                   <tr key={v.id} className="hover:bg-muted/40">
                     <td className="px-4 py-2.5">
-                      <Link href={`/admin/volunteers/${v.id}`} className="flex items-center gap-2 font-bold text-ink hover:underline">
+                      <Link href={v.role === "STAFF" ? `/admin/employees/${v.id}` : `/admin/volunteers/${v.id}`} className="flex items-center gap-2 font-bold text-ink hover:underline">
                         <AvatarBadge person={v} size="sm" className="size-7 text-[0.6875rem]" />
                         {fullName(v)}
                       </Link>
@@ -146,6 +158,7 @@ export default async function InductionAdminPage({ searchParams }: { searchParam
                     <td className="px-4 py-2.5">
                       <Chip tone={MOJ_TONE[i.moj.status]} size="sm">{i.moj.status !== "NOT_REQUIRED" ? MOJ_STATUS_LABEL[i.moj.status] : !mojOn ? (i.moj.checkedISO ? "Ran out" : "Not recorded") : "Not needed"}</Chip>
                       {i.moj.renewsISO && <span className={cn("mt-0.5 block text-xs tabular", i.moj.status === "EXPIRED" ? "text-status-bad" : i.moj.status === "RENEWAL_DUE" ? "text-status-warn" : "text-muted-foreground")}>{i.moj.status === "EXPIRED" ? "Ran out" : "Renews"} {formatDate(i.moj.renewsISO)}</span>}
+                      {i.moj.dueISO && <span className="mt-0.5 block text-xs font-semibold text-status-warn tabular">Grace until {formatDate(i.moj.dueISO)}</span>}
                     </td>
                     <td className="hidden px-4 py-2.5 @2xl/admin:table-cell">
                       {required.length === 0 ? (

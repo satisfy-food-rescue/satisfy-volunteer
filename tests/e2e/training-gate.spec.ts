@@ -12,7 +12,7 @@ test("an overdue refresher blocks route shifts until it is completed", async ({ 
   const coverTab = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Cover/ });
   await expect(coverTab).toHaveAccessibleName("Cover");
   // One line for the module, naming every kind of shift it pauses.
-  const locked = page.getByText("Complete the Manual Handling refresher to book driver help and sorting shifts.");
+  const locked = page.getByText("Complete the Manual Handling refresher to book sorting and driver help shifts.");
   await expect(locked).toBeVisible();
   await page.getByRole("link", { name: "Go to my training" }).click();
   await expect(page).toHaveURL(/\/app\/training\/MANUAL_HANDLING$/);
