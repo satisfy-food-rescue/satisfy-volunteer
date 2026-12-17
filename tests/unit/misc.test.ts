@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "@/lib/passwords";
-import { take, reset } from "@/lib/rate-limit";
+import { giveBack, take, reset } from "@/lib/rate-limit";
 import { deviceLabel } from "@/lib/webauthn";
 import { normaliseEmail, sortRoles } from "@/lib/domain";
 
@@ -41,6 +41,18 @@ describe("rate limiting", () => {
     for (let i = 0; i < 3; i++) take(key, limit, i);
     reset(key);
     expect(take(key, limit, 3)).toBe(true);
+  });
+
+  it("can give back a success and still count the failures", () => {
+    const key = `t:${Math.random()}`;
+    take(key, limit, 0);
+    take(key, limit, 1);
+    for (let i = 0; i < 10; i++) {
+      expect(take(key, limit, 2 + i)).toBe(true);
+      giveBack(key);
+    }
+    expect(take(key, limit, 20)).toBe(true);
+    expect(take(key, limit, 21)).toBe(false);
   });
 });
 

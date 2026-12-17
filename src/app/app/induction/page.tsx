@@ -216,7 +216,7 @@ function AgreementCard({ a }: { a: AgreementState }) {
           <span className="block text-sm text-muted-foreground">{signed && a.signedAt ? `${a.document.acceptance === "READ" ? "Read and understood" : "Signed"} ${formatDate(todayISO(a.signedAt))}` : a.document.summary}</span>
         </span>
         {a.status === "UPDATED" && <Chip tone="warn" size="sm">{a.dueISO ? `Updated, by ${formatDayShort(a.dueISO)}` : "Updated"}</Chip>}
-        <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
+        <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform duration-300 ease-out-expo group-open:rotate-90" aria-hidden />
       </summary>
       <div className="border-t border-border p-3">
         {a.status === "UPDATED" && a.document.versionNote && <p className="mb-3 rounded-lg bg-status-warn-bg p-3 text-sm text-ink"><span className="font-semibold">What changed:</span> {a.document.versionNote}</p>}

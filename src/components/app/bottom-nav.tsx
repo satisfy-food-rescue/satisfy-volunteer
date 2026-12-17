@@ -45,15 +45,14 @@ export function BottomNav({
                   active ? "text-teal" : "text-muted-foreground hover:text-ink",
                 )}
               >
-                <span
-                  className={cn(
-                    "relative flex h-8 w-14 items-center justify-center rounded-full transition-colors",
-                    active && "bg-teal text-white",
-                  )}
-                >
-                  <Icon className="size-5" aria-hidden />
+                <span className={cn("relative flex h-8 w-14 items-center justify-center rounded-full transition-colors", active && "text-white")}>
+                  {/* Mounts with the tab it marks, so it opens out from the
+                      icon whenever that tab becomes the current one. */}
+                  {active && <span aria-hidden className="absolute inset-0 animate-indicator rounded-full bg-teal" />}
+                  <Icon className="relative size-5" aria-hidden />
                   {badge ? (
-                    <span aria-hidden className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange px-1 text-xs font-bold text-ink ring-2 ring-card tabular">
+                    // Keyed by the count, so a new number pops in.
+                    <span key={badge} aria-hidden className="absolute -right-1 -top-1 flex h-5 min-w-5 animate-pop items-center justify-center rounded-full bg-orange px-1 text-xs font-bold text-ink ring-2 ring-card tabular">
                       {badge}
                     </span>
                   ) : null}

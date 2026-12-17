@@ -16,7 +16,7 @@ import { fullName, normaliseEmail } from "./domain";
 import { APPLE, type AppleIdentity } from "./apple";
 import { GOOGLE, type GoogleIdentity } from "./oauth";
 import { verifyPassword } from "./passwords";
-import { LIMITS, reset, take } from "./rate-limit";
+import { LIMITS, giveBack, reset, take } from "./rate-limit";
 import { RP_NAME, expectedOrigins, rpID } from "./webauthn";
 
 // The sign-in rules, shared by the website (server actions, cookie sessions)
@@ -38,7 +38,8 @@ export const INACTIVE = "This account is no longer active. Contact the volunteer
 export async function checkPassword(emailInput: string, password: string, ip: string): Promise<SignedIn | Refused> {
   const email = normaliseEmail(emailInput);
   const emailKey = `pw:email:${email}`;
-  if (!take(emailKey, LIMITS.passwordPerEmail) || !take(`pw:ip:${ip}`, LIMITS.passwordPerIp)) {
+  const ipKey = `pw:ip:${ip}`;
+  if (!take(emailKey, LIMITS.passwordPerEmail) || !take(ipKey, LIMITS.passwordPerIp)) {
     return { ok: false, error: "Too many attempts. Wait 15 minutes, or use “Forgot your password?” to get a sign-in link." };
   }
   const volunteer = await db.volunteer.findUnique({ where: { email } });
@@ -49,6 +50,10 @@ export async function checkPassword(emailInput: string, password: string, ip: st
   // Only said once the password is right, so it does not reveal who has an account.
   if (volunteer.status !== "ACTIVE") return { ok: false, error: INACTIVE };
   reset(emailKey);
+  // The address limit counts failed attempts only, or a warehouse of
+  // volunteers on one connection would lock each other out. Only this
+  // attempt is taken back: a valid account cannot clear earlier failures.
+  giveBack(ipKey);
   return { ok: true, volunteer };
 }
 

@@ -26,7 +26,7 @@ function NavLink({ item, pathname, badge }: { item: NavItem; pathname: string; b
         <span className="min-w-0 flex-1 leading-tight">{item.label}</span>
         {badge ? (
           <>
-            <span aria-hidden className="flex h-6 min-w-6 items-center justify-center rounded-full bg-orange px-1.5 text-xs font-bold text-ink tabular">
+            <span key={badge} aria-hidden className="flex h-6 min-w-6 animate-pop items-center justify-center rounded-full bg-orange px-1.5 text-xs font-bold text-ink tabular">
               {badge}
             </span>
             <span className="sr-only">, {badgeLabel(item, badge)}</span>

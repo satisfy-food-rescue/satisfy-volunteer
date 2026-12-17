@@ -23,7 +23,7 @@ export function Disclosure({
         )}
       >
         {label}
-        <ChevronDown className={cn("shrink-0 transition-transform group-open/disclosure:rotate-180", size === "sm" ? "size-3.5" : "size-4")} aria-hidden />
+        <ChevronDown className={cn("shrink-0 transition-transform duration-300 ease-out-expo group-open/disclosure:rotate-180", size === "sm" ? "size-3.5" : "size-4")} aria-hidden />
       </summary>
       {children}
     </details>

@@ -12,6 +12,7 @@ import { BottomNav } from "@/components/app/bottom-nav";
 import { AppHeader } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { BrandFooter } from "@/components/brand/logo";
+import { RouteTransition } from "@/components/shared/route-transition";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
       <div className="flex min-w-0 flex-1 flex-col pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0">
         <AppHeader person={person} home={homePath(me.role)} className="lg:hidden" />
-        <main id="main" className="@container/app flex flex-1 flex-col">{children}</main>
+        <RouteTransition as="main" id="main" className="@container/app flex flex-1 flex-col">{children}</RouteTransition>
         <BrandFooter className="mt-4 pb-4" />
         <BottomNav badges={staff ? staffBadges : badges} audience={audience} attendance={attendance} volunteerRoles={volunteerRoles} mojCheck={mojCheck} className="lg:hidden" />
       </div>
