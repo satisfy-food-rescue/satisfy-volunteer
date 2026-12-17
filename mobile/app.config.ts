@@ -51,7 +51,7 @@ const config: ExpoConfig = {
   slug: "satisfy-volunteers",
   owner: "malinmw",
   scheme: "satisfy",
-  version: "1.0.9",
+  version: "1.0.11",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   icon: "./assets/images/icon.png",

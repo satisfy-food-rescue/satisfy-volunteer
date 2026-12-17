@@ -318,7 +318,7 @@ const orNull = (v: string | undefined) => (v === undefined ? undefined : v || nu
 
 export const profileSchema = z.object({
   phone: z.string().trim().max(30),
-  // Left out by app builds before 1.0.10: unchanged then.
+  // Left out by app builds before 1.0.11: unchanged then.
   streetAddress: z.string().trim().max(120).optional(),
   suburb: z.string().trim().max(60),
   postcode: postcodeSchema.optional(),

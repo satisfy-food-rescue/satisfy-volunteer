@@ -835,7 +835,7 @@ model Application {
   // Always stored lower-cased and trimmed (see normaliseEmail).
   email          String
   phone          String?
-  // Null from app builds before 1.0.10, which do not ask for them.
+  // Null from app builds before 1.0.11, which do not ask for them.
   streetAddress  String?
   suburb         String?
   postcode       String?
