@@ -292,6 +292,8 @@ model Volunteer {
   streetAddress     String?
   suburb            String?
   postcode          String?
+  // No longer asked for or shown (Dec 2026); cleared. To be dropped.
+  // No longer asked for or shown (Dec 2026), and cleared. To be dropped.
   birthYear         Int?
   role              AccountRole     @default(VOLUNTEER)
   // Admins only: which coordinator alerts they get (see CoordinatorType).
@@ -837,6 +839,8 @@ model Application {
   streetAddress  String?
   suburb         String?
   postcode       String?
+  // No longer asked for or shown (Dec 2026); cleared. To be dropped.
+  // No longer asked for or shown (Dec 2026), and cleared. To be dropped.
   birthYear      Int?
   interests      VolunteerRole[]
   availability   String
@@ -1020,6 +1024,12 @@ model Settings {
   // Roles whose volunteers need a current Ministry of Justice check before
   // training or booking. Empty turns the requirement off.
   mojCheckRoles VolunteerRole[] @default([])
+  // A grace period for everyone already on the system when it started (the
+  // go-live import): until mojGraceUntil, those who joined by mojGraceFrom
+  // can train and book without a Ministry of Justice check. Training gets
+  // the same window, set on each module (TrainingModule.graceUntil).
+  mojGraceFrom  DateTime?       @db.Date
+  mojGraceUntil DateTime?       @db.Date
   updatedAt     DateTime        @updatedAt
 }
 

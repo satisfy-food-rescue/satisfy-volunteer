@@ -47,6 +47,8 @@ export async function mobileSession(me: Volunteer): Promise<MobileSession> {
   // A coordinator who does not volunteer has no shifts, training or
   // induction of their own to badge.
   const volunteering = inVolunteerPool(me);
+  const { moj } = training.induction;
+  const mojCheck = staff && (moj.required || moj.checkedISO !== null);
   return {
     me: meView(me),
     today,
@@ -55,11 +57,12 @@ export async function mobileSession(me: Volunteer): Promise<MobileSession> {
       cover: volunteering ? coverable.length : 0,
       // Employees do training too, though they are not in the pool.
       training: volunteering || staff ? training.summary.overdue + training.summary.notStarted : 0,
-      induction: volunteering ? training.induction.outstanding + (consentAnswered(me) ? 0 : 1) : 0,
+      induction: volunteering ? training.induction.outstanding + (consentAnswered(me) ? 0 : 1) : mojCheck ? training.induction.outstanding : 0,
       policies: 0,
     },
     attendance,
     coordinator: coordinator ? { alsoVolunteers: volunteering, applications } : null,
     staff,
+    mojCheck,
   };
 }

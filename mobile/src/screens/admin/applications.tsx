@@ -20,10 +20,11 @@ const EXISTING: Record<NonNullable<AdminApplication["existing"]>, string> = {
   ACTIVE: "Already has an active account with this email. Decline this and update their profile instead",
   INACTIVE: "Volunteered with Satisfy before. Approving brings their account back, with their history and training",
   COORDINATOR: "Was a coordinator. Approving brings their account back as a volunteer; coordinator access is given back on the website",
+  VOLUNTEERING: "Already volunteers with Satisfy. Approving adds what they asked for to their account",
 };
 
 /** Sign-ups waiting for review, then the waiting list. Approving creates
- *  the account and emails them an invite to sign in. Harvest-only sign-ups
+ *  the account and emails them an invite to sign in. Harvest only sign-ups
  *  are approved straight away and never wait here. */
 export function AdminApplicationsScreen() {
   const query = useAdminApplications();
@@ -37,7 +38,7 @@ export function AdminApplicationsScreen() {
           ) : (
             <>
               <Text variant="body" tone="inkSoft">
-                Approving creates their account and emails them a sign-in invite. Then give them a call, and book their initial visit if they need one.
+                Approving creates their account and emails them a sign-in invite. They do their online induction in the app, then book their own initial visit.
               </Text>
               {pending.map((a) => <ApplicationCard key={a.id} a={a} today={today} />)}
             </>
@@ -67,17 +68,21 @@ function ApplicationCard({ a, today, waitlisted = false }: { a: AdminApplication
   const t = useTheme();
   const approve = useAction(adminActions.approve);
   const confirmApprove = () =>
-    Alert.alert(`Approve ${a.firstName}?`, `This creates their account as ${a.startingRoles.map((r) => ROLE_LABEL[r]).join(", ")} and emails ${a.email} an invite to sign in.`, [
-      { text: "Not yet", style: "cancel" },
-      { text: "Approve", onPress: () => approve.mutate(a.id) },
-    ]);
+    Alert.alert(
+      `Approve ${a.firstName}?`,
+      a.existing === "VOLUNTEERING" ? `This adds what they asked for to ${a.firstName}'s account and emails them.` : `This creates their account as ${a.startingRoles.map((r) => ROLE_LABEL[r]).join(", ")} and emails ${a.email} an invite to sign in.`,
+      [
+        { text: "Not yet", style: "cancel" },
+        { text: "Approve", onPress: () => approve.mutate(a.id) },
+      ],
+    );
   return (
     <Card style={{ gap: 14 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Avatar person={a} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="heading">{a.firstName} {a.lastName}</Text>
-          <Text variant="small" tone="mutedText">{[a.age ? `Aged ${a.age}` : null, a.suburb, a.sourceLabel, today ? relativeDay(a.submittedISO, today) : null].filter(Boolean).join(" · ")}</Text>
+          <Text variant="small" tone="mutedText">{[a.suburb, a.sourceLabel, today ? relativeDay(a.submittedISO, today) : null].filter(Boolean).join(" · ")}</Text>
         </View>
       </View>
       {a.existing && (

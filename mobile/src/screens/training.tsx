@@ -170,6 +170,8 @@ function ModuleRow({ module: m, today, inductionSaid }: { module: ModuleSummary;
           : "Opens once your induction is done."
         : m.lockedReason;
   const actionable = m.status !== "COMPLETE" && !locked;
+  // Done before: open to read again.
+  const readable = online && m.lockKind !== "development" && m.completedISO !== null;
   const body = (pressed: boolean) => (
     <Card border={pressed ? "tealText" : "border"} style={{ gap: 8 }}>
       <View style={{ gap: 2 }}>
@@ -203,18 +205,18 @@ function ModuleRow({ module: m, today, inductionSaid }: { module: ModuleSummary;
           </Text>
         </View>
       )}
-      {actionable && (
+      {(actionable || readable) && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Icon name={online ? "book" : "calendar"} size={15} color={t.tealText} />
           <Text variant="smallBold" tone="tealText">
-            {online ? "Complete it online" : "Book a session"}
+            {!online ? "Book a session" : actionable ? "Complete it online" : "Read it again"}
           </Text>
           <Icon name="chevronRight" size={13} color={t.tealText} />
         </View>
       )}
     </Card>
   );
-  if (!actionable) return body(false);
+  if (!actionable && !readable) return body(false);
   return (
     <Pressable onPress={() => router.push({ pathname: "/module/[code]", params: { code: m.code } })} accessibilityRole="button">{({ pressed }) => body(pressed)}</Pressable>
   );

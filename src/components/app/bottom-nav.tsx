@@ -11,16 +11,19 @@ export function BottomNav({
   audience = "volunteer",
   attendance = false,
   volunteerRoles,
+  mojCheck,
   className,
 }: {
   badges?: NavBadges;
   audience?: NavAudience;
   attendance?: boolean;
   volunteerRoles?: VolunteerRole[];
+  /** An employee whose Ministry of Justice check is tracked. */
+  mojCheck?: boolean;
   className?: string;
 }) {
   const pathname = usePathname();
-  const nav = navFor(audience, attendance, volunteerRoles);
+  const nav = navFor(audience, attendance, volunteerRoles, mojCheck);
   const tabs = [...nav.primary, nav.me];
   return (
     <nav

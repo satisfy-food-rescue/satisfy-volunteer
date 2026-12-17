@@ -95,9 +95,29 @@ export type PasskeySignInInput<R> = { challengeId: string; response: R };
 export type PasskeyRegisterInput<R> = { challengeId: string; response: R; name: string };
 
 /** POST /api/mobile/auth/link: "Forgot your password?" or "First time
- *  here?". Emails a link to set a password on the website. The reply is the
- *  same whether or not the address has an account. Returns MutationOk. */
+ *  here?". Emails a link to set a password. The reply is the same whether or
+ *  not the address has an account. Returns MutationOk. */
 export type SignInLinkInput = { email: string };
+
+/** The emailed link (https://<site>/reset-password?token=...) opens the app
+ *  where it is installed, from app 1.0.10, and the website elsewhere. Both
+ *  routes take the token in the body, never the URL, and return 410 when the
+ *  link has expired, been used, or belongs to an inactive account.
+ *
+ *  POST /api/mobile/auth/reset-link looks the link up without using it, so
+ *  opening it twice is harmless. Returns ResetLinkInfo. */
+export type ResetLinkInput = { token: string };
+export type ResetLinkInfo = {
+  firstName: string;
+  email: string;
+  /** An invite to a new account, rather than "forgot your password". */
+  invite: boolean;
+  hasPassword: boolean;
+};
+/** POST /api/mobile/auth/reset-link/password sets the password, signs every
+ *  other device out and signs this one in. Returns SignInResult; a 400 is a
+ *  password that does not meet the rules, with the reason. */
+export type ResetPasswordInput = { token: string; password: string };
 
 /** POST /api/mobile/apply: the sign-up form, the same as /sign-up on the
  *  website. It sends an application to the coordinator, whose approval
@@ -114,7 +134,6 @@ export type SignUpInput = {
   suburb: string;
   /** Four digits. */
   postcode?: string;
-  birthYear: number | null;
   /** At least one. */
   interests: VolunteerRole[];
   availability: string;
@@ -205,6 +224,10 @@ export type MobileSession = {
    *  read, their training and Me, and none of the volunteer tabs. Read from
    *  app 1.0.8. */
   staff: boolean;
+  /** An employee whose Ministry of Justice check is tracked: Me lists the
+   *  induction for it, and the induction badge counts it. Read from app
+   *  1.0.10. */
+  mojCheck?: boolean;
 };
 
 // Shifts --------------------------------------------------------------------
@@ -551,6 +574,10 @@ export type InductionOverview = {
     required: boolean;
     checkedISO: string | null;
     renewsISO: string | null;
+    /** NEEDED or EXPIRED within the go-live grace period: the date to have
+     *  a check by, with training and bookings open until then. Older
+     *  servers leave it out. */
+    dueISO?: string | null;
     /** Where to request your own check. */
     requestUrl: string;
     /** Who to send it to, or ask for a hand. */
@@ -1122,7 +1149,6 @@ export type AdminVolunteerDetail = {
   streetAddress: string | null;
   suburb: string | null;
   postcode: string | null;
-  age: number | null;
   emergencyName: string | null;
   emergencyPhone: string | null;
   availabilityNote: string | null;
@@ -1180,7 +1206,6 @@ export type AdminApplication = AdminApplicationSummary & {
   /** Read from app 1.0.10, as is the postcode. */
   streetAddress: string | null;
   postcode: string | null;
-  age: number | null;
   interests: VolunteerRole[];
   /** The roles approving gives them. */
   startingRoles: VolunteerRole[];
@@ -1190,8 +1215,10 @@ export type AdminApplication = AdminApplicationSummary & {
   message: string | null;
   /** They already have an account. ACTIVE cannot be approved (decline it
    *  and update their profile); INACTIVE and COORDINATOR (a former one) are
-   *  brought back as a volunteer, with their history and training. */
-  existing: "ACTIVE" | "INACTIVE" | "COORDINATOR" | null;
+   *  brought back as a volunteer, with their history and training.
+   *  VOLUNTEERING (from app 1.0.10): they volunteer already, in the harvest
+   *  pool say, and approving adds what they asked for to their account. */
+  existing: "ACTIVE" | "INACTIVE" | "COORDINATOR" | "VOLUNTEERING" | null;
 };
 /** `waitlisted`: on hold until there is room (read from app 1.0.8). */
 export type AdminApplications = { pending: AdminApplication[]; waitlisted?: AdminApplication[] };

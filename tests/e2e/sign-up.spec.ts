@@ -15,8 +15,10 @@ async function fillSignUp(page: Page, email: string, harvestOnly = false) {
   } else {
     // The checkboxes are drawn; their labels take the click.
     await page.getByText("Sorting", { exact: true }).click();
-    await page.getByText("Harvest", { exact: true }).click();
+    await page.getByText("Distribution", { exact: true }).click();
     await expect(page.getByRole("checkbox", { name: /^Sorting/ })).toBeChecked();
+    // Harvests have the Harvest only form instead.
+    await expect(page.getByRole("checkbox", { name: /^Harvest/ })).toHaveCount(0);
   }
   await page.getByLabel("Usual availability").fill("Thursday mornings");
   await page.getByLabel("Their name").fill("Mere Rewi");

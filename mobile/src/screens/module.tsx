@@ -74,6 +74,10 @@ function Module({ detail, readToEnd, onEndLayout }: { detail: TrainingModuleDeta
   };
   const gate = completionGate({ hasContent: detail.paragraphs.length > 0, readToEnd, links: detail.links, opened });
   const comingSoon = m.lockKind === "development";
+  // Done before: the module stays here to read again, even while something
+  // stops them recording it afresh. Confirming again is only for a refresher.
+  const readable = online && !comingSoon && m.completedISO !== null;
+  const confirmable = !m.lockedReason && m.status !== "COMPLETE";
   return (
     <>
       <View style={{ gap: 8 }}>
@@ -96,14 +100,22 @@ function Module({ detail, readToEnd, onEndLayout }: { detail: TrainingModuleDeta
         )}
         {m.expiresISO && (
           <Text variant="small" tone="mutedText" tabular>
-            {m.status === "OVERDUE" ? "Expired" : "Expires"} {formatDate(m.expiresISO)}. Confirming today records a fresh {m.validityMonths}-month completion.
+            {m.status === "OVERDUE" ? "Expired" : "Expires"} {formatDate(m.expiresISO)}.{confirmable ? ` Confirming today records a fresh ${m.validityMonths}-month completion.` : ""}
           </Text>
         )}
       </View>
-      {m.lockedReason ? (
+      {m.lockedReason && !readable ? (
         <ModuleLock module={m} />
       ) : online ? (
         <>
+          {readable && (
+            <Card background="greenTintSoft" border="greenTint" style={{ flexDirection: "row", gap: 10 }}>
+              <Icon name="book" size={18} color={t.greenText} />
+              <Text variant="body" style={{ flex: 1 }}>
+                {m.completedISO && !m.notApplicable ? `You completed this on ${formatDate(m.completedISO)}. It stays here for you to read again whenever you need it.` : "It stays here for you to read whenever you need it."}
+              </Text>
+            </Card>
+          )}
           {detail.paragraphs.length > 0 && (
             <View style={{ gap: 10 }} onLayout={(e) => onEndLayout(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
               {detail.paragraphs.map((p, i) => (
@@ -127,15 +139,20 @@ function Module({ detail, readToEnd, onEndLayout }: { detail: TrainingModuleDeta
               ))}
             </Section>
           )}
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <View style={{ paddingTop: 2 }}>
-              <Icon name="shield" size={15} color={t.mutedText} />
-            </View>
-            <Text variant="small" tone="mutedText" style={{ flex: 1 }}>
-              Confirming records the date against your name and lifts any booking block straight away. The coordinator can see who has completed what.
-            </Text>
-          </View>
-          {m.status !== "COMPLETE" && <ConfirmModule moduleId={m.id} moduleName={m.name} gate={gate} />}
+          {confirmable && (
+            <>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ paddingTop: 2 }}>
+                  <Icon name="shield" size={15} color={t.mutedText} />
+                </View>
+                <Text variant="small" tone="mutedText" style={{ flex: 1 }}>
+                  Confirming records the date against your name and lifts any booking block straight away. The coordinator can see who has completed what.
+                </Text>
+              </View>
+              <ConfirmModule moduleId={m.id} moduleName={m.name} gate={gate} />
+            </>
+          )}
+          {m.lockedReason && m.status !== "COMPLETE" && <ModuleLock module={m} />}
         </>
       ) : (
         <InPersonSessions moduleId={m.id} />

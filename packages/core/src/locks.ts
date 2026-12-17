@@ -1,7 +1,7 @@
 // What the lock banner above a list of shifts says, shared by the web and the
 // native app so both name the same reasons and offer the same step. The
 // server works out each shift kind's lock; this only words a set of them.
-import { SHIFT_KIND_LABEL, VOLUNTEER_ROLES, type ShiftKind } from "./domain";
+import { SHIFT_KINDS, SHIFT_KIND_LABEL, type ShiftKind } from "./domain";
 
 /** What unblocks a locked shift: finishing the induction, current training,
  *  joining the harvest pool (both the volunteer's own to do), or a role,
@@ -33,10 +33,9 @@ export const andList = (items: readonly string[]): string => (items.length <= 1 
 
 const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 const kindLabel = (kind: ShiftKind) => SHIFT_KIND_LABEL[kind].toLowerCase();
-// Kinds are named in the roles' own order, not the order the locked shifts
-// come in, so the sentence stays the same from one day to the next.
-const kindList = (kinds: readonly ShiftKind[]) =>
-  andList([...kinds].sort((a, b) => VOLUNTEER_ROLES.indexOf(a) - VOLUNTEER_ROLES.indexOf(b)).map(kindLabel));
+/** Kinds in the usual order, whatever order the shifts came in, so the
+ *  sentence does not change with the week. */
+const inOrder = (kinds: readonly ShiftKind[]): ShiftKind[] => [...kinds].sort((a, b) => (SHIFT_KINDS as readonly ShiftKind[]).indexOf(a) - (SHIFT_KINDS as readonly ShiftKind[]).indexOf(b));
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The banner for these locks, or null when there are none. Reasons that
@@ -63,9 +62,9 @@ export function summariseLocks(items: readonly LockItem[]): LockSummary | null {
     if (text.endsWith(tail) && !group.kinds.includes(item.kind)) group.kinds.push(item.kind);
     groups.set(key, group);
   }
-  const reasons = [...groups.entries()].map(([key, g]) => sentence(g.kinds.length > 0 ? `${key} to book ${kindList(g.kinds)} shifts` : key));
+  const reasons = [...groups.entries()].map(([key, g]) => sentence(g.kinds.length > 0 ? `${key} to book ${andList(inOrder(g.kinds).map(kindLabel))} shifts` : key));
   if (roleKinds.length > 0) {
-    reasons.push(`${capitalise(kindList(roleKinds))} shifts need a role you don't have yet.`);
+    reasons.push(`${capitalise(andList(inOrder(roleKinds).map(kindLabel)))} shifts need a role you don't have yet.`);
   }
 
   const modules = new Set(sorted.filter((i) => i.fix === "training" && i.moduleCode).map((i) => i.moduleCode!));

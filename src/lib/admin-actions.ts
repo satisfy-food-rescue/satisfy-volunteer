@@ -8,7 +8,8 @@ import { z } from "zod";
 import type { Volunteer } from "@/generated/prisma/client";
 import { db } from "./db";
 import { addMonths, formatDay, formatTimeRange, isoToDate, todayISO } from "./dates";
-import { ABSENCE_REASON_LABEL, ROLE_LABEL, fullName, sortRoles } from "./domain";
+import { ABSENCE_REASON_LABEL, HARVEST_ROLE, ROLE_LABEL, fullName, normaliseEmail, sortRoles } from "./domain";
+import { absoluteUrl } from "./env";
 import { changeRoles } from "./roles";
 import { approveSignUp } from "./applications";
 import { shiftById } from "./roster";
@@ -334,6 +335,14 @@ export async function approveApplication(admin: Admin, id: string): Promise<Acti
 
 const OPEN_APPLICATION = { in: ["PENDING", "WAITLISTED"] as ("PENDING" | "WAITLISTED")[] };
 
+/** The Harvest only form, for the emails that tell someone they have no
+ *  place yet: harvests have no waiting list. Null for someone in the harvest
+ *  pool already. */
+async function harvestFormFor(email: string): Promise<string | null> {
+  const harvesting = await db.volunteer.count({ where: { email: normaliseEmail(email), status: "ACTIVE", roles: { has: HARVEST_ROLE } } });
+  return harvesting > 0 ? null : absoluteUrl("/sign-up/harvest");
+}
+
 export const declineSchema = z.object({
   /** Kept on the record for coordinators. */
   note: z.string().trim().max(500).default(""),
@@ -352,7 +361,7 @@ export async function declineApplication(_admin: Admin, id: string, input: z.inp
   if (!application) return { ok: false, error: "That application has already been reviewed.", notFound: true };
   await db.application.update({ where: { id }, data: { status: "DECLINED", reviewedAt: new Date(), reviewNote: note || null } });
   if (!email) return { ok: true, message: "Application declined." };
-  const told = await queueEmail({ applicationId: id, firstName: application.firstName, lastName: application.lastName, email: application.email }, T.applicationDeclined({ firstName: application.firstName, note: message || null }), `application-declined:${id}`);
+  const told = await queueEmail({ applicationId: id, firstName: application.firstName, lastName: application.lastName, email: application.email }, T.applicationDeclined({ firstName: application.firstName, note: message || null, harvestLink: await harvestFormFor(application.email) }), `application-declined:${id}`);
   return { ok: true, message: told ? `Application declined. ${application.firstName} has been emailed.` : "Application declined. No email was sent: this one is turned off in Emails and import." };
 }
 
@@ -367,7 +376,7 @@ export async function waitlistApplication(_admin: Admin, id: string, input: z.in
   const application = await db.application.findFirst({ where: { id, status: "PENDING" } });
   if (!application) return { ok: false, error: "That application has already been reviewed.", notFound: true };
   await db.application.update({ where: { id }, data: { status: "WAITLISTED", reviewedAt: new Date() } });
-  const told = await queueEmail({ applicationId: id, firstName: application.firstName, lastName: application.lastName, email: application.email }, T.applicationWaitlisted({ firstName: application.firstName, note: parsed.data.message || null }), `application-waitlisted:${id}`);
+  const told = await queueEmail({ applicationId: id, firstName: application.firstName, lastName: application.lastName, email: application.email }, T.applicationWaitlisted({ firstName: application.firstName, note: parsed.data.message || null, harvestLink: await harvestFormFor(application.email) }), `application-waitlisted:${id}`);
   return { ok: true, message: told ? `On the waitlist. ${application.firstName} has been emailed.` : "On the waitlist. No email was sent: this one is turned off in Emails and import." };
 }
 

@@ -50,7 +50,7 @@ import { moduleStatuses, trainingSummary } from "../training";
 import { inductionFor } from "../induction-data";
 import { MOJ_STATUS_LABEL, type Induction } from "../induction";
 import { currentRoleStarts } from "../roles";
-import { startingRoles } from "../applications";
+import { canApproveFor, startingRoles } from "../applications";
 import { firstAidRecord, isFirstAider } from "../first-aid";
 import { notStarted, patternOf } from "../regulars";
 import { staffOptions } from "../staff";
@@ -385,7 +385,6 @@ export async function adminVolunteerDetail(id: string): Promise<AdminVolunteerDe
     streetAddress: v.streetAddress,
     suburb: v.suburb,
     postcode: v.postcode,
-    age: v.birthYear ? Number(today.slice(0, 4)) - v.birthYear : null,
     emergencyName: v.emergencyName,
     emergencyPhone: v.emergencyPhone,
     availabilityNote: v.availabilityNote,
@@ -425,9 +424,8 @@ export async function adminVolunteerDetail(id: string): Promise<AdminVolunteerDe
 
 /** Sign-ups waiting for review, or on the waitlist, newest first. */
 export async function adminApplications(status: "PENDING" | "WAITLISTED" = "PENDING"): Promise<AdminApplication[]> {
-  const today = todayISO();
   const pending = await db.application.findMany({ where: { status }, orderBy: { submittedAt: status === "WAITLISTED" ? "asc" : "desc" } });
-  const known = await db.volunteer.findMany({ where: { email: { in: pending.map((a) => a.email) } }, select: { email: true, status: true, role: true } });
+  const known = await db.volunteer.findMany({ where: { email: { in: pending.map((a) => a.email) } }, select: { email: true, status: true, role: true, roles: true } });
   const accountFor = new Map(known.map((v) => [v.email, v]));
   return pending.map((a) => {
     const account = accountFor.get(a.email);
@@ -437,14 +435,13 @@ export async function adminApplications(status: "PENDING" | "WAITLISTED" = "PEND
       phone: a.phone,
       streetAddress: a.streetAddress,
       postcode: a.postcode,
-      age: a.birthYear ? Number(today.slice(0, 4)) - a.birthYear : null,
       interests: sortRoles(a.interests),
       startingRoles: startingRoles(a.interests),
       availability: a.availability,
       emergencyName: a.emergencyName,
       emergencyPhone: a.emergencyPhone,
       message: a.message,
-      existing: !account ? null : account.status === "ACTIVE" ? "ACTIVE" : account.role === "ADMIN" ? "COORDINATOR" : "INACTIVE",
+      existing: !account ? null : account.status !== "ACTIVE" ? (account.role === "ADMIN" ? "COORDINATOR" : "INACTIVE") : canApproveFor(account, a.interests) ? "VOLUNTEERING" : "ACTIVE",
     };
   });
 }

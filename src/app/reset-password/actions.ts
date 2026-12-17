@@ -2,17 +2,16 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db } from "@/lib/db";
-import { PASSWORD_MIN, postSignInPath } from "@/lib/auth-shared";
-import { findUsableToken } from "@/lib/auth";
-import { createSession, hashPassword } from "@/lib/session";
+import { postSignInPath } from "@/lib/auth-shared";
+import { NEW_PASSWORD, setPasswordWithLink } from "@/lib/auth";
+import { createSession } from "@/lib/session";
 
 export type SetPasswordState = { error?: string; fieldErrors?: { password?: string; confirm?: string } };
 
 const schema = z
   .object({
     token: z.string().min(1),
-    password: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(200, "That is too long."),
+    password: NEW_PASSWORD,
     confirm: z.string(),
   })
   .refine((d) => d.password === d.confirm, { message: "The two passwords do not match.", path: ["confirm"] });
@@ -30,27 +29,9 @@ export async function setPasswordWithToken(_prev: SetPasswordState, formData: Fo
     }
     return { fieldErrors };
   }
-  const token = await findUsableToken(parsed.data.token);
-  if (!token) return { error: EXPIRED };
+  const volunteer = await setPasswordWithLink(parsed.data.token, parsed.data.password);
+  if (!volunteer) return { error: EXPIRED };
 
-  const passwordHash = await hashPassword(parsed.data.password);
-  const now = new Date();
-  const used = await db.$transaction(async (tx) => {
-    // Claim the token first: a double submit gets exactly one winner.
-    const claim = await tx.authToken.updateMany({ where: { id: token.id, usedAt: null }, data: { usedAt: now } });
-    if (claim.count === 0) return false;
-    await tx.volunteer.update({
-      where: { id: token.volunteerId },
-      // Receiving the link proves the inbox is theirs.
-      data: { passwordHash, emailVerifiedAt: token.volunteer.emailVerifiedAt ?? now },
-    });
-    // A new password signs out every other device and kills any other links.
-    await tx.session.deleteMany({ where: { volunteerId: token.volunteerId } });
-    await tx.authToken.deleteMany({ where: { volunteerId: token.volunteerId, usedAt: null } });
-    return true;
-  });
-  if (!used) return { error: EXPIRED };
-
-  await createSession(token.volunteerId);
-  redirect(postSignInPath(token.volunteer, null));
+  await createSession(volunteer.id);
+  redirect(postSignInPath(volunteer, null));
 }

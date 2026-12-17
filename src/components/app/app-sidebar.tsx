@@ -45,6 +45,7 @@ export function AppSidebar({
   audience = "volunteer",
   attendance = false,
   volunteerRoles,
+  mojCheck,
   coordinatorEmail,
   className,
 }: {
@@ -58,11 +59,13 @@ export function AppSidebar({
   attendance?: boolean;
   /** An employee's volunteer roles, when they volunteer too. */
   volunteerRoles?: VolunteerRole[];
+  /** An employee whose Ministry of Justice check is tracked. */
+  mojCheck?: boolean;
   coordinatorEmail: string;
   className?: string;
 }) {
   const pathname = usePathname();
-  const nav = navFor(audience, attendance, volunteerRoles);
+  const nav = navFor(audience, attendance, volunteerRoles, mojCheck);
   return (
     <aside className={cn("sticky top-0 h-dvh w-64 shrink-0 flex-col border-r border-border bg-card", className)}>
       <div className="px-6 pb-4 pt-6">

@@ -18,10 +18,8 @@ describe("summariseLocks", () => {
     });
   });
 
-  it("names the kinds in the roles' order, whichever locked shift comes first", () => {
-    expect(summariseLocks([mh("DRIVERS_ASSISTANT", "driver help"), mh("WAREHOUSE", "sorting")])?.reasons).toEqual([
-      "Complete the Manual Handling refresher to book sorting and driver help shifts.",
-    ]);
+  it("names the kinds in the usual order, whatever order the shifts came in", () => {
+    expect(summariseLocks([mh("DRIVERS_ASSISTANT", "driver help"), mh("WAREHOUSE", "sorting")])?.reasons).toEqual(["Complete the Manual Handling refresher to book sorting and driver help shifts."]);
   });
 
   it("offers the volunteer's own step before asking for a role", () => {

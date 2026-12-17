@@ -17,8 +17,7 @@ function form(over: Partial<SignUpInput> = {}): SignUpInput {
     streetAddress: "12 Sample Street",
     suburb: "Kaiapoi",
     postcode: "7630",
-    birthYear: 1969,
-    interests: ["HARVEST", "WAREHOUSE"],
+    interests: ["WAREHOUSE"],
     availability: "Monday and Wednesday mornings",
     emergencyName: "Hemi Ngata",
     emergencyPhone: "027 555 0102",
@@ -46,7 +45,7 @@ describe("signing up", () => {
       status: "PENDING",
       streetAddress: "12 Sample Street",
       postcode: "7630",
-      interests: ["WAREHOUSE", "HARVEST"],
+      interests: ["WAREHOUSE"],
       emergencyName: "Hemi Ngata",
       message: "Keen to help.",
     });
@@ -97,7 +96,7 @@ describe("signing up", () => {
   });
 
   it("names every field that needs fixing, in form order", async () => {
-    const r = await submitSignUp({ ...form(), firstName: " ", email: "nope", phone: "12", interests: [], privacy: false, birthYear: 1850 }, "WEBSITE", ip());
+    const r = await submitSignUp({ ...form(), firstName: " ", email: "nope", phone: "12", interests: [], privacy: false }, "WEBSITE", ip());
     expect(r).toEqual({
       ok: false,
       status: 400,
@@ -106,7 +105,6 @@ describe("signing up", () => {
         firstName: "Enter your first name.",
         email: "Enter a valid email address.",
         phone: "Enter a phone number with at least 7 digits.",
-        birthYear: "Enter the year you were born, like 1985.",
         interests: "Choose at least one way you would like to help.",
         privacy: "Please confirm you have read the privacy policy.",
       },
@@ -120,7 +118,6 @@ describe("signing up", () => {
     if (r.ok) return;
     expect(r.fields?.email).toBe("Enter your email address.");
     expect(r.fields?.interests).toBe("Choose at least one way you would like to help.");
-    expect(r.fields).not.toHaveProperty("birthYear");
     expect(r.fields).not.toHaveProperty("message");
     expect((await submitSignUp(null, "APP", ip())).ok).toBe(false);
   });
@@ -150,19 +147,49 @@ describe("signing up", () => {
       expect(await subjects(input.email)).toEqual(["Harvest only: welcome to the Satisfy harvest pool", "Harvest only: set up your Satisfy account"]);
     });
 
-    it("adds harvests to a volunteer application that is waiting, without changing what they asked for", async () => {
+    it("joins the harvest pool while a volunteer application waits, which stays as it was", async () => {
       vi.spyOn(mailer, "sendEmail").mockResolvedValue("re");
       const first = form({ interests: ["WAREHOUSE"] });
       await submitSignUp(first, "WEBSITE", ip());
       const again = harvest({ email: first.email, phone: "021 555 0999" });
-      for (let i = 0; i < 2; i++) expect((await submitSignUp(again, "WEBSITE", `${ip()}2`)).ok).toBe(true);
+      expect((await submitSignUp(again, "WEBSITE", `${ip()}2`)).ok).toBe(true);
 
-      const apps = await db.application.findMany();
-      expect(apps).toHaveLength(1);
-      expect(apps[0]).toMatchObject({ status: "PENDING", interests: ["WAREHOUSE", "HARVEST"], availability: "Monday and Wednesday mornings. Harvests: Most weekends", message: "Keen to help.", phone: "021 555 0999" });
-      expect(await db.volunteer.count()).toBe(0);
-      expect(await subjects(first.email)).toEqual(["We have your volunteer application", "We have added harvests to your volunteer application"]);
-      expect(await db.email.count({ where: { kind: "APPLICATION_NEW" } })).toBe(2);
+      const apps = await db.application.findMany({ orderBy: { submittedAt: "asc" } });
+      expect(apps).toMatchObject([
+        { status: "PENDING", interests: ["WAREHOUSE"], availability: "Monday and Wednesday mornings", message: "Keen to help." },
+        { status: "APPROVED", interests: ["HARVEST"], availability: "Most weekends", phone: "021 555 0999" },
+      ]);
+      expect(await db.volunteer.findUniqueOrThrow({ where: { email: first.email.toLowerCase() } })).toMatchObject({ roles: ["HARVEST"] });
+      expect(await subjects(first.email)).toEqual(["We have your volunteer application", "Harvest only: welcome to the Satisfy harvest pool", "Harvest only: set up your Satisfy account"]);
+      const welcome = await db.email.findFirstOrThrow({ where: { subject: { startsWith: "Harvest only: welcome" } } });
+      expect(welcome.body).toContain("Your application to help with Sorting is separate from this, and still with our volunteer coordinator.");
+      expect((await db.email.findMany({ where: { applicationId: null, volunteerId: null } })).map((e) => e.kind).sort()).toEqual(["APPLICATION_NEW", "HARVEST_SIGNUP"]);
+    });
+
+    it("splits a sign-up for harvests and more from an older app build, so harvests do not wait", async () => {
+      vi.spyOn(mailer, "sendEmail").mockResolvedValue("re");
+      const input = form({ interests: ["HARVEST", "DISTRIBUTION"], birthYear: 1969 } as Partial<SignUpInput>);
+      expect((await submitSignUp(input, "APP", ip())).ok).toBe(true);
+      const apps = await db.application.findMany({ orderBy: { submittedAt: "asc" } });
+      expect(apps.map((a) => [a.interests, a.status, a.birthYear])).toEqual([
+        [["DISTRIBUTION"], "PENDING", null],
+        [["HARVEST"], "APPROVED", null],
+      ]);
+      expect(await db.volunteer.findUniqueOrThrow({ where: { email: input.email.toLowerCase() } })).toMatchObject({ roles: ["HARVEST"], birthYear: null });
+    });
+
+    it("keeps a former volunteer's harvest sign-up waiting, once, beside their volunteer application", async () => {
+      vi.spyOn(mailer, "sendEmail").mockResolvedValue("re");
+      const v = await makeVolunteer({ email: "back@example.org" });
+      await db.volunteer.update({ where: { id: v.id }, data: { status: "INACTIVE" } });
+      await submitSignUp(form({ email: v.email }), "WEBSITE", ip());
+      for (let i = 0; i < 2; i++) await submitSignUp(harvest({ email: v.email }), "WEBSITE", `${ip()}3`);
+      const apps = await db.application.findMany({ orderBy: { submittedAt: "asc" } });
+      expect(apps.map((a) => [a.interests, a.status])).toEqual([
+        [["WAREHOUSE"], "PENDING"],
+        [["HARVEST"], "PENDING"],
+      ]);
+      expect(await subjects(v.email)).toEqual(["We have your volunteer application", "Harvest only: we have your sign-up"]);
     });
 
     it("tells a volunteer with an account how to join the pool, and a harvest only one how to help regularly", async () => {

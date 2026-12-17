@@ -7,7 +7,7 @@ export const SESSION_COOKIE = "sfr_session";
 /** Request header the proxy sets so server code knows the current path. */
 export const PATH_HEADER = "x-sfr-path";
 
-export const PASSWORD_MIN = 8;
+export { PASSWORD_MIN } from "@satisfy/core/sign-in";
 
 /**
  * Only same-origin relative paths are allowed as post-sign-in destinations,
@@ -34,7 +34,8 @@ export function safeNextPath(next: string | null | undefined): string | null {
  *  their training, the resources, their own profile and sign-in, and the
  *  harvests, where they can join the pool and see what is on. Agreements are
  *  for volunteers. Anything else under /app sends them home. */
-export const STAFF_PATHS = ["/app/roster", "/app/training", "/app/policies", "/app/resources", "/app/profile", "/app/security", "/app/harvest"];
+// The induction is there for an employee's Ministry of Justice check.
+export const STAFF_PATHS = ["/app/roster", "/app/training", "/app/induction", "/app/policies", "/app/resources", "/app/profile", "/app/security", "/app/harvest"];
 
 /** `volunteering`: an employee who volunteers too (Volunteer.alsoVolunteers)
  *  has the whole volunteer app, as well as the roster. */

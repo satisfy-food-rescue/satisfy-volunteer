@@ -81,7 +81,7 @@ export default async function ProfilePage() {
 
           {/* The sidebar lists these from 1024px. */}
           <nav aria-label="Profile sections" className="overflow-hidden rounded-2xl border border-border bg-card lg:hidden">
-            {(staff ? navFor("staff", attendance, volunteerRolesOf(me)).you.filter((i) => i.href !== "/app/profile") : [
+            {(staff ? navFor("staff", attendance, volunteerRolesOf(me), induction.moj.required || induction.moj.checkedISO !== null).you.filter((i) => i.href !== "/app/profile") : [
               // Harvest-only volunteers have Harvest as a tab and no regular slot.
               ...(harvestOnly(me) ? [] : [{ href: "/app/slot", label: "My regular slot and absences", icon: CalendarCheck }, { href: "/app/harvest", label: "Harvest", icon: Sprout }]),
               ...(attendance ? [{ href: "/app/attendance", label: "Harvest attendance", icon: ClipboardList }] : []),

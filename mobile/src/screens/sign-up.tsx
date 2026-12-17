@@ -5,8 +5,8 @@ import { createRef, useState } from "react";
 import { Pressable, View, type TextInputInstance } from "react-native";
 
 import type { SignUpField, SignUpForm as FormKind, SignUpInput } from "@satisfy/core/api";
-import { ROLE_DESCRIPTION, ROLE_LABEL, SHIFT_KINDS, type VolunteerRole } from "@satisfy/core/domain";
-import { HARVEST_INTERESTS, HARVEST_SIGN_UP_INTRO, HARVEST_SIGN_UP_TITLE, SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_SWITCH, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
+import { ROLE_DESCRIPTION, ROLE_LABEL, type VolunteerRole } from "@satisfy/core/domain";
+import { HARVEST_INTERESTS, HARVEST_SIGN_UP_INTRO, HARVEST_SIGN_UP_TITLE, SIGN_UP_HINT, SIGN_UP_INTRO, SIGN_UP_PRIVACY, SIGN_UP_SWITCH, SIGN_UP_THANKS, SIGN_UP_THANKS_HARVEST, STANDARD_INTERESTS, harvestOnlySignUp, signUpSteps, type SignUpStep } from "@satisfy/core/sign-up";
 import { Notice, Panel, SignedOutFrame } from "@/components/signed-out";
 import { Button } from "@/components/ui/button";
 import { Field, FieldErrorText } from "@/components/ui/field";
@@ -17,7 +17,7 @@ import { API_URL } from "@/lib/config";
 import { actions } from "@/lib/queries";
 import { radius, useTheme } from "@/theme";
 
-type Values = Required<Omit<SignUpInput, "birthYear" | "form">> & { birthYear: string };
+type Values = Required<Omit<SignUpInput, "form">>;
 type Errors = Partial<Record<SignUpField, string>>;
 
 const EMPTY: Values = {
@@ -28,7 +28,6 @@ const EMPTY: Values = {
   streetAddress: "",
   suburb: "",
   postcode: "",
-  birthYear: "",
   interests: [],
   availability: "",
   emergencyName: "",
@@ -39,7 +38,7 @@ const EMPTY: Values = {
 
 /** Text fields in the order they are filled in, for the keyboard's Next key
  *  and for jumping to the first one that needs fixing. */
-const TEXT_ORDER = ["firstName", "lastName", "email", "phone", "streetAddress", "suburb", "postcode", "birthYear", "availability", "emergencyName", "emergencyPhone", "message"] as const;
+const TEXT_ORDER = ["firstName", "lastName", "email", "phone", "streetAddress", "suburb", "postcode", "availability", "emergencyName", "emergencyPhone", "message"] as const;
 type TextKey = (typeof TEXT_ORDER)[number];
 
 /** Signing up to volunteer, the same two forms as /sign-up and
@@ -94,8 +93,7 @@ function SignUpForm({ form, onSent }: { form: FormKind; onSent: (who: { firstNam
   const submit = async () => {
     setBusy(true);
     setNotice(null);
-    const year = v.birthYear.trim();
-    const input: SignUpInput = { ...v, form, birthYear: year === "" ? null : /^\d+$/.test(year) ? Number(year) : 0 };
+    const input: SignUpInput = { ...v, form };
     try {
       await actions.signUp(input);
       if (process.env.EXPO_OS === "ios") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -123,18 +121,17 @@ function SignUpForm({ form, onSent }: { form: FormKind; onSent: (who: { firstNam
         <Field label="Street address" hint={SIGN_UP_HINT.streetAddress} textContentType="fullStreetAddress" autoComplete="street-address" autoCapitalize="words" maxLength={120} {...text("streetAddress")} />
         <Field label="Suburb or town" textContentType="addressCity" autoComplete="postal-address-locality" autoCapitalize="words" {...text("suburb")} />
         <Field label="Postcode" keyboardType="number-pad" textContentType="postalCode" autoComplete="postal-code" maxLength={4} {...text("postcode")} />
-        <Field label="Year of birth" optional keyboardType="number-pad" maxLength={4} {...text("birthYear")} />
       </Section>
 
       {!harvest && (
         <Section title="How you would like to help" hint={SIGN_UP_HINT.interests}>
           <View style={{ gap: 8 }}>
-            {SHIFT_KINDS.map((r) => (
+            {STANDARD_INTERESTS.map((r) => (
               <RoleOption
                 key={r}
                 role={r}
                 checked={v.interests.includes(r)}
-                onChange={(on) => set("interests", on ? SHIFT_KINDS.filter((x) => x === r || v.interests.includes(x)) : v.interests.filter((x) => x !== r))}
+                onChange={(on) => set("interests", on ? STANDARD_INTERESTS.filter((x) => x === r || v.interests.includes(x)) : v.interests.filter((x) => x !== r))}
               />
             ))}
           </View>

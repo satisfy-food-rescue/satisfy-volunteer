@@ -5,14 +5,14 @@ import { requireAdmin } from "@/lib/session";
 import { env } from "@/lib/env";
 import { db } from "@/lib/db";
 import { formatInstant } from "@/lib/dates";
-import { INITIAL_VISIT_CODE, ROLE_SHORT, applicationSourceLabel, fullAddress, type VolunteerRole } from "@/lib/domain";
-import { startingRoles } from "@/lib/applications";
+import { INITIAL_VISIT_CODE, ROLE_SHORT, applicationSourceLabel, fullAddress, isRegularRole, type VolunteerRole } from "@/lib/domain";
+import { canApproveFor, startingRoles } from "@/lib/applications";
 import { PageHeader } from "@/components/shared/page-header";
 import { AvatarBadge } from "@/components/shared/avatar-badge";
 import { Chip } from "@/components/shared/status-chip";
 import { ApplicationReview } from "@/components/admin/application-review";
 import { DeleteApplicationButton } from "@/components/admin/delete-controls";
-import type { Application } from "@/generated/prisma/client";
+import type { Application, Volunteer } from "@/generated/prisma/client";
 
 export const metadata = { title: "Applications" };
 
@@ -27,11 +27,11 @@ export default async function ApplicationsPage() {
   const waitlisted = apps.filter((a) => a.status === "WAITLISTED").reverse();
   const reviewed = apps.filter((a) => a.status === "APPROVED" || a.status === "DECLINED");
   // Someone signing up again after they stopped volunteering.
-  const known = await db.volunteer.findMany({ where: { email: { in: [...pending, ...waitlisted].map((a) => a.email) } }, select: { id: true, email: true, status: true, role: true } });
+  const known = await db.volunteer.findMany({ where: { email: { in: [...pending, ...waitlisted].map((a) => a.email) } }, select: { id: true, email: true, status: true, role: true, roles: true } });
   const accountFor = new Map(known.map((v) => [v.email, v]));
   const forms = [
-    { path: "/sign-up", name: "Volunteer form", note: "Every way to help, harvests included. Waits here for you to review. Also in the app, under Sign up to volunteer." },
-    { path: "/sign-up/harvest", name: "Harvest only form", note: "Harvests and nothing else. Approved straight away into the harvest pool, and the harvest coordinators are told." },
+    { path: "/sign-up", name: "Volunteer form", note: "The warehouse and the road. Waits here for you to review. Also in the app, under Sign up to volunteer." },
+    { path: "/sign-up/harvest", name: "Harvest only form", note: "Harvests. Approved straight away into the harvest pool, and the harvest coordinators are told. Someone can fill in both: waitlisting or declining their volunteer form does not affect their harvests." },
   ].map((f) => ({ ...f, url: new URL(f.path, env().APP_URL).toString() }));
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
@@ -110,7 +110,7 @@ export default async function ApplicationsPage() {
   );
 }
 
-type Account = { id: string; status: string; role: string };
+type Account = Pick<Volunteer, "id" | "status" | "role" | "roles">;
 
 /** One sign-up with what the coordinator needs to decide. */
 function ApplicationCard({ a, account, waitlisted = false }: { a: Application; account: Account | undefined; waitlisted?: boolean }) {
@@ -119,7 +119,7 @@ function ApplicationCard({ a, account, waitlisted = false }: { a: Application; a
       <div className="flex flex-wrap items-start gap-4">
         <AvatarBadge person={a} size="lg" />
         <div className="min-w-0 flex-1">
-          <h3 className="text-xl font-bold text-ink">{a.firstName} {a.lastName}{a.birthYear ? <span className="ml-2 text-base font-normal text-muted-foreground">aged {new Date().getFullYear() - a.birthYear}</span> : null}</h3>
+          <h3 className="text-xl font-bold text-ink">{a.firstName} {a.lastName}</h3>
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-soft">
             {fullAddress(a) && <span className="inline-flex items-center gap-1"><MapPin className="size-4 text-sky" aria-hidden />{fullAddress(a)}</span>}
             <span className="inline-flex items-center gap-1"><Mail className="size-4 text-sky" aria-hidden />{a.email}</span>
@@ -137,7 +137,11 @@ function ApplicationCard({ a, account, waitlisted = false }: { a: Application; a
             <p className="mt-3 flex items-start gap-2 rounded-xl bg-status-info-bg px-3 py-2 text-sm text-status-info">
               <History className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
-                {account.status === "ACTIVE" ? "Already has an active account with this email." : account.role === "ADMIN"
+                {account.status === "ACTIVE"
+                  ? canApproveFor(account, a.interests)
+                    ? `Already volunteers with us (${account.roles.map((r) => ROLE_SHORT[r]).join(", ")}). Approving adds ${a.interests.some(isRegularRole) ? "training for the regular roles" : "the harvest pool"} to their account.`
+                    : "Already has an active account with this email."
+                  : account.role === "ADMIN"
                   ? "Was a coordinator. Approving reactivates their account as a volunteer, with their history and training. Coordinator access is only given back from Coordinators."
                   : "Volunteered with Satisfy before. Approving reactivates their account, with their history and training."}{" "}
                 <Link href={`/admin/volunteers/${account.id}`} className="font-semibold underline underline-offset-2">Their profile</Link>
