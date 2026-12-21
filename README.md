@@ -6,7 +6,7 @@ The same code runs production and the sales demo. `DEMO_MODE=1` turns on the per
 
 ## Run it locally
 
-Requires Node 24, pnpm (Corepack picks the pinned version: `corepack enable`) and Docker.
+Requires Node 26, pnpm (Corepack picks the pinned version: `corepack enable`) and Docker.
 
 ```bash
 docker compose up -d db      # Postgres 17 on localhost:5435

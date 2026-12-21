@@ -8,7 +8,7 @@ It talks to the Next.js app at the repo root through `/api/mobile/*`. The contra
 
 ## Run it
 
-Requires Node 24 and pnpm (Corepack picks the pinned version). Start the web app first, then the app:
+Requires Node 26 and pnpm (Corepack picks the pinned version). Start the web app first, then the app:
 
 ```bash
 pnpm dev
