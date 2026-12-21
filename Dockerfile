@@ -6,7 +6,7 @@
 # On start the container applies pending migrations, then starts Next.js,
 # whose instrumentation hook bootstraps the database (src/lib/bootstrap.ts).
 
-FROM node:24-bookworm-slim AS base
+FROM node:26-bookworm-slim AS base
 ENV NEXT_TELEMETRY_DISABLED=1 PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 # Node 25+ no longer bundles Corepack, so install it explicitly. Corepack then
 # provides the pnpm version pinned in package.json's packageManager field.
@@ -39,7 +39,7 @@ RUN PRISMA=$(node -p "require('/tmp/package.json').devDependencies.prisma") \
  && npm install --omit=optional --no-package-lock --no-audit --no-fund "prisma@$PRISMA" "dotenv@$DOTENV"
 
 # ---- runtime
-FROM node:24-bookworm-slim AS runtime
+FROM node:26-bookworm-slim AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 RUN apt-get update && apt-get install -y --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/* \
