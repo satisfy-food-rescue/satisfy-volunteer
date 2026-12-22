@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/session";
 import { shiftById } from "@/lib/roster";
+import { readInductionImages } from "@/lib/site-image-lists";
 import { earlierSiteForms, siteFormFor } from "@/lib/site-forms";
 import { formatDayLong, todayISO } from "@/lib/dates";
 import { SITE_FORM_INTRO } from "@satisfy/core/site-form";
@@ -25,16 +26,13 @@ export default async function SiteFormPage({ params }: { params: Promise<{ id: s
       <Link href={`/admin/roster/${id}`} className="-ml-1 inline-flex min-h-11 items-center gap-1 self-start pr-2 text-sm font-semibold text-muted-foreground hover:text-ink print:hidden">
         <ChevronLeft className="size-5" aria-hidden /> {view.name}
       </Link>
-      <PageHeader
-        eyebrow={`Site form · ${formatDayLong(view.iso)}`}
-        title="Site scope and induction"
-        description={SITE_FORM_INTRO}
-      />
+      <PageHeader className="print:hidden" eyebrow={`Site form · ${formatDayLong(view.iso)}`} title="Site scope and induction" description={SITE_FORM_INTRO} />
       <SiteFormEditor
         shiftId={id}
         initial={form}
         earlier={earlier}
-        currentInduction={view.shift.siteInduction ?? ""}
+        harvest={`${view.name}, ${formatDayLong(view.iso)}`}
+        currentInduction={{ words: view.shift.siteInduction ?? "", images: readInductionImages(view.shift.siteInductionImages) }}
         canUpdateInduction={canUpdateInduction}
         signedUp={view.confirmed.filter((a) => a.status === "CONFIRMED").length}
       />

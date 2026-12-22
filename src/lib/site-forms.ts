@@ -4,19 +4,21 @@
 // @satisfy/core/site-form so the website and the app ask the same ones.
 import "server-only";
 import { z } from "zod";
-import type { Volunteer } from "@/generated/prisma/client";
+import type { Shift, Volunteer } from "@/generated/prisma/client";
 import {
   SITE_CONTACT_FIELDS,
   SITE_FORM_CHECKS,
   emptyContact,
   isSiteFormKey,
   siteFormProgress,
-  siteInductionFromForm,
+  siteInductionUpdate,
   type GlossaryEntry,
   type SiteContact,
   type SiteFormAnswers,
+  type SiteFormImage,
 } from "@satisfy/core/site-form";
 import { db } from "./db";
+import { formImagesSchema, readFormImages, readInductionImages } from "./site-image-lists";
 import { dateToISO, formatDay, isoToDate, todayISO } from "./dates";
 import { SITE_FORM_STATUSES, fullName, type SiteFormStatus } from "./domain";
 import { shiftById } from "./roster";
@@ -43,6 +45,8 @@ export const siteFormSchema = z.object({
   answers: answersSchema,
   contacts: z.array(contactSchema).max(30),
   glossary: z.array(glossarySchema).max(60),
+  /** Left out by app builds from before images, which keeps the ones there. */
+  images: formImagesSchema.optional(),
   useForInduction: z.boolean().optional(),
 });
 export type SiteFormValues = z.infer<typeof siteFormSchema>;
@@ -89,6 +93,7 @@ export type SiteFormData = {
   answers: SiteFormAnswers;
   contacts: SiteContact[];
   glossary: GlossaryEntry[];
+  images: SiteFormImage[];
   updatedLabel: string | null;
 };
 
@@ -108,6 +113,7 @@ export async function siteFormFor(shiftId: string, admin: Admin): Promise<SiteFo
       answers: {},
       contacts: [emptyContact()],
       glossary: [],
+      images: [],
       updatedLabel: null,
     };
   }
@@ -120,6 +126,7 @@ export async function siteFormFor(shiftId: string, admin: Admin): Promise<SiteFo
     answers: readAnswers(form.answers),
     contacts: readContacts(form.contacts),
     glossary: readGlossary(form.glossary),
+    images: readFormImages(form.images),
     updatedLabel: `Updated ${formatDay(todayISO(form.updatedAt))}${form.updatedBy ? ` by ${fullName(form.updatedBy)}` : ""}`,
   };
 }
@@ -148,7 +155,7 @@ export async function earlierSiteForms(shiftId: string, siteName: string): Promi
 }
 
 /** An earlier harvest's form as a starting point, nothing saved: the
- *  answers and contacts carry over; the visit, sign-off and status start
+ *  answers, contacts and images carry over; the visit, sign-off and status start
  *  again for this visit. */
 export async function copiedSiteForm(fromShiftId: string, admin: Admin): Promise<SiteFormData | null> {
   const from = await db.siteForm.findUnique({ where: { shiftId: fromShiftId } });
@@ -162,18 +169,21 @@ export async function copiedSiteForm(fromShiftId: string, admin: Admin): Promise
     answers: readAnswers(from.answers),
     contacts: readContacts(from.contacts),
     glossary: readGlossary(from.glossary),
+    images: readFormImages(from.images),
     updatedLabel: null,
   };
 }
 
 /** True when using the form would change the harvest's site induction. */
-export function inductionDiffers(form: Pick<SiteFormData, "answers" | "contacts">, current: string | null): boolean {
-  const words = siteInductionFromForm(form);
-  return Boolean(words) && words !== (current ?? "");
+export function inductionDiffers(form: Pick<SiteFormData, "answers" | "contacts" | "images">, shift: InductionNow): boolean {
+  return siteInductionUpdate(form, inductionNow(shift))?.changed ?? false;
 }
 
-/** Saves a harvest's form. With `useForInduction`, its summary becomes the
- *  harvest's site induction words (a linked document stays), and anyone
+type InductionNow = Pick<Shift, "siteInduction" | "siteInductionImages">;
+const inductionNow = (shift: InductionNow) => ({ words: shift.siteInduction ?? "", images: readInductionImages(shift.siteInductionImages) });
+
+/** Saves a harvest's form. With `useForInduction`, its summary and images
+ *  become the harvest's site induction (a linked document stays), and anyone
  *  signed up is asked to accept it again. */
 export async function saveSiteForm(admin: Admin, shiftId: string, input: unknown): Promise<ActionResult> {
   const parsed = siteFormSchema.safeParse(input);
@@ -183,6 +193,15 @@ export async function saveSiteForm(admin: Admin, shiftId: string, input: unknown
   if (!view || view.kind !== "HARVEST") return { ok: false, error: "That harvest no longer exists.", notFound: true };
   const contacts = d.contacts.filter((c) => Object.values(c).some((v) => v));
   const glossary = d.glossary.filter((g) => g.term || g.meaning);
+  let images: SiteFormImage[];
+  if (d.images) {
+    // Sizes come from the stored images, never the request.
+    const stored = new Map((await db.siteImage.findMany({ where: { id: { in: d.images.map((i) => i.id) } }, select: { id: true, width: true, height: true } })).map((i) => [i.id, i]));
+    if (d.images.some((i) => !stored.has(i.id))) return { ok: false, error: "An image on the form is no longer stored. Remove it, add it again, then save." };
+    images = d.images.map((i) => ({ ...i, ...stored.get(i.id)! }));
+  } else {
+    images = readFormImages((await db.siteForm.findUnique({ where: { shiftId }, select: { images: true } }))?.images);
+  }
   const data = {
     status: d.status,
     siteName: d.siteName || null,
@@ -192,16 +211,17 @@ export async function saveSiteForm(admin: Admin, shiftId: string, input: unknown
     answers: d.answers,
     contacts,
     glossary,
+    images,
     updatedById: admin.id,
   };
   await db.siteForm.upsert({ where: { shiftId }, create: { shiftId, ...data }, update: data });
   if (!d.useForInduction) return { ok: true, message: "Site form saved." };
 
   if (view.shift.status === "CANCELLED" || view.iso < todayISO()) return { ok: true, message: "Site form saved. The harvest has passed, so its site induction was left as it was." };
-  const words = siteInductionFromForm({ answers: d.answers, contacts });
-  if (!words) return { ok: true, message: "Site form saved. There is nothing in it for the site induction yet." };
-  if (words === (view.shift.siteInduction ?? "")) return { ok: true, message: "Site form saved. The site induction already matches it." };
-  await db.shift.update({ where: { id: shiftId }, data: { siteInduction: words, siteInductionUpdatedAt: new Date() } });
+  const next = siteInductionUpdate({ answers: d.answers, contacts, images }, inductionNow(view.shift));
+  if (!next) return { ok: true, message: "Site form saved. There is nothing in it for the site induction yet." };
+  if (!next.changed) return { ok: true, message: "Site form saved. The site induction already matches it." };
+  await db.shift.update({ where: { id: shiftId }, data: { siteInduction: next.words || null, siteInductionImages: next.images, siteInductionUpdatedAt: new Date() } });
   const after = await shiftById(shiftId);
   const reread = after ? await tellSiteInductionChanged(after) : 0;
   return {

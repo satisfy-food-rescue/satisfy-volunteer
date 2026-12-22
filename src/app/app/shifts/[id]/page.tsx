@@ -15,6 +15,7 @@ import { ShiftActions } from "@/components/app/shift-actions";
 import { Photo, shiftPhoto } from "@/components/shared/photo";
 import { AppPage, AppPageHeader, BackLink } from "@/components/app/app-page-header";
 import { crewNamesHidden, fullName } from "@/lib/domain";
+import { readInductionImages } from "@/lib/site-image-lists";
 import { siteInductionStatus } from "@/lib/site-induction";
 import { canSeeAttendance, leadNameFor, leadsShift } from "@/lib/attendance";
 import { SiteInduction } from "@/components/app/site-induction";
@@ -127,7 +128,7 @@ export default async function ShiftDetailPage({ params }: { params: Promise<{ id
           )}
 
           {induction && (
-            <SiteInduction shiftId={view.shift.id} title={view.name} url={view.shift.siteInductionUrl} body={view.shift.siteInduction} status={induction} signedUp={Boolean(mine)} upcoming={view.iso >= today && view.shift.status === "SCHEDULED"} />
+            <SiteInduction shiftId={view.shift.id} title={view.name} url={view.shift.siteInductionUrl} body={view.shift.siteInduction} images={readInductionImages(view.shift.siteInductionImages)} status={induction} signedUp={Boolean(mine)} upcoming={view.iso >= today && view.shift.status === "SCHEDULED"} />
           )}
         </div>
 

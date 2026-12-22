@@ -14,9 +14,13 @@ import {
   emptyContact,
   siteFormProgress,
   siteInductionFromForm,
+  siteInductionImagesFromForm,
+  takesSiteImages,
   type SiteFormAnswer,
   type SiteFormCheck,
+  type SiteFormImage,
 } from "@satisfy/core/site-form";
+import { SiteFormImages, useImageUploads } from "@/components/site-form-images";
 import { DateField } from "@/components/date-field";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -45,7 +49,7 @@ export function SiteFormScreen({ id }: { id: string }) {
   return <SiteFormEditor shiftId={id} detail={form.data} today={today} canUpdateInduction={canUpdateInduction} signedUp={shift.data?.siteInduction?.signedUp ?? shift.data?.confirmedCount ?? 0} />;
 }
 
-type Draft = Omit<SiteFormInput, "useForInduction">;
+type Draft = Omit<SiteFormInput, "useForInduction" | "images"> & { images: SiteFormImage[] };
 
 function toDraft(d: SiteFormDetail): Draft {
   return {
@@ -57,6 +61,7 @@ function toDraft(d: SiteFormDetail): Draft {
     answers: d.answers,
     contacts: d.contacts.length ? d.contacts : [emptyContact()],
     glossary: d.glossary,
+    images: d.images,
   };
 }
 
@@ -75,7 +80,8 @@ function SiteFormEditor({ shiftId, detail, today, canUpdateInduction, signedUp }
   });
   const dirty = JSON.stringify(form) !== saved;
   const progress = siteFormProgress(form.answers);
-  const words = useMemo(() => siteInductionFromForm(form), [form]);
+  // Something for the site induction: words, images or both.
+  const forInduction = useMemo(() => Boolean(siteInductionFromForm(form)) || siteInductionImagesFromForm(form).length > 0, [form]);
 
   const answer = (key: string) => form.answers[key] ?? EMPTY;
   const setAnswer = (key: string, patch: Partial<SiteFormAnswer>) =>
@@ -85,7 +91,14 @@ function SiteFormEditor({ shiftId, detail, today, canUpdateInduction, signedUp }
       if (patch.value !== undefined && patch.check === undefined && (f.answers[key]?.check ?? "PENDING") === "PENDING" && patch.value.trim()) next.check = "COMPLETED";
       return { ...f, answers: { ...f.answers, [key]: next } };
     });
-  const started = detail.status !== null || Object.values(form.answers).some((a) => a.value) || form.contacts.some((c) => c.name);
+  const started = detail.status !== null || Object.values(form.answers).some((a) => a.value) || form.contacts.some((c) => c.name) || form.images.length > 0;
+  const uploads = useImageUploads(form.images.length, (field, image) =>
+    setForm((f) => {
+      const a = f.answers[field] ?? EMPTY;
+      // A photo or map answers the question as writing does.
+      return { ...f, images: [...f.images, { ...image, field, caption: "" }], answers: a.check === "PENDING" ? { ...f.answers, [field]: { ...a, check: "COMPLETED" } } : f.answers };
+    }),
+  );
 
   const copyFrom = (fromShiftId: string, label: string) => {
     const run = async () => {
@@ -101,13 +114,13 @@ function SiteFormEditor({ shiftId, detail, today, canUpdateInduction, signedUp }
       }
     };
     if (!started) return void run();
-    Alert.alert("Replace what is here?", `The answers, people and glossary from ${label} replace what is in this form now. Nothing is saved until you save.`, [
+    Alert.alert("Replace what is here?", `The answers, images, people and glossary from ${label} replace what is in this form now. Nothing is saved until you save.`, [
       { text: "Keep this form", style: "cancel" },
       { text: "Copy answers", onPress: run },
     ]);
   };
 
-  const submit = () => save.mutate({ shiftId, ...form, useForInduction: useForInduction && Boolean(words) });
+  const submit = () => save.mutate({ shiftId, ...form, useForInduction: useForInduction && forInduction });
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 20, paddingBottom: 48, gap: 20 }}>
@@ -204,6 +217,16 @@ function SiteFormEditor({ shiftId, detail, today, canUpdateInduction, signedUp }
                   maxLength={4000}
                   style={{ minHeight: 72 }}
                 />
+                {takesSiteImages(f.key) && (
+                  <SiteFormImages
+                    field={f.key}
+                    label={f.label}
+                    images={form.images.filter((x) => x.field === f.key)}
+                    onChange={(change) => setForm((d) => ({ ...d, images: change(d.images) }))}
+                    uploads={uploads}
+                    disabled={a.check === "NA"}
+                  />
+                )}
                 <CheckPicker label={f.label} value={a.check} onChange={(check) => setAnswer(f.key, { check })} />
               </View>
             );
@@ -229,12 +252,12 @@ function SiteFormEditor({ shiftId, detail, today, canUpdateInduction, signedUp }
       </Card>
 
       <View style={{ gap: 12 }}>
-        {canUpdateInduction && Boolean(words) && (detail.inductionDiffers || dirty) && (
+        {canUpdateInduction && forInduction && (detail.inductionDiffers || dirty) && (
           <CheckRow checked={useForInduction} onToggle={() => setUseForInduction((u) => !u)}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="bodySemibold">Use it for the harvest&apos;s site induction</Text>
               <Text variant="small" tone="mutedText">
-                Volunteers read who to look for, the facilities, hazards, what to bring and the emergency steps before they sign up.{signedUp > 0 ? ` The ${signedUp} signed up will be asked to read it again.` : ""}
+                Volunteers read who to look for, the facilities, hazards, what to bring and the emergency steps before they sign up.{form.images.length > 0 ? " The images under those questions go with it." : ""}{signedUp > 0 ? ` The ${signedUp} signed up will be asked to read it again.` : ""}
               </Text>
             </View>
           </CheckRow>
@@ -242,7 +265,7 @@ function SiteFormEditor({ shiftId, detail, today, canUpdateInduction, signedUp }
         <Text variant="small" tone="inkSoft" tabular accessibilityLiveRegion="polite">
           <Text variant="smallBold">{progress.done} of {progress.total}</Text> ticked Completed or N/A{dirty ? " · unsaved changes" : ""}
         </Text>
-        <Button label="Save form" icon="check" block loading={save.isPending} onPress={submit} />
+        <Button label="Save form" icon="check" block loading={save.isPending} disabled={uploads.busy} onPress={submit} />
         <Button label="Done" variant="ghost" block onPress={() => (dirty ? Alert.alert("Leave without saving?", "Your changes to the form are not saved.", [{ text: "Keep editing", style: "cancel" }, { text: "Leave", style: "destructive", onPress: () => router.back() }]) : router.back())} />
       </View>
     </ScrollView>

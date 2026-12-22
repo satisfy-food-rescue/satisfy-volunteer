@@ -13,7 +13,7 @@
 //   is written for the volunteer and shown as is.
 
 import type { LinkKind } from "./documents";
-import type { GlossaryEntry, SiteContact, SiteFormAnswers } from "./site-form";
+import type { GlossaryEntry, SiteContact, SiteFormAnswers, SiteFormImage, SiteInductionImage } from "./site-form";
 import type { ModuleLink } from "./training";
 import type {
   AbsenceReason,
@@ -335,6 +335,9 @@ export type SiteInduction = {
   url: string | null;
   viewUrl: string | null;
   linkKind: LinkKind | null;
+  /** Photos and maps of the site, each at GET /api/mobile/site-images/:id
+   *  (a JPEG, with the usual bearer token). Read from app 1.0.12. */
+  images: SiteInductionImage[];
   /** When they last accepted it, even if it changed since. */
   acceptedISO: string | null;
   /** Accepted, and unchanged since. */
@@ -1011,7 +1014,7 @@ export type AdminShiftDetail = AdminShiftSummary & {
   leadOptions: { id: string; name: string; coordinator: boolean }[] | null;
   /** A harvest's site induction, with how many of those signed up have
    *  accepted it as it stands. Null without one. */
-  siteInduction: { paragraphs: string[]; url: string | null; viewUrl: string | null; linkKind: LinkKind | null; accepted: number; signedUp: number } | null;
+  siteInduction: { paragraphs: string[]; url: string | null; viewUrl: string | null; linkKind: LinkKind | null; images: SiteInductionImage[]; accepted: number; signedUp: number } | null;
   /** What has been sent about this shift: the callout, a last-minute push,
    *  the cancellation. */
   notices: string[];
@@ -1059,6 +1062,8 @@ export type SiteFormDetail = {
   answers: SiteFormAnswers;
   contacts: SiteContact[];
   glossary: GlossaryEntry[];
+  /** Photos and maps, each under a question. Read from app 1.0.12. */
+  images: SiteFormImage[];
   /** "Updated 3 Dec by Kylie Brown", or null before it is saved. */
   updatedLabel: string | null;
   /** Earlier forms to start from, newest first, e.g. for another harvest at
@@ -1081,8 +1086,13 @@ export type SiteFormInput = {
   answers: SiteFormAnswers;
   contacts: SiteContact[];
   glossary: GlossaryEntry[];
+  /** App builds up to 1.0.11 leave this out, which keeps the images there. */
+  images?: Pick<SiteFormImage, "id" | "field" | "caption">[];
   useForInduction?: boolean;
 };
+/** POST /api/mobile/admin/site-images stores a photo or map, sent as the
+ *  multipart field `image`. It joins a site form when the form is saved. */
+export type UploadedSiteImage = { id: string; width: number; height: number };
 /** POST /api/mobile/admin/shifts/:id/site-form/copy fills an unsaved form
  *  from an earlier one and returns the SiteFormDetail to edit (nothing is
  *  saved until PUT). */

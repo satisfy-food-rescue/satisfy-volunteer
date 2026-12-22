@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { File } from "expo-file-system";
 import { useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useCallback, useRef } from "react";
@@ -55,6 +56,7 @@ import type {
   StaffWeek,
   TrainingModuleDetail,
   TrainingOverview,
+  UploadedSiteImage,
   WaitlistInput,
 } from "@satisfy/core/api";
 import { useToast } from "@/components/toast";
@@ -247,6 +249,14 @@ export const adminActions = {
   saveHarvest: ({ shiftId, ...input }: HarvestInput & { shiftId?: string }) =>
     api<HarvestSaved>(shiftId ? `/admin/shifts/${enc(shiftId)}` : "/admin/harvests", { method: shiftId ? "PUT" : "POST", body: input }),
   saveSiteForm: ({ shiftId, ...input }: SiteFormInput & { shiftId: string }) => api<MutationOk>(`/admin/shifts/${enc(shiftId)}/site-form`, { method: "PUT", body: input }),
+};
+
+/** Stores a photo or map for a site form; saving the form keeps it. */
+export const uploadSiteImage = (uri: string) => {
+  const body = new FormData();
+  // Expo's fetch sends a File from the phone; a bare uri is not enough.
+  body.append("image", new File(uri));
+  return api<UploadedSiteImage>("/admin/site-images", { method: "POST", body });
 };
 
 /** An earlier harvest's site form to start from. Nothing is saved, so it

@@ -33,14 +33,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <SidebarProvider style={{ "--sidebar-width": "16.75rem" } as React.CSSProperties}>
       <AdminSidebar user={{ firstName: user.firstName, lastName: user.lastName, email: user.email }} demo={isDemo()} badges={{ applications, gaps: gaps.length, training: overdue, induction: mojDue }} />
       <SidebarInset id="main" className="min-w-0 bg-background">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-teal px-3 text-white md:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-teal px-3 text-white md:hidden print:hidden">
           <SidebarTrigger className="tap rounded-full text-white hover:bg-white/10 hover:text-white" />
           <LogoIcon tone="white" className="size-7" />
           <span className="font-display text-xs font-bold uppercase tracking-[0.18em] text-white">Coordinator</span>
         </header>
         {/* A container, so page layouts respond to the space beside the sidebar rather than the window. */}
-        <RouteTransition className="@container/admin min-w-0 flex-1 px-5 py-8 md:px-10 md:py-10">{children}</RouteTransition>
-        <BrandFooter className="pb-5" />
+        <RouteTransition className="@container/admin min-w-0 flex-1 px-5 py-8 md:px-10 md:py-10 print:p-0">{children}</RouteTransition>
+        <BrandFooter className="pb-5 print:hidden" />
       </SidebarInset>
     </SidebarProvider>
   );

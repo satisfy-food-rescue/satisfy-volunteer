@@ -1,14 +1,15 @@
 // A harvest's own site induction: the on-site health and safety a volunteer
 // reads and accepts before signing up, and can look back over afterwards.
-// It lives on the shift (words, a link to a document, or both). Changing it
+// It lives on the shift (words, a link to a document, images, or any mix). Changing it
 // moves siteInductionUpdatedAt on, and acceptances from before then are
 // asked again; the volunteer stays signed up.
 import type { Shift, SiteInductionAcceptance } from "@/generated/prisma/client";
+import { readInductionImages } from "./site-image-lists";
 
-type InductionFields = Pick<Shift, "siteInduction" | "siteInductionUrl" | "siteInductionUpdatedAt">;
+type InductionFields = Pick<Shift, "siteInduction" | "siteInductionUrl" | "siteInductionImages" | "siteInductionUpdatedAt">;
 
-export function hasSiteInduction(shift: Pick<Shift, "siteInduction" | "siteInductionUrl">): boolean {
-  return Boolean(shift.siteInduction?.trim() || shift.siteInductionUrl);
+export function hasSiteInduction(shift: Pick<Shift, "siteInduction" | "siteInductionUrl" | "siteInductionImages">): boolean {
+  return Boolean(shift.siteInduction?.trim() || shift.siteInductionUrl || readInductionImages(shift.siteInductionImages).length);
 }
 
 /** Accepted since it last changed. A missing date (never edited since it was

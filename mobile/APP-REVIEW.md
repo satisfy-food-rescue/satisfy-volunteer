@@ -46,7 +46,7 @@ Thank you for the review. Here is the information requested. It has also been ad
 
 [link]. It was recorded on an iPhone [model] running iOS [version], starting from launching the app. It shows signing up (the form that sends a volunteer application), signing in, booking and cancelling a shift, covering a shift that needs help, completing a training module, marking an absence, the sign-in and security settings, and deleting the account.
 
-The app has no paid content, in-app purchases, subscriptions or advertising. It has no user-generated content visible to other users: the only text a volunteer enters (their profile, a sign-up message, an absence note, a request to change roles) is seen by the charity's coordinators, never by other volunteers, so there is no content to report or block.
+The app has no paid content, in-app purchases, subscriptions or advertising. It has no user-generated content visible to other users: the only text a volunteer enters (their profile, a sign-up message, an absence note, a request to change roles) is seen by the charity's coordinators, never by other volunteers, so there is no content to report or block. Coordinators, who are the charity's own staff, can add photos of a harvest site (maps, gates, paddocks) to its safety information. That is the only use of the camera and photo library, and volunteers are never asked for either.
 
 **2. Purpose and audience**
 

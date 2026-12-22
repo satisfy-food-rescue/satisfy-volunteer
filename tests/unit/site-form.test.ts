@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONTACTS_CHECK_KEY, emptyContact, isSiteFormKey, SITE_FORM_FIELDS, siteFormProgress, siteInductionFromForm } from "@satisfy/core/site-form";
+import { CONTACTS_CHECK_KEY, emptyContact, isSiteFormKey, SITE_FORM_FIELDS, siteFormProgress, siteInductionFromForm, siteInductionUpdate, takesSiteImages } from "@satisfy/core/site-form";
 
 describe("site form", () => {
   it("knows its own field keys", () => {
@@ -42,5 +42,29 @@ describe("site form", () => {
 
   it("is empty when nothing is written", () => {
     expect(siteInductionFromForm({ answers: {}, contacts: [emptyContact()] })).toBe("");
+  });
+});
+
+describe("the site form's images", () => {
+  const image = (id: string, field: string, caption = "") => ({ id, field, caption, width: 800, height: 600 });
+
+  it("go under any question but the key people", () => {
+    expect(takesSiteImages("layout")).toBe(true);
+    expect(takesSiteImages(CONTACTS_CHECK_KEY)).toBe(false);
+    expect(takesSiteImages("notAQuestion")).toBe(false);
+  });
+
+  it("join the site induction in its order, leaving out coordinators' questions and N/A", () => {
+    const form = {
+      answers: { toilets: { value: "", check: "NA" as const } },
+      contacts: [],
+      images: [image("a", "produce"), image("b", "binLocations"), image("c", "toilets"), image("d", "entryExit", " The gate ")],
+    };
+    const next = siteInductionUpdate(form, { words: "Mind the ram.", images: [] });
+    // Nothing written, so the words there stay.
+    expect(next).toMatchObject({ words: "Mind the ram.", changed: true });
+    expect(next!.images.map((i) => [i.id, i.label, i.caption])).toEqual([["d", "Entering and leaving the site", "The gate"], ["a", "Produce being picked or gathered", ""]]);
+    expect(siteInductionUpdate(form, { words: "Mind the ram.", images: next!.images })).toMatchObject({ changed: false });
+    expect(siteInductionUpdate({ ...form, images: [] }, { words: "", images: [] })).toBeNull();
   });
 });

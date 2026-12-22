@@ -266,6 +266,10 @@
   --sidebar-ring: var(--teal-on);
 }
 
+@page {
+  margin: 14mm;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

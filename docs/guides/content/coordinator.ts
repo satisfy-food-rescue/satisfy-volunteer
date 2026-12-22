@@ -210,7 +210,7 @@ export const coordinatorGuide: Guide = {
             "The **Site induction** is what volunteers must read and tick before they can sign up. You can see how many have accepted it.",
             "**Message crew** sends a message to everyone signed up, for example if the time changes.",
           ],
-          tip: "Fill in the **Site scope and induction form** on the site visit, here or in the app.",
+          tip: "Fill in the **Site scope and induction form** on the site visit, here or in the app. **Add images** puts maps and photos under a question, and **Print or save as PDF** keeps them with the form.",
         },
       ],
     },

@@ -365,6 +365,7 @@ model Volunteer {
   staffSlots        StaffSlot[]
   trainedSessions   TrainingSession[]         @relation("SessionTrainer")
   siteForms         SiteForm[]
+  siteImages        SiteImage[]
 }
 
 // When a volunteer held a role, so the profile and reports can say how long
@@ -607,10 +608,13 @@ model Shift {
   staff                    Volunteer?                @relation("ShiftStaff", fields: [staffId], references: [id], onDelete: SetNull)
   // A harvest's own site induction: on-site health and safety, read and
   // accepted before signing up, and kept for looking back over. Words, a
-  // link to a document, or both. Changing either sets siteInductionUpdatedAt,
+  // link to a document, images, or any of them. Changing one sets siteInductionUpdatedAt,
   // and acceptances from before then are asked again.
   siteInduction            String?
   siteInductionUrl         String?
+  // Photos and maps from the site form: [{ id, label, caption, width, height }],
+  // each id a SiteImage.
+  siteInductionImages      Json                      @default("[]")
   siteInductionUpdatedAt   DateTime?
   assignments              Assignment[]
   announcements            Announcement[]
@@ -644,10 +648,30 @@ model SiteForm {
   answers     Json           @default("{}")
   contacts    Json           @default("[]")
   glossary    Json           @default("[]")
+  // Photos and maps under a question: [{ id, field, caption, width, height }],
+  // each id a SiteImage.
+  images      Json           @default("[]")
   updatedById String?
   updatedBy   Volunteer?     @relation(fields: [updatedById], references: [id], onDelete: SetNull)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
+}
+
+// A photo or map uploaded for a site form, resized and stored here so it is
+// backed up with everything else. Never changed once stored: forms and site
+// inductions refer to it by id, and a form copied for the next harvest shares
+// it. The scheduler drops the ones nothing refers to any more.
+model SiteImage {
+  id           String     @id @default(cuid())
+  /// Always a JPEG (src/lib/site-images.ts).
+  data         Bytes
+  width        Int
+  height       Int
+  uploadedById String?
+  uploadedBy   Volunteer? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime   @default(now())
+
+  @@index([createdAt])
 }
 
 // A volunteer read and accepted a harvest's site induction. acceptedAt moves
