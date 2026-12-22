@@ -14,11 +14,14 @@ import {
   SITE_FORM_SECTIONS,
   emptyContact,
   siteFormProgress,
-  siteInductionFromForm,
+  siteInductionUpdate,
+  takesSiteImages,
   type GlossaryEntry,
   type SiteContact,
   type SiteFormAnswer,
   type SiteFormCheck,
+  type SiteFormImage,
+  type SiteInductionImage,
 } from "@satisfy/core/site-form";
 import { SITE_FORM_STATUSES, SITE_FORM_STATUS_LABEL, type SiteFormStatus } from "@/lib/domain";
 import { Button } from "@/components/ui/button";
@@ -27,6 +30,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SiteFormImages, useImageUploads } from "@/components/admin/site-form-images";
+import { SiteFormPrint } from "@/components/admin/site-form-print";
 import { OptionSelect } from "@/components/shared/option-select";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +51,7 @@ type Form = Omit<SiteFormData, "updatedLabel" | "status"> & { status: SiteFormSt
  *  harvest's site induction words for volunteers. */
 export function SiteFormEditor({
   shiftId,
+  harvest,
   initial,
   earlier,
   currentInduction,
@@ -53,9 +59,11 @@ export function SiteFormEditor({
   signedUp,
 }: {
   shiftId: string;
+  /** The harvest and its day, for the printed form. */
+  harvest: string;
   initial: SiteFormData;
   earlier: { shiftId: string; label: string }[];
-  currentInduction: string;
+  currentInduction: { words: string; images: SiteInductionImage[] };
   canUpdateInduction: boolean;
   signedUp: number;
 }) {
@@ -77,9 +85,8 @@ export function SiteFormEditor({
   }, [dirty]);
 
   const progress = siteFormProgress(form.answers);
-  const words = useMemo(() => siteInductionFromForm(form), [form]);
-  const inductionChanges = Boolean(words) && words !== currentInduction;
-  const started = initial.status !== null || Object.values(form.answers).some((a) => a.value) || form.contacts.some((c) => c.name);
+  const inductionChanges = useMemo(() => siteInductionUpdate(form, currentInduction)?.changed ?? false, [form, currentInduction]);
+  const started = initial.status !== null || Object.values(form.answers).some((a) => a.value) || form.contacts.some((c) => c.name) || form.images.length > 0;
 
   const answer = (key: string) => form.answers[key] ?? EMPTY_ANSWER;
   const setAnswer = (key: string, patch: Partial<SiteFormAnswer>) =>
@@ -92,6 +99,25 @@ export function SiteFormEditor({
     });
   const setContact = (i: number, key: keyof SiteContact, value: string) => setForm((f) => ({ ...f, contacts: f.contacts.map((c, j) => (j === i ? { ...c, [key]: value } : c)) }));
   const setGlossary = (i: number, key: keyof GlossaryEntry, value: string) => setForm((f) => ({ ...f, glossary: f.glossary.map((g, j) => (j === i ? { ...g, [key]: value } : g)) }));
+
+  const setImages = (change: (images: SiteFormImage[]) => SiteFormImage[]) => setForm((f) => ({ ...f, images: change(f.images) }));
+  const uploads = useImageUploads(form.images.length, (field, image) =>
+    setForm((f) => {
+      const a = f.answers[field] ?? EMPTY_ANSWER;
+      // A photo or map answers the question as writing does.
+      return { ...f, images: [...f.images, { ...image, field, caption: "" }], answers: a.check === "PENDING" ? { ...f.answers, [field]: { ...a, check: "COMPLETED" } } : f.answers };
+    }),
+  );
+
+  /** Prints once every image has loaded. The page's title is what browsers
+   *  name the PDF. */
+  const print = async () => {
+    await Promise.allSettled([...document.querySelectorAll<HTMLImageElement>("[data-site-form-print] img")].map((img) => img.decode()));
+    const title = document.title;
+    document.title = `Site form - ${form.siteName || harvest}`;
+    window.addEventListener("afterprint", () => (document.title = title), { once: true });
+    window.print();
+  };
 
   const save = () =>
     run(async () => {
@@ -113,8 +139,10 @@ export function SiteFormEditor({
     });
 
   return (
+    <>
+    <SiteFormPrint form={form} harvest={harvest} />
     <form
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-6 print:hidden"
       onSubmit={(e) => {
         e.preventDefault();
         save();
@@ -207,7 +235,7 @@ export function SiteFormEditor({
             {section.fields.map((f) => {
               const a = answer(f.key);
               return (
-                <div key={f.key} className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
+                <div key={f.key} className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0" {...(a.check !== "NA" && takesSiteImages(f.key) ? uploads.dropProps(f.key) : {})}>
                   <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1 basis-56">
                       <Label htmlFor={`sf-${f.key}`} className="text-base">{f.label}</Label>
@@ -225,6 +253,9 @@ export function SiteFormEditor({
                     placeholder={a.check === "NA" ? "Not applicable on this site" : undefined}
                     className="text-base"
                   />
+                  {takesSiteImages(f.key) && (
+                    <SiteFormImages field={f.key} label={f.label} images={form.images.filter((i) => i.field === f.key)} onChange={setImages} uploads={uploads} disabled={a.check === "NA"} />
+                  )}
                 </div>
               );
             })}
@@ -262,22 +293,26 @@ export function SiteFormEditor({
             <Checkbox checked={useForInduction} onCheckedChange={(c) => setUseForInduction(c === true)} className="mt-0.5" />
             <span className="text-sm">
               <span className="block font-semibold text-ink">Use it for the harvest&apos;s site induction</span>
-              <span className="block text-muted-foreground">
+              {/* On a phone the bar has to stay small, so this waits for the tick. */}
+              <span className={cn("text-muted-foreground @2xl/admin:block", useForInduction ? "block" : "hidden")}>
                 Volunteers read who to look for, the facilities, hazards, what to bring and the emergency steps before they sign up.
-                {currentInduction ? " It replaces the words there now." : ""}
+                {form.images.length > 0 ? " The images under those questions go with it." : ""}
+                {currentInduction.words || currentInduction.images.length > 0 ? " It replaces what is there now." : ""}
                 {signedUp > 0 ? ` The ${signedUp} signed up will be asked to read it again.` : ""}
               </span>
             </span>
           </label>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-ink-soft tabular" aria-live="polite">
+          <p className="min-w-0 flex-1 basis-full text-sm @2xl/admin:basis-0 text-ink-soft tabular" aria-live="polite">
             <span className="font-semibold text-ink">{progress.done} of {progress.total}</span> ticked Completed or N/A{dirty ? " · unsaved changes" : ""}
           </p>
-          <Button type="button" variant="ghost" className="h-11" onClick={() => window.print()}>
-            <Printer className="size-4" aria-hidden /> Print
+          <Button type="button" variant="ghost" className="h-11 flex-1 @2xl/admin:flex-none" onClick={print} disabled={uploads.busy}>
+            <Printer className="size-4" aria-hidden />
+            <span className="@2xl/admin:hidden">Print or PDF</span>
+            <span className="hidden @2xl/admin:inline">Print or save as PDF</span>
           </Button>
-          <Button type="submit" className="h-11 px-5" disabled={pending}>
+          <Button type="submit" className="h-11 flex-1 px-5 @2xl/admin:flex-none" disabled={pending || uploads.busy}>
             {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Save className="size-4" aria-hidden />} Save form
           </Button>
         </div>
@@ -287,7 +322,7 @@ export function SiteFormEditor({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-xl text-ink">Replace what is here?</DialogTitle>
-            <DialogDescription>The answers, people and glossary from {earlier.find((f) => f.shiftId === copyFrom)?.label ?? "that form"} replace what is in this form now. Nothing is saved until you save.</DialogDescription>
+            <DialogDescription>The answers, images, people and glossary from {earlier.find((f) => f.shiftId === copyFrom)?.label ?? "that form"} replace what is in this form now. Nothing is saved until you save.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" className="h-11" onClick={() => setConfirmCopy(false)}>Keep this form</Button>
@@ -298,6 +333,7 @@ export function SiteFormEditor({
         </DialogContent>
       </Dialog>
     </form>
+    </>
   );
 }
 

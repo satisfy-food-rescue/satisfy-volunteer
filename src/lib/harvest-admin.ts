@@ -1,12 +1,14 @@
 // What coordinators do with a harvest's lead and site induction, and the
 // messages they send. The rules for volunteers are in attendance.ts and
 // site-induction.ts.
+import { type SiteInductionImage } from "@satisfy/core/site-form";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import { HARVEST_ROLE } from "./domain";
 import { queueEmailAndPush } from "./emails";
 import { dateToISO, formatDay, todayISO } from "./dates";
 import type { ShiftView } from "./roster";
+import { readInductionImages } from "./site-image-lists";
 import { siteInductionStatus } from "./site-induction";
 import * as T from "./email-templates";
 
@@ -55,24 +57,25 @@ export async function leadCandidates() {
   return db.volunteer.findMany({ where: LEAD_CANDIDATES, select: { id: true, firstName: true, lastName: true, role: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }] });
 }
 
-export type InductionSource = { id: string; label: string; siteInduction: string; siteInductionUrl: string };
+export type InductionSource = { id: string; label: string; siteInduction: string; siteInductionUrl: string; siteInductionImages: SiteInductionImage[] };
 
 /** Earlier harvests' site inductions, newest first, so a coordinator can
  *  start from the last one at the same orchard. One per wording. */
 export async function inductionSources(exceptShiftId?: string): Promise<InductionSource[]> {
   const shifts = await db.shift.findMany({
-    where: { template: { kind: "HARVEST" }, status: { not: "CANCELLED" }, OR: [{ siteInduction: { not: null } }, { siteInductionUrl: { not: null } }], ...(exceptShiftId ? { id: { not: exceptShiftId } } : {}) },
-    select: { id: true, date: true, title: true, location: true, siteInduction: true, siteInductionUrl: true, template: { select: { name: true } } },
+    where: { template: { kind: "HARVEST" }, status: { not: "CANCELLED" }, OR: [{ siteInduction: { not: null } }, { siteInductionUrl: { not: null } }, { NOT: { siteInductionImages: { equals: [] } } }], ...(exceptShiftId ? { id: { not: exceptShiftId } } : {}) },
+    select: { id: true, date: true, title: true, location: true, siteInduction: true, siteInductionUrl: true, siteInductionImages: true, template: { select: { name: true } } },
     orderBy: { date: "desc" },
     take: 40,
   });
   const seen = new Set<string>();
   const sources: InductionSource[] = [];
   for (const s of shifts) {
-    const key = `${s.siteInduction ?? ""}\u0000${s.siteInductionUrl ?? ""}`;
+    const images = readInductionImages(s.siteInductionImages);
+    const key = [s.siteInduction ?? "", s.siteInductionUrl ?? "", ...images.map((i) => i.id)].join("\u0000");
     if (seen.has(key)) continue;
     seen.add(key);
-    sources.push({ id: s.id, label: `${s.title || s.template.name}${s.location ? `, ${s.location}` : ""} (${formatDay(dateToISO(s.date))})`, siteInduction: s.siteInduction ?? "", siteInductionUrl: s.siteInductionUrl ?? "" });
+    sources.push({ id: s.id, label: `${s.title || s.template.name}${s.location ? `, ${s.location}` : ""} (${formatDay(dateToISO(s.date))})`, siteInduction: s.siteInduction ?? "", siteInductionUrl: s.siteInductionUrl ?? "", siteInductionImages: images });
     if (sources.length === 12) break;
   }
   return sources;

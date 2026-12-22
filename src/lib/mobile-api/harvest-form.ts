@@ -40,7 +40,7 @@ export async function siteFormDetail(admin: Admin, shiftId: string, fromShiftId?
     iso: view.iso,
     ...form,
     earlier: await earlierSiteForms(shiftId, form.siteName),
-    inductionDiffers: inductionDiffers(form, view.shift.siteInduction),
+    inductionDiffers: inductionDiffers(form, view.shift),
     webUrl: absoluteUrl(`/admin/roster/${shiftId}/site-form`),
   };
 }

@@ -25,6 +25,7 @@ import * as S from "@/lib/staff";
 import * as D from "@/lib/delete-person";
 import { shiftTypeSchema, updateShiftType as saveShiftType, type ShiftTypeInput } from "@/lib/shift-types";
 import { copiedSiteForm, saveSiteForm as saveSiteFormFor, type SiteFormData, type SiteFormValues } from "@/lib/site-forms";
+import { storeSiteImage, type StoredSiteImage } from "@/lib/site-images";
 import { slotLabel, slotOccurs } from "@satisfy/core/slots";
 
 function revalidateAll() {
@@ -133,6 +134,12 @@ export async function setStaffSlot(templateId: string, weekday: number, staffId:
 
 export async function saveSiteForm(shiftId: string, input: SiteFormValues): Promise<ActionResult> {
   return landed(await saveSiteFormFor(await requireAdmin(), shiftId, input));
+}
+
+/** Stores a photo or map for a site form. It joins the form when that is
+ *  saved, so there is nothing to refresh yet. */
+export async function uploadSiteImage(data: FormData): Promise<StoredSiteImage> {
+  return storeSiteImage(await requireAdmin(), data.get("image"));
 }
 
 /** An earlier harvest's form to start from; nothing is saved. */

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { HardHat, Loader2, Megaphone, Save, Send, Repeat } from "lucide-react";
+import { HardHat, Loader2, Megaphone, Save, Send, Repeat, Trash2 } from "lucide-react";
 import { saveShift, type ShiftFormInput } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +12,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { SiteImage } from "@/components/shared/site-image";
 import { OptionSelect } from "@/components/shared/option-select";
 import { TIMES } from "@/components/admin/training-admin-controls";
 import { FieldError } from "@/components/admin/field-error";
@@ -70,6 +72,7 @@ export function ShiftForm({
   const template = templates.find((t) => t.id === v.templateId) ?? templates[0];
   const harvest = template.kind === "HARVEST";
   const published = status === "SCHEDULED";
+  const images = v.siteInductionImages ?? [];
 
   /** Updates values and clears an error shown against any field that changed. */
   const update = (patch: Partial<Values>) => {
@@ -187,7 +190,7 @@ export function ShiftForm({
                 placeholder="Pick a harvest to copy its site induction"
                 onValueChange={(id) => {
                   const source = inductionSources.find((x) => x.id === id);
-                  if (source) update({ siteInduction: source.siteInduction, siteInductionUrl: source.siteInductionUrl });
+                  if (source) update({ siteInduction: source.siteInduction, siteInductionUrl: source.siteInductionUrl, siteInductionImages: source.siteInductionImages });
                 }}
                 options={inductionSources.map((x) => ({ value: x.id, label: x.label }))}
               />
@@ -202,6 +205,27 @@ export function ShiftForm({
             <Input id="sf-induction-url" type="url" inputMode="url" value={v.siteInductionUrl} maxLength={500} onChange={(e) => update({ siteInductionUrl: e.target.value.trim() })} className="h-11 text-base" placeholder="https://docs.google.com/document/d/..." aria-describedby="sf-induction-url-hint" {...errorProps("siteInductionUrl")} />
             {errorFor("siteInductionUrl")}
             <p id="sf-induction-url-hint" className="text-xs text-muted-foreground">A Google Drive document shows inside the app, so it is always the latest version.</p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-semibold text-ink">Photos and maps</p>
+            {images.length > 0 && (
+              <ul className="grid grid-cols-2 gap-3 @xl/admin:grid-cols-3">
+                {images.map((i) => (
+                  <li key={i.id} className="flex flex-col gap-1.5">
+                    <SiteImage image={i} alt={i.caption || i.label} className="aspect-[4/3] w-full rounded-lg border border-border bg-muted object-contain" />
+                    <p className="text-xs text-ink-soft">{i.caption || i.label}</p>
+                    <Button type="button" variant="ghost" size="sm" className="h-9 self-start text-muted-foreground hover:text-status-bad" onClick={() => update({ siteInductionImages: images.filter((x) => x.id !== i.id) })}>
+                      <Trash2 className="size-4" aria-hidden /> Remove<span className="sr-only"> {i.caption || i.label}</span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-sm text-muted-foreground">
+              Add them on the harvest&apos;s{" "}
+              {v.id ? <Link href={`/admin/roster/${v.id}/site-form`} className="font-semibold text-teal hover:underline">site form</Link> : "site form once this is saved"}
+              , so they print with it, then use the form for the site induction.
+            </p>
           </div>
         </fieldset>
       )}

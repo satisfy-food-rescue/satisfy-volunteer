@@ -45,6 +45,7 @@ import { ABSENCE_REASON_LABEL, CONTACT_LOG_LABEL, HARVEST_ROLE, ROLE_LABEL, appl
 import { decorateShift, shiftById, shiftInclude, shiftsBetween, availableForShift, type ShiftView } from "../roster";
 import { unmarked } from "../attendance";
 import { leadCandidates } from "../harvest-admin";
+import { readInductionImages } from "../site-image-lists";
 import { hasSiteInduction, siteInductionStatus } from "../site-induction";
 import { moduleStatuses, trainingSummary } from "../training";
 import { inductionFor } from "../induction-data";
@@ -262,6 +263,7 @@ export async function adminShiftDetail(id: string): Promise<AdminShiftDetail | n
           url,
           viewUrl: url ? (documentEmbedUrl(url) ?? url) : null,
           linkKind: url ? linkKind(url) : null,
+          images: readInductionImages(view.shift.siteInductionImages),
           accepted: signedUp.filter((a) => siteInductionStatus(view.shift, a.volunteerId)?.current).length,
           signedUp: signedUp.length,
         }

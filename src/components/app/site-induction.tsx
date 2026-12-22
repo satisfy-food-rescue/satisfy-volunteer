@@ -1,6 +1,8 @@
 import { CheckCircle2, HardHat, TriangleAlert } from "lucide-react";
 import { formatDate, instantToISO } from "@/lib/dates";
 import type { SiteInductionStatus } from "@/lib/site-induction";
+import type { SiteInductionImage } from "@satisfy/core/site-form";
+import { SiteImageGallery } from "@/components/shared/site-image";
 import { DocumentFrame } from "@/components/shared/document-frame";
 import { AcceptSiteInductionButton } from "./accept-site-induction";
 
@@ -12,6 +14,7 @@ export function SiteInduction({
   title,
   url,
   body,
+  images,
   status,
   signedUp,
   upcoming,
@@ -20,6 +23,7 @@ export function SiteInduction({
   title: string;
   url: string | null;
   body: string | null;
+  images: SiteInductionImage[];
   status: SiteInductionStatus;
   signedUp: boolean;
   upcoming: boolean;
@@ -44,6 +48,7 @@ export function SiteInduction({
         )}
       </div>
       <DocumentFrame title={`Site induction for ${title}`} url={url} body={body} />
+      <SiteImageGallery images={images} />
       {signedUp && upcoming && !status.current && <AcceptSiteInductionButton shiftId={shiftId} />}
     </section>
   );

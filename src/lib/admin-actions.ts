@@ -14,6 +14,9 @@ import { changeRoles } from "./roles";
 import { approveSignUp } from "./applications";
 import { shiftById } from "./roster";
 import { sendShiftCallout } from "./callouts";
+import { sameSiteInductionImages } from "@satisfy/core/site-form";
+import { inductionImagesSchema, readInductionImages } from "./site-image-lists";
+import { hasSiteInduction } from "./site-induction";
 import { LEAD_CANDIDATES, tellLead, tellSiteInductionChanged } from "./harvest-admin";
 import { announcementSchema, audienceSchema, resolveAudience, sendAnnouncement } from "./announcements";
 import { moduleStatuses } from "./training";
@@ -84,6 +87,9 @@ export const shiftFormSchema = z.object({
   /** A harvest's site induction: the words, a link to a document, or both. */
   siteInduction: z.string().trim().max(6000),
   siteInductionUrl: httpsLink,
+  /** Its photos and maps, added on the site form. The app leaves these out,
+   *  which keeps the ones there. */
+  siteInductionImages: inductionImagesSchema.optional(),
   capacity: z.number().int().min(1).max(60),
   needed: z.number().int().min(1).max(60),
   /** Save as a draft (false) or make it visible and bookable (true). */
@@ -124,9 +130,11 @@ export async function saveShift(_admin: Admin, input: unknown): Promise<ShiftFor
   const publishing = d.publish && before?.shift.status !== "SCHEDULED";
   // Only harvests have a site induction. Changing it asks again.
   const harvest = template.kind === "HARVEST";
-  const induction = { siteInduction: (harvest && d.siteInduction) || null, siteInductionUrl: (harvest && d.siteInductionUrl) || null };
-  const inductionChanged = induction.siteInduction !== (before?.shift.siteInduction ?? null) || induction.siteInductionUrl !== (before?.shift.siteInductionUrl ?? null);
-  const hasInduction = Boolean(induction.siteInduction || induction.siteInductionUrl);
+  const imagesBefore = readInductionImages(before?.shift.siteInductionImages);
+  const siteInductionImages = harvest ? (d.siteInductionImages ?? imagesBefore) : [];
+  const induction = { siteInductionImages, siteInduction: (harvest && d.siteInduction) || null, siteInductionUrl: (harvest && d.siteInductionUrl) || null };
+  const inductionChanged = induction.siteInduction !== (before?.shift.siteInduction ?? null) || induction.siteInductionUrl !== (before?.shift.siteInductionUrl ?? null) || !sameSiteInductionImages(siteInductionImages, imagesBefore);
+  const hasInduction = hasSiteInduction(induction);
   const data = {
     ...induction,
     ...(inductionChanged ? { siteInductionUpdatedAt: hasInduction ? new Date() : null } : {}),

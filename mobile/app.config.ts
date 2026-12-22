@@ -51,7 +51,7 @@ const config: ExpoConfig = {
   slug: "satisfy-volunteers",
   owner: "malinmw",
   scheme: "satisfy",
-  version: "1.0.11",
+  version: "1.0.12",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   icon: "./assets/images/icon.png",
@@ -108,6 +108,15 @@ const config: ExpoConfig = {
     ],
     "expo-secure-store",
     "expo-apple-authentication",
+    // Photos and maps for a harvest's site form. No video, so no microphone.
+    [
+      "expo-image-picker",
+      {
+        photosPermission: "Coordinators can add photos and maps to a harvest's site form.",
+        cameraPermission: "Coordinators can take photos of a harvest site for its site form.",
+        microphonePermission: false,
+      },
+    ],
     ["expo-notifications", { color: TEAL, defaultChannel: "default" }],
   ],
   experiments: { typedRoutes: true, reactCompiler: true },

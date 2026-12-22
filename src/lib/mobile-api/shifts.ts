@@ -9,6 +9,7 @@ import type { AccountRole } from "@/generated/prisma/client";
 import { instantToISO, shiftEnded } from "../dates";
 import type { MyDays } from "../volunteer-data";
 import type { ShiftView } from "../roster";
+import { readInductionImages } from "../site-image-lists";
 import { needsSiteInduction, siteInductionStatus } from "../site-induction";
 import { canSeeAttendance, leadNameFor, leadsShift, placeOf } from "../attendance";
 import { eligibilityFor, lockFix, type Eligibility, type ModuleStatus } from "../training";
@@ -96,6 +97,7 @@ function siteInduction(view: ShiftView, meId: string): SiteInduction | null {
     url,
     viewUrl: url ? (documentEmbedUrl(url) ?? url) : null,
     linkKind: url ? linkKind(url) : null,
+    images: readInductionImages(view.shift.siteInductionImages),
     acceptedISO: status.acceptedAt ? instantToISO(status.acceptedAt) : null,
     current: status.current,
   };

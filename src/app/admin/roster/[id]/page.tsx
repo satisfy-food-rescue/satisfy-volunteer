@@ -21,6 +21,8 @@ import { ShiftKindIcon, kindTileClass } from "@/components/app/shift-card";
 import { AddVolunteerPanel, AttendanceControls, CancelShiftButton, DeleteDraftButton, HarvestLeadPicker, PublishShiftButton, ShiftStaffPicker, SourceChip } from "@/components/admin/shift-admin-controls";
 import { SignTimes } from "@/components/shared/sign-times";
 import { leadCandidates } from "@/lib/harvest-admin";
+import { readInductionImages } from "@/lib/site-image-lists";
+import { SiteImageGallery } from "@/components/shared/site-image";
 import { hasSiteInduction, siteInductionStatus } from "@/lib/site-induction";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +56,7 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
     harvest ? siteFormSummary(view.shift.id) : Promise.resolve(null),
   ]);
   const induction = hasSiteInduction(view.shift);
+  const inductionImages = readInductionImages(view.shift.siteInductionImages);
   const inductionParagraphs = moduleParagraphs(view.shift.siteInduction);
   const crewToAccept = view.confirmed.filter((a) => a.status === "CONFIRMED");
   const accepted = crewToAccept.filter((a) => siteInductionStatus(view.shift, a.volunteerId)?.current).length;
@@ -164,11 +167,12 @@ export default async function AdminShiftPage({ params }: { params: Promise<{ id:
             <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink"><HardHat className="size-4 text-teal" aria-hidden /> Site induction</p>
             {induction ? (
               <>
-                {inductionParagraphs.length > 0 && (
+                {(inductionParagraphs.length > 0 || inductionImages.length > 0) && (
                   <details className="group text-ink">
                     <summary className="cursor-pointer text-sm font-semibold text-teal hover:underline">Read what volunteers see</summary>
                     <div className="mt-2 flex flex-col gap-2">
                       {inductionParagraphs.map((p, i) => <p key={i} className="whitespace-pre-line text-sm leading-relaxed">{p}</p>)}
+                      <SiteImageGallery images={inductionImages} />
                     </div>
                   </details>
                 )}

@@ -210,6 +210,7 @@ export async function seedDemo() {
   });
 
   // Wipe in dependency order.
+  await db.siteImage.deleteMany();
   await db.email.deleteMany();
   await db.contactLog.deleteMany();
   await db.documentAcknowledgement.deleteMany();
