@@ -7,7 +7,9 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import type { Volunteer } from "@/generated/prisma/client";
 import type { ApiFailure, MutationOk } from "@satisfy/core/api";
+import { routePattern } from "@satisfy/core/error-report";
 import { db } from "./db";
+import { reportError } from "./error-reporting";
 import { pkceChallenge } from "./oauth";
 import { hashToken, newToken } from "./session";
 import type { ActionResult } from "./volunteer-actions";
@@ -133,7 +135,7 @@ type Context<P> = { params: Promise<P> };
 type Handler<P> = (request: NextRequest, ctx: Context<P>) => Promise<Response>;
 
 /** Error handling for every mobile route: validation is a 400, anything
- *  unexpected a logged 500 with a message the app can show. */
+ *  unexpected a logged and reported 500 with a message the app can show. */
 export function apiHandler<P = Record<string, never>>(fn: Handler<P>): Handler<P> {
   return async (request, ctx) => {
     try {
@@ -143,6 +145,7 @@ export function apiHandler<P = Record<string, never>>(fn: Handler<P>): Handler<P
       // The path is client-controlled, so it is an argument, never part of
       // console's format string (a "%s" in it would be interpreted).
       console.error("%s %s failed", request.method, request.nextUrl.pathname, e);
+      void reportError(e, { source: "mobile-api", route: routePattern(request.nextUrl.pathname), method: request.method });
       return failure(500, "Something went wrong. Please try again.");
     }
   };

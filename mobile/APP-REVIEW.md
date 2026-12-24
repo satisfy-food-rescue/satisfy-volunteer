@@ -74,6 +74,7 @@ Account deletion: Me > Delete my account, at the bottom of the Me tab. The sheet
 - Resend, for transactional email (invites, password resets, reminders).
 - Expo: EAS Build for building the app, EAS Update for delivering our own JavaScript updates to this build, and the Expo push service, which relays our notifications to APNs.
 - Sign in with Apple and Google Sign-In (OAuth, authorisation code flow), as optional sign-in methods for people who already have an account.
+- PostHog, for error reports only: what went wrong, on which screen and on what kind of phone, with no account details. No usage, screens or taps are recorded.
 - No analytics, advertising, payment or AI services.
 
 **5. Regional differences**
@@ -100,7 +101,7 @@ Demo account (a real volunteer account on our production server): see Sign-in re
 
 "Sign up to volunteer" sends an application to the charity; it does not create an account. Accounts are created when the coordinator approves the application, because volunteers are inducted in person. Account deletion: Me > Delete my account (bottom of the Me tab), immediate.
 
-Services: our own server (volunteer.satisfyfoodrescue.org.nz), Resend (email), Expo (build, updates, push relay to APNs), Sign in with Apple, Google Sign-In. No analytics, payment or AI services. Same behaviour in every region; times are New Zealand time.
+Services: our own server (volunteer.satisfyfoodrescue.org.nz), Resend (email), Expo (build, updates, push relay to APNs), Sign in with Apple, Google Sign-In, PostHog (error reports only). No analytics, payment or AI services. Same behaviour in every region; times are New Zealand time.
 
 Screen recording: [link]
 

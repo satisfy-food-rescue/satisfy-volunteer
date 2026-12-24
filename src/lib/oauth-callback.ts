@@ -2,6 +2,7 @@ import "server-only";
 import type { Volunteer } from "@/generated/prisma/client";
 import { postSignInPath } from "./auth-shared";
 import { finishAppleSignIn, isAppleRelay } from "./apple";
+import { reportError } from "./error-reporting";
 import { appRedirect, issueAppSignInCode } from "./mobile-auth";
 import { OAuthError, finishGoogleSignIn, takeRoundTrip, type OAuthProvider, type RoundTrip } from "./oauth";
 import { createSession, currentUser } from "./session";
@@ -64,6 +65,8 @@ export async function oauthCallbackDestination(provider: OAuthProvider, search: 
     // Backing out at the provider is not a problem worth a stack trace.
     if (reason === "access_denied") console.info(`[${provider}] sign-in cancelled`);
     else console.error(`[${provider}] callback failed`, reason, err);
+    // An OAuthError is a refusal with a known reason; the rest are ours.
+    if (!(err instanceof OAuthError)) void reportError(err, { source: "oauth", route: provider });
     const code = `${provider}_${reason === "access_denied" ? "cancelled" : "failed"}`;
     if (trip.appChallenge) return appRedirect({ error: code });
     // Someone connecting goes back to where they started, not to sign-in

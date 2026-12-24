@@ -1,3 +1,4 @@
+import type { ErrorReporting } from "@satisfy/core/error-report";
 import { z } from "zod";
 
 // Runtime configuration, validated on first use rather than at import so that
@@ -52,6 +53,11 @@ const schema = z.object({
     .optional()
     .transform((v) => (v ?? "").split(",").map((f) => f.trim().toUpperCase()).filter(Boolean))
     .pipe(z.array(z.string().regex(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/, "a SHA-256 fingerprint like AB:CD:..."))),
+  // Error reporting (PostHog), off while the key is unset. The key is the
+  // project API key, which browsers are given; the check keeps a personal
+  // key (phx_...), which is a real secret, from being handed out by mistake.
+  POSTHOG_KEY: z.string().regex(/^phc_\w+$/, "a PostHog project API key, starting phc_").optional(),
+  POSTHOG_HOST: z.url({ protocol: /^https?$/ }).default("https://us.i.posthog.com"),
   // Bearer token the scheduler presents to /api/cron/tick.
   CRON_SECRET: z.string().optional(),
   // Made an admin on boot while there is no active admin, so a fresh
@@ -111,4 +117,12 @@ export function googleConfigured(): boolean {
 export function appleConfigured(): boolean {
   const e = env();
   return Boolean(e.APPLE_TEAM_ID && e.APPLE_SERVICES_ID && e.APPLE_KEY_ID && e.APPLE_PRIVATE_KEY);
+}
+
+/** Where the server, browsers and the native app send error reports, or null
+ *  when error reporting is off. */
+export function errorReporting(): ErrorReporting {
+  const e = env();
+  if (!e.POSTHOG_KEY) return null;
+  return { key: e.POSTHOG_KEY, host: e.POSTHOG_HOST.replace(/\/+$/, ""), environment: e.DEMO_MODE ? "demo" : e.NODE_ENV };
 }

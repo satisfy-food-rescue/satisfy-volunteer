@@ -19,3 +19,5 @@ allowBuilds:
   # Pulled in by the Prisma CLI for its local `prisma dev` server; Postgres
   # never needs it, so its native build is skipped.
   better-sqlite3: false
+  # Its install script only prints a message (it comes with posthog-js).
+  core-js: false

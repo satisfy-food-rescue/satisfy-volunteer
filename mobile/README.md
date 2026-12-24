@@ -70,7 +70,7 @@ src/app                  routes only (Expo Router)
                          lead, decline
 src/screens              screen bodies the routes render (coordinator screens in admin/)
 src/components           UI primitives (ui/), shift cards and actions, brand graphics
-src/lib                  API client, auth, queries, push, deep links
+src/lib                  API client, auth, queries, push, deep links, error reports
 src/theme.ts             design tokens
 ```
 
@@ -81,6 +81,7 @@ src/theme.ts             design tokens
 - **Patched dependency.** `patches/` holds a pnpm patch to react-native-screens that stops iOS 26 tab labels from opening clipped and low on a signed-in cold start. Why it is needed is in `pnpm-workspace.yaml`. Check it still applies, and whether it is still needed, whenever react-native-screens changes.
 - **Brand.** Colours, type and radii are the web theme's (`src/app/globals.css`), with a dark palette added. Montserrat throughout. The logo, food icons and waves are the web's vector paths drawn with `react-native-svg`. The app icon, Android adaptive icon and splash are rendered from the same paths: `node scripts/generate-icons.mjs` from the repo root.
 - **Push.** After sign-in the app asks for notification permission and registers its Expo push token. Tapping a notification opens the screen its `url` points to; web paths such as `/app/shifts/abc` map to app screens in `src/lib/links.ts`.
+- **Error reports.** `src/lib/error-reporting.ts` sends crashes in the JavaScript, promises nobody caught and screens that failed to draw to PostHog. The server the app talks to switches it on (`POSTHOG_KEY`, see DEPLOY.md), so there is nothing to set in EAS. Until something breaks, PostHog is not contacted. A crash in native code is not caught, and nothing is reported in development or for a request that failed.
 
 ## Releasing with EAS
 
