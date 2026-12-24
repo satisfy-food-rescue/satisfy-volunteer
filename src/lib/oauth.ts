@@ -5,6 +5,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 import { normaliseEmail } from "./domain";
 import { appOrigin, env } from "./env";
+import { reportError } from "./error-reporting";
 
 // Sign-in with an identity provider: the authorization code flow, talking to
 // the provider's endpoints directly. The ID token's signature, issuer,
@@ -126,6 +127,7 @@ export async function exchangeCode(tokenUrl: string, body: Record<string, string
     return json.id_token;
   } catch (err) {
     console.error(`[${log}] code exchange failed`, err);
+    void reportError(err, { source: "oauth", route: log });
     throw new OAuthError("exchange_failed");
   }
 }

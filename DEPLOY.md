@@ -69,6 +69,7 @@ Environment variables (runtime, not build arguments):
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From step 3, optional |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_FINGERPRINTS` | From step 4, optional |
 | `APPLE_SERVICES_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | From step 5, optional |
+| `POSTHOG_KEY`, `POSTHOG_HOST` | From "Error reporting" below, optional |
 | `EXPO_ACCESS_TOKEN` | Only if the Expo project has enhanced push security turned on |
 
 The app refuses to start in production without `APP_URL`, `RESEND_API_KEY` and `CRON_SECRET`, and says which one is missing in the deployment log.
@@ -93,6 +94,20 @@ The bootstrap admin has no password. They open the site, choose "Set up your pas
 
 They then add volunteers from Volunteers > Add volunteer, which emails each one an invite. Volunteers who were added without an invite can use "First time here?" themselves. Other coordinators are added from Coordinators (under Set-up in the sidebar), which emails them an invite too; nobody needs to edit the database.
 
+## Error reporting (optional)
+
+Unexpected errors in the server, in browsers and in the native app can go to [PostHog](https://posthog.com) as well as the log. It is off until `POSTHOG_KEY` is set, and that one key switches on all three: browsers and the app ask the server where to send a report when they have one.
+
+1. Create a PostHog project for Satisfy. In its settings turn on **Discard client IP data**: a report from a browser or phone arrives from that person's internet address, and this is what stops PostHog keeping it.
+2. The privacy policy (`/privacy`) already lists PostHog. If you turn this on, the policy says volunteers are emailed about significant changes. Update the app's privacy answers in App Store Connect and Google Play Console too: crash data, not linked to the person, not used for tracking.
+3. Copy the **project API key** (`phc_...`) into `POSTHOG_KEY`. It is made to be public. Never use a personal API key (`phx_...`): the server refuses to start with one, because browsers are handed this value.
+4. Set `POSTHOG_HOST` only if the project is not on PostHog's US Cloud, e.g. `https://eu.i.posthog.com`.
+5. Redeploy. The website reports from then on. The native app does once people have a version with the reporting in it (`mobile/README.md`).
+
+What a report holds is decided in one place, `packages/core/src/error-report.ts`: the error's name, message and stack trace, the route (`/admin/volunteers/[id]`, never the id), and the kind of browser or phone. It never holds a volunteer's id, cookies, form contents or page address, and email addresses, phone numbers, ids and tokens are taken out of messages. A name in a message cannot be recognised, so the code must not put one there. Browser and app stack traces are of the minified code, because source maps are not uploaded.
+
+To turn it off, clear `POSTHOG_KEY` and redeploy.
+
 ## Demo deployment (optional)
 
 A second application from the same repository with:
@@ -112,4 +127,4 @@ No email or Google settings are needed: the demo never sends email. Push notific
 - **Rollback**: redeploy the previous commit in Coolify. Migrations are forward-only, so a rollback across a schema change needs the down step written by hand. Keep migrations additive (add, backfill, then remove in a later release) to avoid this.
 - **Undelivered email and push** shows in Admin > Outbox under "Not delivered", with the provider's error. The hourly job retries for two days. A sign-in link that failed cannot be retried (links are never stored), so send a new one from the volunteer's profile.
 - **Signing someone out everywhere**: deactivate them (Volunteers > profile > Account). Reactivating restores their account but not their regular slots.
-- **Logs**: Coolify > the app > Logs. Email problems log as `[email]`, job failures as `[tick]`, sign-in problems as `[google]`, `[apple]` or `[passkey]`.
+- **Logs**: Coolify > the app > Logs. Email problems log as `[email]`, job failures as `[tick]`, sign-in problems as `[google]`, `[apple]` or `[passkey]`, error reports that could not be sent as `[posthog]`. With error reporting on, unexpected errors are in PostHog too.

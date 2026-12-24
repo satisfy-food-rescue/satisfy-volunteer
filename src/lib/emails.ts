@@ -7,6 +7,7 @@ import { audienceChoice, audienceKey } from "./email-audience";
 import { renderText, templateByKey, type EmailDraft } from "./email-templates";
 import { fullName, HARVEST_ROLE, type CoordinatorType, type VolunteerRole } from "./domain";
 import { env, isDemo } from "./env";
+import { reportError } from "./error-reporting";
 import { sendEmail } from "./mailer";
 import { pushToVolunteer } from "./push";
 
@@ -214,6 +215,7 @@ export async function sendSignInLinkEmail(to: Recipient, template: EmailDraft, u
     return true;
   } catch (err) {
     console.error("[email] sign-in link send failed", err);
+    void reportError(err, { source: "sign-in-link" });
     await db.email.update({ where: { id: row.id }, data: { status: "FAILED", lastError: errorText(err) } });
     return false;
   }

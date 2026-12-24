@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 // Change this whenever the substance of the policy changes.
-const UPDATED = "20 October 2026";
+const UPDATED = "24 December 2026";
 
 export default function PrivacyPage() {
   const contact = <LegalEmail address={ORG.coordinatorEmail} subject="Privacy request" />;
@@ -66,6 +66,11 @@ export default function PrivacyPage() {
                 <li>
                   <Term>Signing in.</Term> How you sign in (see below), when you last signed in, and for each signed-in device the
                   browser or phone it is. If you use the app and allow notifications, your phone&apos;s notification address and name.
+                </li>
+                <li>
+                  <Term>Error reports.</Term> When something breaks in the website or app, a report of what went wrong, on which page
+                  or screen, and the kind of browser or phone. It does not say who you are, and we take out email addresses and
+                  phone numbers before it is sent.
                 </li>
               </LegalList>
               <p>
@@ -157,6 +162,9 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   <Term>Apple</Term>, if you sign in with Apple.
+                </li>
+                <li>
+                  <Term>PostHog</Term>, which receives our error reports and nothing else about how you use the website or app.
                 </li>
                 <li>
                   <Term>Our hosting provider</Term>, which runs the server and database the website and app use.

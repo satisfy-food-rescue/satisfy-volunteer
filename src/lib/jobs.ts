@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { todayISO } from "./dates";
 import { isDemo } from "./env";
+import { reportError } from "./error-reporting";
 import { runMojReminders, runReminders, runShiftReminders } from "./reminders";
 import { runCoverChecks } from "./cover";
 import { sweepOutbox } from "./emails";
@@ -55,6 +56,7 @@ export async function runTick(): Promise<TickResult> {
         return { ok: true, results };
       } catch (err) {
         console.error("[tick] impact failed", err);
+        void reportError(err, { source: "job", route: "impact" });
         return { ok: false, results: { ...results, impact: { error: err instanceof Error ? err.message : String(err) } } };
       }
     }
@@ -66,6 +68,7 @@ export async function runTick(): Promise<TickResult> {
       } catch (err) {
         ok = false;
         console.error(`[tick] ${name} failed`, err);
+        void reportError(err, { source: "job", route: name });
         results[name] = { error: err instanceof Error ? err.message : String(err) };
       }
     }
