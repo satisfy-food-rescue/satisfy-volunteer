@@ -61,24 +61,38 @@ export type ErrorPlace = {
  *  settings decide for all of them. */
 export type ErrorReporting = { key: string; host: string; environment: string } | null;
 
-const URL_QUERY = /((?:[a-z][a-z0-9+.-]*:\/\/|\/)[^\s?#"'`<>()]*)[?#][^\s"'`<>()]*/gi;
-const EMAIL = /[^\s@"'`<>()[\]{},:;=/]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
-// Sign-in codes, session and push tokens, ids. Ordinary words this long have
-// no digit in them; anything of 40 or more is taken for a token either way.
-const TOKEN = /(?<![\w-])(?:(?=[\w-]*\d)[\w-]{20,}|[\w-]{40,})(?![\w-])/g;
+// Each pattern below takes a whole run of characters and a function looks
+// inside it. One pattern for "a URL with a query" or "an email address" would
+// start again at every character, which is slow on a long message.
+const URL_RUN = /[^\s"'`<>()]+/g;
+const EMAIL_RUN = /[^\s"'`<>()[\]{},:;=/]+/g;
+const WORD_RUN = /[\w-]{20,}/g;
 const PHONE = /(?<![\w-])(?:\+\d|0\d)[\d\s().-]{5,}\d/g;
-// V8 quotes the start of the text it could not parse, whatever that text is.
-const QUOTED_JSON = /"[\s\S]*"(\.{3})? is not valid JSON/g;
+
+function withoutQuery(run: string): string {
+  const end = run.search(/[?#]/);
+  return end > 0 && run.slice(0, end).includes("/") ? run.slice(0, end) : run;
+}
+
+function withoutEmail(run: string): string {
+  const at = run.lastIndexOf("@");
+  if (at < 1) return run;
+  const [domain] = /^[a-z0-9.-]*/i.exec(run.slice(at + 1)) ?? [""];
+  return /\.[a-z]{2,}/i.test(domain) ? "[email]" : run;
+}
+
+/** Sign-in codes, session and push tokens, ids. Ordinary words this long have
+ *  no digit in them; anything of 40 or more is taken for a token either way. */
+function withoutToken(run: string): string {
+  return run.length >= 40 || /\d/.test(run) ? "[id]" : run;
+}
 
 /** Takes query strings, email addresses, tokens, ids and phone numbers out of
  *  a piece of text. */
 export function scrubText(text: string): string {
-  return text
-    .replace(QUOTED_JSON, "[text] is not valid JSON")
-    .replace(URL_QUERY, "$1")
-    .replace(EMAIL, "[email]")
-    .replace(TOKEN, "[id]")
-    .replace(PHONE, "[phone]");
+  // V8 quotes the start of the text it could not parse, whatever that text is.
+  if (text.includes(" is not valid JSON")) return "[text] is not valid JSON";
+  return text.replace(URL_RUN, withoutQuery).replace(EMAIL_RUN, withoutEmail).replace(WORD_RUN, withoutToken).replace(PHONE, "[phone]");
 }
 
 /** A path with its query dropped and its ids replaced, so
@@ -125,7 +139,7 @@ const OTHER_FRAME = /^(?:[^@]*@)?(?:\S+:\d+:\d+|\[native code\])$/;
 function stackFrames(error: Error): string {
   const lines = (error.stack ?? "").split("\n");
   const v8 = lines.filter((line) => V8_FRAME.test(line));
-  return (v8.length > 0 ? v8 : lines.filter((line) => OTHER_FRAME.test(line))).map((line) => line.replace(URL_QUERY, "$1")).join("\n");
+  return (v8.length > 0 ? v8 : lines.filter((line) => OTHER_FRAME.test(line))).map((line) => line.replace(URL_RUN, withoutQuery)).join("\n");
 }
 
 type Exception = { value?: unknown; stacktrace?: { frames?: Record<string, unknown>[] } };

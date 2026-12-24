@@ -26,8 +26,24 @@ describe("scrubText", () => {
   });
 
   it("leaves an ordinary message alone", () => {
-    const message = "Cannot read properties of undefined (reading 'startsAt') at 2026-12-24, status 500";
-    expect(scrubText(message)).toBe(message);
+    for (const message of [
+      "Cannot read properties of undefined (reading 'startsAt') at 2026-12-24, status 500",
+      "Is next@16.5.3 installed? See /docs",
+    ]) {
+      expect(scrubText(message)).toBe(message);
+    }
+  });
+
+  it("takes out an address at the end of a sentence or inside a link", () => {
+    expect(scrubText("Sent to aroha@example.org.")).not.toContain("aroha");
+    expect(scrubText("open mailto:aroha@example.org?subject=hi")).not.toContain("aroha");
+    expect(scrubText("GET /invite?email=aroha@example.org#top")).toBe("GET /invite");
+  });
+
+  it("stays quick on a very long message", () => {
+    const started = performance.now();
+    for (const piece of ["a", "/", '"', "0 ", "a@", "00"]) scrubText(piece.repeat(200_000));
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });
 
