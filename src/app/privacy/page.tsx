@@ -69,8 +69,9 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   <Term>Error reports.</Term> When something breaks in the website or app, a report of what went wrong, on which page
-                  or screen, and the kind of browser or phone. It does not say who you are, and we take out email addresses and
-                  phone numbers before it is sent.
+                  or screen, the kind of browser or phone, and the internet (IP) address it came from, which shows roughly where
+                  you are. It does not include your name or account, and we take out email addresses and phone numbers before it is
+                  sent.
                 </li>
               </LegalList>
               <p>

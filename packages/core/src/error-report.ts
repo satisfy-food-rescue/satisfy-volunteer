@@ -3,7 +3,9 @@
 // these apps are volunteers, so this file is the one place that decides what
 // leaves: an allow-list of properties, and messages with the personal details
 // that have a recognisable shape taken out. A name has no such shape, so do
-// not put one in the message of an error you throw.
+// not put one in the message of an error you throw. The sender's IP address is
+// not decided here: PostHog sees it on the connection and keeps it, as the
+// privacy policy says (DEPLOY.md, "Error reporting").
 
 /** The only event ever sent. Anything else a PostHog library adds is dropped. */
 const EXCEPTION_EVENT = "$exception";
