@@ -21,3 +21,8 @@ allowBuilds:
   better-sqlite3: false
   # Its install script only prints a message (it comes with posthog-js).
   core-js: false
+
+# html-to-text (under @react-email/render) still asks for domutils 3, and the
+# security fixes are only in 4.1.0 and later.
+overrides:
+  domutils@<4.1.0: ^4.1.0
